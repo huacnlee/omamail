@@ -39,6 +39,7 @@ VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 PLATFORMS = {
     "macos-aarch64": "tar.gz",
     "linux-x86_64": "tar.gz",
+    "linux-aarch64": "tar.gz",
     "windows-x86_64": "zip",
 }
 INSTALLERS = ("install.sh", "install.ps1")
@@ -177,6 +178,7 @@ def app_json_in(archive, platform):
     runner = {
         "macos-aarch64": f"{top}/Contents/MacOS/{NAME}",
         "linux-x86_64": f"{top}/{NAME}",
+        "linux-aarch64": f"{top}/{NAME}",
         "windows-x86_64": f"{top}/{NAME}.exe",
     }[platform]
     if archive.name.endswith(".zip"):

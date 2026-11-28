@@ -85,6 +85,10 @@ class ReleaseAssets(unittest.TestCase):
             "Omamail/Omamail": b"elf",
             "Omamail/nsh/app.json": app_json(linux_version or version),
         })
+        tar_archive(self.assets / f"omamail-{version}-linux-aarch64.tar.gz", {
+            "Omamail/Omamail": b"elf",
+            "Omamail/nsh/app.json": app_json(version),
+        })
         with zipfile.ZipFile(self.assets / f"omamail-{version}-windows-x86_64.zip", "w") as package:
             package.writestr("Omamail/Omamail.exe", b"MZ")
             package.writestr("Omamail/nsh/app.json", app_json(version))
