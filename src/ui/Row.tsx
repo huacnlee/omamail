@@ -298,7 +298,7 @@ export interface ListRowProps {
   detail?: string;
   /** Unread: the lead dot, and the title and overline in bold. */
   unread?: boolean;
-  /** The row the reader shows, or checked: the selected fill (screen readers hear "selected"). */
+  /** The row the reader shows, or checked: the selected fill and bright text, weight left to `unread` (screen readers hear "selected"). */
   selected?: boolean;
   /** Under the keyboard cursor while not selected: the hover fill. (In a message list the cursor is the selection; prefer `selected`.) */
   cursor?: boolean;
@@ -457,7 +457,7 @@ export function ListRow(props: ListRowProps) {
             class={cx(
               TYPE.md,
               "flex-1 min-w-0 line-clamp-1",
-              props.selected ? SELECTED_TEXT : props.unread ? "font-semibold text-foreground" : "text-text-secondary",
+              props.unread ? "font-semibold" : "", props.selected ? "text-bright" : props.unread ? "text-foreground" : "text-text-secondary",
             )}
           >
             {props.overline ?? ""}
@@ -506,7 +506,7 @@ export function ListRow(props: ListRowProps) {
             class={cx(
               TYPE.body,
               "flex-1 min-w-0 line-clamp-1",
-              props.selected ? SELECTED_TEXT : props.unread ? "font-semibold text-bright" : "text-foreground",
+              props.unread ? "font-semibold" : "", props.selected || props.unread ? "text-bright" : "text-foreground",
             )}
           >
             {props.title}
