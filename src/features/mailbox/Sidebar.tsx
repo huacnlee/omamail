@@ -18,8 +18,8 @@ import { pushKeyLayer, registerCommand, registerEscape } from "../../keys/comman
 import * as Accounts from "../../mail/accounts";
 import { labelIdOfMailbox, labelTree, slotNumberOf, type LabelRow } from "../../mail/labels";
 import type { MailboxEntry } from "../../mail/mailboxes";
-import { ContextMenuArea, Icon, NavList, NavRow, useRovingFocus, SectionHeading, Separator, type IconKey, icons } from "../../ui";
-import { AccountFooter } from "./AccountSwitcher";
+import { ContextMenuArea, Icon, NavList, NavRow, useRovingFocus, SectionHeading, Separator, sizedBox, type IconKey, icons } from "../../ui";
+import { AccountFooter, AccountSwitcher } from "./AccountSwitcher";
 import { isDropMailbox, messageDrag, registerDropTarget, type DropTarget } from "./drag";
 import { LabelMenuItems, LabelMoveDialog, NamePromptDialog } from "./LabelMenu";
 import { LabelPicker, MovePicker } from "./MessagePicker";
@@ -136,7 +136,14 @@ function calendarAvailable(): boolean {
   return app.accounts().some((a) => Accounts.calendarProvider({ provider: a.provider, email: a.email } as any) !== "");
 }
 
-export function MailboxSidebar() {
+export interface MailboxSidebarProps {
+  /** The footer opens the account switcher (default). Off while the sidebar is
+   * hidden (a narrow window), where the status line's address is its anchor:
+   * one switcher at a time. */
+  switcher?: boolean;
+}
+
+export function MailboxSidebar(props: MailboxSidebarProps = {}) {
   useMailboxSync();
   const collapsed = () => app.sidebarCollapsed();
   const rows = () => labelTree(mailboxStore.labels(), mailboxStore.collapsedFolders());
@@ -184,7 +191,7 @@ export function MailboxSidebar() {
 
   return (
     <View testID="mailbox-sidebar" class="flex-1" accessibilityLabel="Mailboxes" role="navigation">
-      <Scroll class="flex-1" contentClass="py-2">
+      <Scroll class="flex-1" contentClass={sizedBox("pb-2", "pb", 8)}>
         <NavList accessibilityLabel="Mailboxes and labels" roving={roving} class="gap-0.5">
         <Each of={mailboxStore.mailboxes()} key={(b: MailboxEntry) => b.key}>
           {(box) => <MailboxRow box={box()} collapsed={collapsed()} />}
@@ -222,7 +229,10 @@ export function MailboxSidebar() {
         </If>
         {/* On the rail the avatar sits on the icons' centre line. */}
         <View class={collapsed() ? "items-center" : ""}>
-          <AccountFooter collapsed={collapsed()} />
+          {/* The address's home while the sidebar shows: the switcher (Alt+A) opens from it. */}
+          <If when={props.switcher !== false} else={<AccountFooter collapsed={collapsed()} />}>
+            <AccountSwitcher placement="top" align="start" trigger={<AccountFooter collapsed={collapsed()} />} />
+          </If>
         </View>
       </View>
       <NamePromptDialog />

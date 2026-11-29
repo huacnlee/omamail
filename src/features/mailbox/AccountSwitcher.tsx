@@ -10,7 +10,6 @@ import { filterRows } from "../../mail/labels";
 import { cx, InitialAvatar, Input, PickerRow, Popover, Separator, TEXT } from "../../ui";
 import { PickerKeys } from "./LabelMenu";
 import { switcherOpen } from "./popups";
-import { runCommand } from "../../keys/commands";
 
 /** What the combined view is called (Model.UNIFIED_LABEL). */
 export const UNIFIED_LABEL = "All mailboxes";
@@ -165,9 +164,9 @@ export function AccountSwitcher(props: AccountSwitcherProps) {
 }
 
 /**
- * The rail's foot: who is being read. Only a trigger: the one switcher lives
- * on the status bar (Qt's accountControl), so this asks for it through the
- * `switchAccount` command, as Alt+A does.
+ * The rail's foot: who is being read, and the switcher's trigger (the
+ * sidebar wraps it in `AccountSwitcher`; a press opens it through the
+ * popover, Alt+A through the `switchAccount` command).
  */
 export function AccountFooter(props: { collapsed: boolean }) {
   const account = () => app.account();
@@ -198,9 +197,6 @@ export function AccountFooter(props: { collapsed: boolean }) {
       }
       accessibilityLabel={`${title()}. Switch account...`}
       tooltip={props.collapsed && !switcherOpen() ? title() : undefined}
-      onPress={() => {
-        if (!runCommand("switchAccount")) switcherOpen.set(true);
-      }}
     />
   );
 }

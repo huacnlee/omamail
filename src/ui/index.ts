@@ -40,7 +40,7 @@ export { Skeleton, SkeletonBar, ListSkeleton, ReaderSkeleton, LIST_ROW_WIDTHS, R
 export { SplitPane, SplitPanel, isResetPress, SPLIT_HIT, type SplitPaneProps, type SplitPanelProps } from "./SplitPane";
 export { ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, ToolButton, type ActionBarProps, type ToolButtonProps } from "./ActionBar";
 export { Spinner, LoadingRow, type SpinnerProps, type LoadingRowProps } from "./Spinner";
-export { NavRow, NavList, ListRow, ThreadCount, ROW_INDENT, type NavRowProps, type NavListProps, type NavListStep, type ListRowProps, type ThreadCountProps } from "./Row";
+export { NavRow, NavList, ListRow, listRowHeight, ThreadCount, ROW_INDENT, type NavRowProps, type NavListProps, type NavListStep, type ListRowProps, type ThreadCountProps } from "./Row";
 export { ChipInput, ChipTokenView, entriesOnChange, splitEntries, type ChipInputProps, type ChipToken } from "./ChipInput";
 export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from "./SegmentedControl";
 export { EmptyPane, type EmptyPaneProps } from "./Empty";
@@ -85,3 +85,4 @@ export { restingIndex, rovingMove, useRovingFocus } from "./roving";
 export type { RovingFocus, RovingFocusOptions, RovingKey, RovingKeyBinder, RovingMove, RovingTarget } from "./roving";
 export { escapeMayClose, imeSafe, overlayOpen, trackOverlay, useEscapeToClose } from "./overlays-stack";
 export { quickActionsA11y, slotChord, type RowQuickAction } from "./Row";
+export { StatusButton, type StatusButtonProps } from "./StatusButton";

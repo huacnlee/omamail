@@ -1,8 +1,8 @@
 // A key as the interface names it, and the status bar's row of key hints.
 //
 // A key cap (Visual language v2, NsVim's `Kbd`): 12pt mono on the raised
-// surface inside one hairline, 20pt tall and at least as wide (`compact`: 11pt
-// on a 16pt cap, for the 28pt status line). The cap separates the key from its
+// surface inside one hairline, 20pt tall and at least as wide (`compact`: a
+// quiet 10pt badge on a 14pt cap, for the status line and sidebar slots). The cap separates the key from its
 // label by shape, so the pairs sit close together.
 import { keymap, Text, View } from "nsh";
 import { cx, FILL, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
@@ -12,7 +12,7 @@ export interface KbdProps {
   keys: string;
   /** `quiet` (default) draws the key in foreground text; `strong` in bright text, for a key inside a sentence. */
   variant?: "quiet" | "strong";
-  /** `regular` (default) is 20 tall; `compact` 16, for the status line, where a 20pt cap crowds the 28pt bar. */
+  /** `regular` (default) is 20 tall; `compact` a quiet 14pt badge (10pt muted letters), for the status line and the sidebar's slot keys. */
   size?: "regular" | "compact";
   testID?: string;
 }
@@ -160,17 +160,17 @@ export function Kbd(props: KbdProps) {
       accessibilityLabel={keyCapLabel(props.keys)}
       class={cx(
         "items-center justify-center",
-        compact() ? sizedBox("h-[16px]", "h", 16) : sizedBox("h-[20px]", "h", 20),
-        compact() ? sizedBox("min-w-[16px]", "min-w", 16) : sizedBox("min-w-[20px]", "min-w", 20),
-        compact() ? sizedBox("px-[4px]", "px", 4) : sizedBox("px-[5px]", "px", 5),
+        compact() ? sizedBox("h-[14px]", "h", 14) : sizedBox("h-[20px]", "h", 20),
+        compact() ? sizedBox("min-w-[14px]", "min-w", 14) : sizedBox("min-w-[20px]", "min-w", 20),
+        compact() ? sizedBox("px-[3px]", "px", 3) : sizedBox("px-[5px]", "px", 5),
         // The mono face's caps sit low in a short line box: a 1pt lift centres them.
-        compact() ? sizedBox("pb-[2px]", "pb", 2) : "",
+        compact() ? sizedBox("pb-[1px]", "pb", 1) : "",
         FILL.raised,
         LINE.border,
         RADIUS,
       )}
     >
-      <Text class={cx(compact() ? TYPE.xs : TYPE.sm, "leading-none", TEXT.mono, props.variant === "strong" ? "text-bright" : "text-foreground")}>
+      <Text class={cx(compact() ? TYPE.xxs : TYPE.sm, "leading-none", TEXT.mono, props.variant === "strong" ? "text-bright" : compact() ? "text-text-secondary" : "text-foreground")}>
         {keyCapLabel(props.keys)}
       </Text>
     </View>

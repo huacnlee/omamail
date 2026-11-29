@@ -95,6 +95,8 @@ export const LINE = {
  * binding follows a change; at the default scale they are the plain classes.
  */
 export const TYPE = {
+  /** 10pt: a compact key cap's letters, the one place smaller than 11. */
+  get xxs(): string { return sizedText("text-[10px]", 10); },
   /** 11pt: the smallest letters (avatar initials, badges). */
   get xs(): string { return sizedText("text-[11px]", 11); },
   /** 12pt: captions, hints, metadata, key caps. */

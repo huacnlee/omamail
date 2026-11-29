@@ -12,10 +12,6 @@ import { releaseSearchFocus, SearchBar } from "./SearchBar";
 
 export interface HeaderProps {
   mode: Mode;
-  /** The sidebar can show here (not compact, not composing): its toggle's
-   * one home is the header, next to the menu (DESIGN.md v2, "One control
-   * per command"); `[` and the app menu reach it too. */
-  sidebarToggle: boolean;
   canQuit: boolean;
   onQuit: () => void;
 }
@@ -54,22 +50,6 @@ export function Header(props: HeaderProps) {
           <ReleasesSearch>
             <AppMenu canQuit={props.canQuit} onQuit={props.onQuit} />
           </ReleasesSearch>
-          <If when={props.sidebarToggle}>
-            <ReleasesSearch>
-              <ToolButton
-                testID="header-sidebar-toggle"
-                icon="sidebar"
-                iconOnly
-                // Ghost at rest: the label says which way it goes, and the
-                // sidebar itself shows whether it is out.
-                label={app.sidebarCollapsed() ? "Show the sidebar" : "Hide the sidebar"}
-                shortcut="["
-                onPress={() => {
-                  if (!runCommand("toggleSidebar")) app.toggleSidebar();
-                }}
-              />
-            </ReleasesSearch>
-          </If>
         </View>
         <View class="flex-1 flex-row justify-center">
           <If when={mailTools()}>

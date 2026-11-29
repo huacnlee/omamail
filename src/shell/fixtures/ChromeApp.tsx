@@ -31,7 +31,7 @@ function Chrome() {
   keymap.bind("mod+shift+b", () => setOmarchyFont({ family: null, baseSize: 16 }), { when: "always" });
   return (
     <View class="flex-1 bg-background">
-      <Header mode="wide" sidebarToggle canQuit onQuit={() => {}} />
+      <Header mode="wide" canQuit onQuit={() => {}} />
       <View class="flex-1">
         <SplitPane label="Sidebar width">
           <SplitPanel fixed size={148} minSize={110} maxSize={360}>
@@ -49,7 +49,7 @@ function Chrome() {
           </SplitPanel>
         </SplitPane>
       </View>
-      <StatusBar mode="wide" />
+      <StatusBar mode="wide" sidebarToggle />
       <ShortcutHelp />
     </View>
   );

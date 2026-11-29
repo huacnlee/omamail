@@ -30,19 +30,20 @@ function backend(accounts: Array<{ email: string; provider: string; label?: stri
 
 const JANE = [{ email: "jane@example.com", provider: "imap", label: "Jane" }];
 
-test("a saved account opens on the mail, named in the status bar", async () => {
+test("a saved account opens on the mail, named in the sidebar's footer", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), width: 1280, height: 820 });
   await app.waitFor("status-bar");
-  await app.waitFor("text:jane@example.com");
+  await app.waitFor("id:account-footer");
   expect(app.shows("label:Search mail")).toBe(true);
   expect(app.shows("id:sidebar-pane")).toBe(true);
-  // The switcher's trigger says what it is and what it opens.
-  expect(app.shows("label:Mailbox: jane@example.com. Switch account...")).toBe(true);
+  // The switcher's trigger says what it is and what it opens; the status line does not repeat the address.
+  expect(app.accessibility("id:account-footer")?.name).toBe("Jane. Switch account...");
+  expect(app.shows("id:status-bar >> text:jane@example.com")).toBe(false);
 });
 
 test("? opens the keyboard reference and Escape closes it", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), width: 1280, height: 820 });
-  await app.waitFor("text:jane@example.com");
+  await app.waitFor("id:account-footer");
   await app.keyboard.press("shift+/");
   await app.waitFor("text:Keyboard shortcuts");
   expect(app.shows("text:Toggle all keybindings")).toBe(true);
@@ -97,9 +98,9 @@ test("j and k scroll the keyboard reference; the arrows are the panel's own", as
 
 type Opened = Awaited<ReturnType<typeof open>>;
 
-/** The header's sidebar toggle, by what a screen reader says. */
+/** The status line's sidebar toggle, by what a screen reader says. */
 function toggleName(app: Opened): string {
-  return String(app.accessibility("id:header-sidebar-toggle")?.name ?? "");
+  return String(app.accessibility("id:status-sidebar-toggle")?.name ?? "");
 }
 
 /** Every accessible name under a node. */
@@ -116,11 +117,11 @@ test("[ folds the sidebar and the fold is stored in window.json", async () => {
     width: 1280,
     height: 820,
   });
-  await app.waitFor("text:jane@example.com");
-  await app.waitFor("id:header-sidebar-toggle");
+  await app.waitFor("id:account-footer");
+  await app.waitFor("id:status-sidebar-toggle");
   expect(toggleName(app)).toBe("Hide the sidebar");
   // A ghost action, not a stuck wash: no selected state at rest.
-  expect(app.accessibility("id:header-sidebar-toggle")?.selected).toBe(false);
+  expect(app.accessibility("id:status-sidebar-toggle")?.selected).toBe(false);
   await app.keyboard.press("[");
   await app.waitUntil(() => toggleName(app) === "Show the sidebar");
   await app.waitUntil(() => JSON.parse(written["window.json"] ?? "{}").sidebarCollapsed === true);
@@ -136,18 +137,19 @@ test("a stored fold opens the window folded", async () => {
     width: 1280,
     height: 820,
   });
-  await app.waitFor("text:jane@example.com");
-  await app.waitFor("id:header-sidebar-toggle");
+  await app.waitFor("id:account-footer");
+  await app.waitFor("id:status-sidebar-toggle");
   expect(toggleName(app)).toBe("Show the sidebar");
 });
 
-test("the sidebar toggle's one home is the header: pressing it folds, the status line has none", async () => {
+test("the sidebar toggle's one home is the status line: pressing it folds, the header has none", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), width: 1280, height: 820 });
-  await app.waitFor("id:header-sidebar-toggle");
-  expect(names(app.accessibility("id:status-bar")).filter((n) => /sidebar/i.test(n))).toEqual([]);
-  await app.press("id:header-sidebar-toggle");
+  await app.waitFor("id:status-sidebar-toggle");
+  expect(names(app.accessibility("id:status-bar")).filter((n) => /sidebar/i.test(n))).toEqual(["Hide the sidebar"]);
+  expect(app.shows("id:header-sidebar-toggle")).toBe(false);
+  await app.press("id:status-sidebar-toggle");
   await app.waitUntil(() => toggleName(app) === "Show the sidebar");
-  await app.press("id:header-sidebar-toggle");
+  await app.press("id:status-sidebar-toggle");
   await app.waitUntil(() => toggleName(app) === "Hide the sidebar");
 });
 
@@ -156,7 +158,13 @@ test("a narrow window drops the sidebar and its switch", async () => {
   await app.waitFor("text:jane@example.com");
   expect(app.shows("id:sidebar-pane")).toBe(false);
   expect(app.shows("label:Hide the sidebar")).toBe(false);
-  expect(app.shows("id:header-sidebar-toggle")).toBe(false);
+  expect(app.shows("id:status-sidebar-toggle")).toBe(false);
+  // The address is on the status line, and Alt+A opens one switcher from it
+  // (the hidden sidebar's footer holds none: a second field would be ambiguous).
+  expect(app.shows("id:status-account")).toBe(true);
+  await app.keyboard.press("alt+a");
+  await app.waitFor("id:account-switcher-field");
+  expect(app.accessibility("id:status-account")?.selected).toBe(true);
 });
 
 test("no account sends the window to setup", async () => {
@@ -168,7 +176,7 @@ test("no account sends the window to setup", async () => {
 
 test("j in the app menu walks the menu, not the list", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), width: 1280, height: 820 });
-  await app.waitFor("text:jane@example.com");
+  await app.waitFor("id:account-footer");
   await app.press("id:app-menu-button");
   await app.waitFor("id:app-menu-inbox");
   await app.keyboard.press("j");
@@ -200,16 +208,20 @@ test("a launch with a mailto: link opens a draft filled from it", async () => {
 // NSH issue draft in docs/NSH-PORT.md). Remove with the stopgap.
 test("a header button pressed while searching takes the press and releases the field", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), width: 1280, height: 820 });
-  await app.waitFor("id:header-sidebar-toggle");
+  await app.waitFor("id:app-menu-button");
   // Focus the field and wait until it holds what was typed: only then is it
   // the field, not the shortcut table, that hears the keys.
   await app.keyboard.press("/");
   await app.waitFor("text:leave");
   await app.keyboard.press("x");
   await app.waitUntil(() => app.value("id:header-search") === "x");
-  await app.press("id:header-sidebar-toggle");
-  // The field let go (its hint "esc leave" is gone) and the press landed.
-  await app.waitUntil(() => toggleName(app) === "Show the sidebar" && !app.shows("text:leave"));
+  await app.press("id:app-menu-button");
+  // The press landed (the menu opened) and the field let go (its hint "esc leave" is gone), keeping its text.
+  await app.waitFor("id:app-menu-inbox");
+  await app.waitUntil(() => !app.shows("text:leave"));
+  expect(app.value("id:header-search")).toBe("x");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:app-menu-inbox", { state: "gone" });
   // `?` is the shortcut sheet again, not text.
   await app.keyboard.press("shift+/");
   await app.waitFor("text:Keyboard shortcuts");
@@ -218,7 +230,7 @@ test("a header button pressed while searching takes the press and releases the f
 
 test("on macOS the close button and Escape on the root hide the window, and the Dock brings it back", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), width: 1280, height: 820, platform: "macos" });
-  await app.waitFor("text:jane@example.com");
+  await app.waitFor("id:account-footer");
   const main = app.window("main");
   await main.pressClose();
   // Hidden, not closed: the window is still open, and the app still runs.
@@ -234,7 +246,7 @@ test("on macOS the close button and Escape on the root hide the window, and the 
 
 test("elsewhere the close button closes the window", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), width: 1280, height: 820, platform: "linux" });
-  await app.waitFor("text:jane@example.com");
+  await app.waitFor("id:account-footer");
   const main = app.window("main");
   await main.pressClose();
   expect(main.state()).toBe(null);
