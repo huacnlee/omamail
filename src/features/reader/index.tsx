@@ -162,6 +162,8 @@ function Attachments(props: { onOpen: (attachment: Images.Attachment) => void })
                 {(file) => (
                   <View class={cx("flex-row items-center gap-2 px-2", sizedBox("h-7", "h", 28))}>
                     <Icon name={Images.viewable(file()) ? "image" : "file"} size={14} class={TEXT.secondary} />
+                    {/* A long name shrinks with the row and elides, so the size and
+                        Save stay in view on a phone. */}
                     <View class="flex-1 min-w-0 flex-row">
                       <Button
                         label={String(file().filename || "attachment")}
@@ -169,6 +171,7 @@ function Attachments(props: { onOpen: (attachment: Images.Attachment) => void })
                         size="small"
                         tooltip={<Tooltip label="Open attachment" />}
                         accessibilityLabel={"Open " + String(file().filename || "attachment")}
+                        class="shrink min-w-0"
                         onPress={() => props.onOpen(file())}
                       />
                     </View>
