@@ -154,7 +154,7 @@ test("in Unread, the opened row goes read but stays, and the reader stays on it"
   // Were the row to leave, the reader would move to the next unread row, which
   // would go read on opening in turn, and so on down the view.
   const { app, calls } = await start({ unread: [1, 2, 3] });
-  await app.press("Unread");
+  await app.press("id:mailbox-unread");
   await app.waitUntil(() => calls.some((c) => c.method === "imap.list" && c.params.query !== "folder:INBOX"));
   await app.waitFor("text:Subject 3");
   await app.press("id:message-row-0");
