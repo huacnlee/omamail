@@ -12,7 +12,7 @@ Screenshots show the native Linux app in its dark theme, using fictional demo ma
 
 ## Install
 
-macOS (Apple silicon) and Linux (x86_64):
+macOS (Apple silicon) and Linux (x86_64 and aarch64):
 
 ```sh
 curl -fsSL https://huacnlee.github.io/omamail/install.sh | sh

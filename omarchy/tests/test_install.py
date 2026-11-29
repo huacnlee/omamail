@@ -152,6 +152,16 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("/v0.13.0/Omamail-0.13.0-linux-x86_64.tar.gz", (self.dir / "curl.log").read_text())
 
+    def test_linux_aarch64_installs_its_own_archive(self):
+        for arch in ("aarch64", "arm64"):
+            with self.subTest(arch=arch):
+                self.release("0.14.1", linux_files("0.14.1"), target="linux-aarch64")
+                result = self.install("--version", "0.14.1", arch=arch)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.installed_version(), "0.14.1")
+                self.assertIn("/v0.14.1/omamail-0.14.1-linux-aarch64.tar.gz", (self.dir / "curl.log").read_text())
+                self.assertEqual(self.helper_status(), "installed")
+
     def test_dir_installs_under_another_prefix(self):
         self.release("0.13.0", linux_files("0.13.0"))
         prefix = self.dir / "prefix"
@@ -249,7 +259,7 @@ class InstallTest(unittest.TestCase):
         self.assertFalse((self.dir / "curl.log").exists())
 
     def test_unsupported_platforms_are_refused(self):
-        for os_name, arch, message in (("Linux", "aarch64", "x86_64 only"), ("Darwin", "x86_64", "Apple silicon"),
+        for os_name, arch, message in (("Linux", "riscv64", "x86_64 and aarch64 only"), ("Darwin", "x86_64", "Apple silicon"),
                                        ("FreeBSD", "amd64", "install.ps1")):
             self.assertRefused(self.install(os_name=os_name, arch=arch), message)
 

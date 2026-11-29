@@ -25,7 +25,8 @@ case "$(uname -s):$(uname -m)" in
   Darwin:arm64|Darwin:aarch64) platform=macos; target=macos-aarch64; destination="${destination:-$HOME/Applications}" ;;
   Darwin:*) die 'macOS releases are for Apple silicon only.' ;;
   Linux:x86_64|Linux:amd64) platform=linux; target=linux-x86_64; destination="${destination:-$HOME/.local}" ;;
-  Linux:*) die 'Linux releases are for x86_64 only.' ;;
+  Linux:aarch64|Linux:arm64) platform=linux; target=linux-aarch64; destination="${destination:-$HOME/.local}" ;;
+  Linux:*) die 'Linux releases are for x86_64 and aarch64 only.' ;;
   *) die 'Use install.ps1 on Windows. This script supports macOS and Linux.' ;;
 esac
 app="$destination/Omamail.app"

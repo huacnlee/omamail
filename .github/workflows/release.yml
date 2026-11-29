@@ -91,6 +91,13 @@ jobs:
             target: --target linux
             archive: tar.gz
             runner_path: Omamail/Omamail
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+            nsh_asset: nsh-linux-arm64.tar.gz
+            nsh_sha256: 8ac73c12fb0936707eb2216f66b63c2b359bcb9d4b553c2cca13e6add5af84b0
+            target: --target linux
+            archive: tar.gz
+            runner_path: Omamail/Omamail
           - platform: windows-x86_64
             runner: windows-2022
             nsh_asset: nsh-windows-x86_64.zip
@@ -290,7 +297,7 @@ jobs:
           test -n "$NSH_UPDATE_KEY" || { echo 'NSH_UPDATE_KEY is not set' >&2; exit 1; }
           test -n "$GH_TOKEN" || { echo 'RELEASE_TOKEN is not set' >&2; exit 1; }
           mkdir release-assets
-          for platform in macos-aarch64.tar.gz linux-x86_64.tar.gz windows-x86_64.zip; do
+          for platform in macos-aarch64.tar.gz linux-x86_64.tar.gz linux-aarch64.tar.gz windows-x86_64.zip; do
             cp "artifacts/omamail-$VERSION-$platform" release-assets/
           done
           cp install.sh install.ps1 release-assets/

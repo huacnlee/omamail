@@ -16,8 +16,7 @@ screenshots = [
 asset = "omamail-{version}-linux-x86_64.tar.gz"
 exec = "Omamail/Omamail"
 
-# Not published: until it is, the app is not installable on ARM rather than
-# getting another architecture's package.
+# Built on GitHub's arm64 Linux runner, the same way as x86_64.
 [linux.aarch64]
 asset = "omamail-{version}-linux-aarch64.tar.gz"
 exec = "Omamail/Omamail"

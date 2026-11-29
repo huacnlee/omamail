@@ -4,7 +4,7 @@ Releases are published at <https://github.com/huacnlee/omamail/releases>. The
 installers download the latest release for your system and check it against
 the release's `SHA256SUMS` before installing anything. They run as the current
 user and need no administrator access. Releases are built for macOS on Apple
-silicon, Linux on x86_64 and Windows on x86_64. The installers install 0.13.0
+silicon, Linux on x86_64 and aarch64, and Windows on x86_64. The installers install 0.13.0
 and later; 0.12 and earlier were the Qt app, which they replace.
 
 Once installed, Omamail updates itself: it asks when a new version is out, and
@@ -83,7 +83,7 @@ SHA-256 against `SHA256SUMS`, and extract it:
 | System | Archive | Contains |
 | --- | --- | --- |
 | macOS | `omamail-VERSION-macos-aarch64.tar.gz` | `Omamail.app`; move it to Applications |
-| Linux | `omamail-VERSION-linux-x86_64.tar.gz` | `Omamail/`, with the `Omamail` runner and a desktop entry |
+| Linux | `omamail-VERSION-linux-x86_64.tar.gz` or `omamail-VERSION-linux-aarch64.tar.gz` | `Omamail/`, with the `Omamail` runner and a desktop entry |
 | Windows | `omamail-VERSION-windows-x86_64.zip` | `Omamail\`, with `Omamail.exe` |
 
 The app updates itself where it was extracted, so put it somewhere your user
