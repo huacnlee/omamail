@@ -12,8 +12,8 @@ import { app, type AccountRef } from "../../app/store";
 import { call, on } from "../../backend/client";
 import { labelIdOfMailbox } from "../../mail/labels";
 import {
-  capabilitiesOf, clientFor, errorCode, sentenceFor, isSignedOut, mailboxQuery, providerName, setProviderContext, unreadQuery,
-  webMessageUrlAllowed, type MailClient, type ProviderContext,
+  capabilitiesOf, clientFor, createClient, errorCode, sentenceFor, isSignedOut, mailboxQuery, providerName, setProviderContext, unreadQuery,
+  watchListsMessages, webMessageUrlAllowed, type MailClient, type ProviderContext,
 } from "../../mail/list/providers";
 import * as M from "../../mail/listModel";
 import type { ListView, Summary } from "../../mail/listModel";
@@ -765,13 +765,18 @@ async function onSnapshot(snapshot: any) {
   entry.sequence = snapshot.sequence;
   const estimate = Math.max(0, Math.floor(Number(snapshot.estimate)) || 0);
   mailboxStore.setInboxUnread(accountId, estimate);
+  const account = accountById(accountId);
   let summaries: Summary[] = [];
   try {
-    summaries = (await summarize(Array.isArray(snapshot.messages) ? snapshot.messages : []))
-      .map((s) => ({ ...s, unread: true, inInbox: s.inInbox !== false }));
+    const payloads = account && !watchListsMessages(account.provider)
+      ? await unreadMessages(account)
+      : Array.isArray(snapshot.messages) ? snapshot.messages : [];
+    if (watches.get(accountId) !== entry) return;
+    summaries = (await summarize(payloads)).map((s) => ({ ...s, unread: true, inInbox: s.inInbox !== false }));
   } catch {
     return;
   }
+  if (watches.get(accountId) !== entry) return;
   if (!entry.primed) {
     entry.primed = true;
     entry.floor = M.newestDate(summaries);
@@ -783,10 +788,29 @@ async function onSnapshot(snapshot: any) {
   }
   // A mailbox in view that changed is read again, quietly.
   if (untracked(() => viewAccounts()).some((a) => a.id === accountId)) {
-    const account = accountById(accountId);
     const s = untracked(() => sourceOf(accountId));
     if (account && !s.loading) void loadSource(account, false);
   }
+}
+
+/** The watch's own clients: the list's would cancel this listing whenever the
+ * mailbox in view reloads. */
+const watchClients = new Map<string, MailClient>();
+
+/** The unread Inbox messages a check that only counted them stands for, read
+ * the way the list reads a page. */
+async function unreadMessages(account: AccountRef): Promise<unknown[]> {
+  const key = account.id + "\u0000" + account.provider;
+  let client = watchClients.get(key);
+  if (!client) {
+    // Only IMAP and Outlook come here; neither takes a provider context.
+    client = createClient({ call, on }, account.id, account.provider, () => ({}));
+    watchClients.set(key, client);
+  }
+  const pageSize = Math.max(5, Math.min(100, untracked(() => settingsSignal()).pageSize));
+  const page = await client.list(unreadQuery(account.provider), pageSize, "");
+  if (page.ids.length === 0) return [];
+  return (await client.read(page.ids)).messages;
 }
 
 // Subscribed with the first watch, not at module load: `on` starts the
