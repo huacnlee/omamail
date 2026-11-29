@@ -190,7 +190,8 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
       <View testID="calendar-source-row">
         {/* A settings row like the rest: the name and its detail on the
             left, the color, its actions and Show on the right. */}
-        <SettingRow testID="calendar-source-setting" title={name()} description={props.detail}>
+        <SettingRow testID="calendar-source-setting" title={name()} description={props.detail}
+          compact={!removable(props.source) && !(props.source.kind === "caldav" && props.source.discovered !== true)}>
           <View class="flex-row items-center gap-2">
             <View
               testID="calendar-source-color"
@@ -329,7 +330,7 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
             <Hint text="Start with your Google selection. You can change visibility and reminders independently below. Your primary writable calendar is selected for new events by default." />
             <Each of={discoveryChoices()} key={(source) => String(source.id)}>
               {(source) => (
-                <SettingRow title={String(source().name || source().id)} description={source().readOnly === true ? "Read-only" : ""}>
+                <SettingRow compact title={String(source().name || source().id)} description={source().readOnly === true ? "Read-only" : ""}>
                   <Checkbox testID="calendar-discovered-toggle" label="" accessibilityLabel={"Show " + String(source().name || source().id)}
                     checked={source().enabled === true} onChange={(e) => controller.chooseDiscovered(source().id, e.checked)} />
                 </SettingRow>
@@ -377,7 +378,7 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
           <Hint testID="calendar-settings-result" tone={result().ok ? "default" : "danger"} text={result().text} />
         </If>
 
-        <SettingRow testID="calendar-unified-view-row" title="Unified calendar view"
+        <SettingRow compact testID="calendar-unified-view-row" title="Unified calendar view"
           description="Show every account together instead of following the current mailbox.">
           <Switch testID="calendar-unified-view" label="" accessibilityLabel="Unified calendar view"
             checked={calendarSettings.unified()} onChange={(e) => calendarSettings.set("unifiedCalendarView", e.checked)} />
@@ -444,7 +445,7 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
 
       <If when={BACKEND.canGoogle && reminderSources().length > 0}>
         <SettingSection title="Reminders">
-          <SettingRow testID="calendar-reminders-enabled-row" title="Desktop reminders"
+          <SettingRow compact testID="calendar-reminders-enabled-row" title="Desktop reminders"
             description="Shown while Omamail is running, even with its window closed. Google calendars only.">
             <Switch testID="calendar-reminders-enabled" label="" accessibilityLabel="Desktop reminders"
               checked={calendarSettings.remindersEnabled()} onChange={(e) => calendarSettings.set("calendarRemindersEnabled", e.checked)} />

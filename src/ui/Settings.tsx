@@ -2,8 +2,9 @@
 // settings: a titled section, a row of words beside (or above) a control, a
 // hint under a control, and a disclosure that shows or hides more. Token-only
 // classes; text is plain.
-import { Text, View, type JSX, type ViewRef } from "nsh";
-import { PopupAlign } from "./Field";
+import { signal, Text, View, type JSX, type ViewRef } from "nsh";
+import { ControlFill, PopupAlign } from "./Field";
+import { scaled } from "./font";
 import { Icon } from "./Icon";
 import { CLASS } from "./motion";
 import { SectionHeading } from "./Section";
@@ -34,34 +35,55 @@ export interface SettingRowProps {
   description?: string;
   /** The control sits under the words, not beside them (a wide field). */
   stacked?: boolean;
+  /**
+   * The control is small (a switch, a checkbox): it stays beside the words
+   * however narrow the row, as a phone's settings keep their switches.
+   */
+  compact?: boolean;
   /** The control. */
   children?: JSX.Element;
   testID?: string;
 }
 
 /**
+ * Below this width (base-14 points, scaled) a row puts its control under the
+ * words: beside them, a segmented control or a select would squeeze the
+ * description into a column a few words wide.
+ */
+export const SETTING_ROW_STACK_WIDTH = 480;
+
+/**
  * A setting: its name and what it means on the left, the control on the
  * right (or under the words), at least 44pt tall, a hairline under it.
+ * A row narrower than `SETTING_ROW_STACK_WIDTH` (a phone, a narrow window)
+ * stacks its control under the words, a select or segmented control taking
+ * the row's width; a `compact` control stays beside them.
  */
 export function SettingRow(props: SettingRowProps) {
+  const narrow = signal(false);
+  const stacked = () => props.stacked === true || (narrow() && props.compact !== true);
   return (
     <View
       testID={props.testID}
+      // Stacking changes the row's height, never its width, so this settles at once.
+      onLayout={(e) => narrow.set(e.bounds.size.width < scaled(SETTING_ROW_STACK_WIDTH))}
       class={cx(
         sizedBox("min-h-11", "min-h", 44),
         "py-2.5 border-b border-border",
-        props.stacked ? "gap-2" : "flex-row items-center gap-6",
+        stacked() ? "gap-2" : "flex-row items-center gap-6",
       )}
     >
-      <View class={cx("gap-0.5", props.stacked ? "" : "flex-1")}>
+      <View class={cx("gap-0.5", stacked() ? "" : "flex-1")}>
         <Text class={TEXT.body}>{props.title}</Text>
         <If when={props.description}>
           <Text class={cx(TEXT.caption, "leading-relaxed")}>{props.description}</Text>
         </If>
       </View>
       {/* Beside the words the control ends the row, so a list it opens lines
-          up with that end; stacked, it starts the column. */}
-      <PopupAlign.Provider value={props.stacked ? "start" : "end"}>{props.children}</PopupAlign.Provider>
+          up with that end; stacked, it starts the column and fills it. */}
+      <PopupAlign.Provider value={stacked() ? "start" : "end"}>
+        <ControlFill.Provider value={stacked}>{props.children}</ControlFill.Provider>
+      </PopupAlign.Provider>
     </View>
   );
 }
