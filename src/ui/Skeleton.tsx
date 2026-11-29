@@ -60,7 +60,7 @@ export function ListSkeleton(props: ListSkeletonProps) {
       <View class={cx(sizedBox("pb-2", "pb", 8))}>
         <Each of={widths()} key="index">
           {(w) => (
-            <View class={cx(sizedBox("h-[96px]", "h", 96), "justify-center gap-[5px]", sizedBox("px-4", "px", 16))}>
+            <View class={cx(sizedBox("h-[80px]", "h", 80), "justify-center gap-[5px]", sizedBox("px-4", "px", 16))}>
               <SkeletonBar width={w()} height={9} />
               <SkeletonBar width={Math.max(0.28, w() - 0.34)} height={8} />
               <SkeletonBar width={Math.min(0.72, w() + 0.08)} height={7} />

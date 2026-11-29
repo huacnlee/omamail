@@ -74,7 +74,7 @@ export { Stepper, type StepperProps } from "./Stepper";
 export { Titled, FinderPanel, type TitledProps, type TitledSurface, type FinderPanelProps } from "./Titled";
 export { StatusPill, type StatusPillProps, type StatusPillTone } from "./StatusPill";
 export { Dialog, AlertDialog, Sheet, type DialogProps, type AlertDialogProps, type SheetProps } from "./Dialog";
-export { Field, FieldLabel, type FieldProps } from "./Field";
+export { Field, FieldLabel, PopupAlign, type FieldProps } from "./Field";
 export { Select, type SelectProps, type SelectItem } from "./Select";
 
 // Input method composition (docs/DESIGN.md "Input methods"): the shell's

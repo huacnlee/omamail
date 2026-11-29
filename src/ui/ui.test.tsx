@@ -351,12 +351,12 @@ test("the base size scales text and controls, and 14 draws them as designed", as
   expect(app.layout("id:close-draft")!.height).toBe(before);
 });
 
-test("a fixed list row is 96 with a detail and 74 without, and reserves no actions lane", async () => {
+test("a fixed list row is 80 with a detail and 58 without, and reserves no actions lane", async () => {
   const app = await open(GALLERY, SIZE);
   await app.waitFor("id:row-lane");
-  // row-lane has no detail line (74); row-lane-empty has no quick actions, and a detail (96).
-  expect(app.layout("id:row-lane")!.height).toBe(74);
-  expect(app.layout("id:row-lane-empty")!.height).toBe(96);
+  // row-lane has no detail line (58); row-lane-empty has no quick actions, and a detail (80).
+  expect(app.layout("id:row-lane")!.height).toBe(58);
+  expect(app.layout("id:row-lane-empty")!.height).toBe(80);
   // Both titles start alike, and the times end on the same trailing edge
   // whether or not the row has quick actions.
   expect(app.layout("text:Quick actions over the time on hover")!.x).toBe(app.layout("text:No actions: the time ends on the edge")!.x);
@@ -793,12 +793,28 @@ test("a select's check sits in a fixed lane: every item's lane lines up, chosen 
   await app.press("id:theme-select");
   await app.waitFor("Same as the desktop");
   const lanes = ["system", "light", "dark"].map((v) => app.layout(`id:theme-select-check-${v}`)!);
-  for (const lane of lanes) {
+  const labels = ["Same as the desktop", "Light", "Dark"];
+  for (const [i, lane] of lanes.entries()) {
     expect(Math.abs(lane.x - lanes[0].x)).toBeLessThan(0.5);
     expect(Math.round(lane.width)).toBe(16);
+    // On the label's line, not wrapped under it, and ending the row 12pt in.
+    const row = app.layout(`role:option[${labels[i]}]`)!;
+    const label = app.layout(`role:option[${labels[i]}] >> text:${labels[i]}`)!;
+    expect(Math.abs(lane.y + lane.height / 2 - (label.y + label.height / 2))).toBeLessThan(1);
+    expect(Math.abs(row.x + row.width - 12 - (lane.x + lane.width))).toBeLessThan(1);
   }
   expect(app.viewStyle("id:theme-select-check-dark")!.opacity).toBe(1);
   expect(app.viewStyle("id:theme-select-check-light")!.opacity).toBe(0);
+  // At base 16 the row's padding grows with it, and the check still ends it.
+  await app.keyboard.press("Escape");
+  await app.waitFor("Same as the desktop", { state: "gone" });
+  await app.press("text:16");
+  await app.waitUntil(() => app.spanStyle("text:ui layer").fontSize === titleAt(16));
+  await app.press("id:theme-select");
+  await app.waitFor("Same as the desktop");
+  const row = app.layout("role:option[Light]")!;
+  const lane = app.layout("id:theme-select-check-light")!;
+  expect(Math.abs(row.x + row.width - (12 * 16) / 14 - (lane.x + lane.width))).toBeLessThan(1);
 });
 
 test("a titled notice sets its title on its top hairline, keeps its tone icon and alert role", async () => {

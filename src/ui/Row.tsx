@@ -324,7 +324,7 @@ export interface ListRowProps {
   quickActions?: readonly RowQuickAction[];
   /** A hint on the time (`<ShortcutTooltip label="Friday 21 November 2026, 10:24" />`). */
   timeTooltip?: JSX.Element;
-  /** A row of a known height (scaled with the base size), its lines 6 apart and centred, 16pt clear above and below: 96pt with a detail, 74pt without (`listRowHeight`), so a missing detail leaves no blank line. For lists of rows of one height. */
+  /** A row of a known height (scaled with the base size), its lines 6 apart and centred, 8pt clear above and below and 16pt at the sides: 80pt with a detail, 58pt without (`listRowHeight`), so a missing detail leaves no blank line. For lists of rows of one height. */
   fixedHeight?: boolean;
   /** Square corners whatever the theme's radius: for rows that meet edge to edge. */
   flush?: boolean;
@@ -410,9 +410,9 @@ function LaneAction(props: { action: RowQuickAction; testID?: string }) {
   );
 }
 
-/** A `fixedHeight` row's height at the current scale: 96pt with a detail line, 74pt without (no empty line is kept). */
+/** A `fixedHeight` row's height at the current scale: 80pt with a detail line, 58pt without (no empty line is kept). */
 export function listRowHeight(hasDetail: boolean): number {
-  return scaled(hasDetail ? 96 : 74);
+  return scaled(hasDetail ? 80 : 58);
 }
 
 /** The lead before a row's text (ring and padding), 16 as on every side: the unread dot is centred in it. */
@@ -454,13 +454,13 @@ export function ListRow(props: ListRowProps) {
       onPanEnd={props.onPanEnd ? (e) => props.onPanEnd!(e) : undefined}
       style={props.style}
       class={cx(
-        // 16pt from every edge to the content (the 1pt ring, then 15): the
+        // 16pt from the sides to the content (the 1pt ring, then 15): the
         // unread dot sits centred in the leading 16, as far from the edge as
-        // from the text; a fixed row has the same 16 above and below.
+        // from the text; a fixed row leaves 8 above and below, so two rows' text is 16 apart, as at the sides.
         "group relative w-full flex-row",
         sizedBox("px-[15px]", "px", 15),
         props.fixedHeight
-          ? cx(props.detail ? sizedBox("h-[96px]", "h", 96) : sizedBox("h-[74px]", "h", 74), "items-center")
+          ? cx(props.detail ? sizedBox("h-[80px]", "h", 80) : sizedBox("h-[58px]", "h", 58), "items-center")
           : sizedBox("py-[15px]", "py", 15),
         props.flush ? "" : RADIUS,
         RING.rest,

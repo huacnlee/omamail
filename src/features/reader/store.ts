@@ -1086,10 +1086,15 @@ let started = false;
 /** Set by `previewMessage`: the selection no longer drives the reader. */
 let pinned = false;
 
-/** Follows the open message; called once by the reader's root. */
+/** Follows the open message while the reader is mounted. Settings, compose and
+ * Calendar replace the mail panes, so the reader unmounts and its effects end
+ * with it; the next mount must start them again. */
 export function useReader() {
   if (started) return;
   started = true;
+  cleanup(() => {
+    started = false;
+  });
   void readerPrefs.load();
   effect(() => {
     const id = app.selectedId();

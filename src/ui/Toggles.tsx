@@ -1,9 +1,11 @@
 // Checkbox and Switch in Visual language v2's look, on nsh/base, at
 // Omarchy's base size. Choices are checkboxes (NsVim's `Check`): a 14pt
 // square on the background with a hairline; checked it fills with primary and
-// draws a check in on-primary; indeterminate draws a dash. `Switch` keeps
-// nsh-omarchy's props and the `switch` role, so screen readers still hear an
-// on / off switch, but draws the same box (its own track is not drawn).
+// draws a check in on-primary; indeterminate draws a dash. `Switch` is the
+// on / off setting that takes effect at once (a settings row's control): a
+// 28 x 16 pill track with a 12pt round thumb, off on `rule-strong` with the
+// thumb at the start, on in primary with the thumb at the end, so the thumb's
+// side says the state as well as the color.
 //
 // The props are nsh-omarchy's: `checked` given, the app owns the value; left
 // out, the control keeps its own. The row is 30 tall at least with 12 between
@@ -153,11 +155,12 @@ export interface SwitchProps extends HostProps {
   onChange?: (event: { checked: boolean }) => void;
 }
 
-/** An on / off setting: the checkbox's box, announced as a switch. */
+/** An on / off setting: a pill track and a round thumb, announced as a switch. */
 export function Switch(props: SwitchProps) {
   const [own, rest] = split(props, ["class", "label", "checked", "disabled", "accessibilityLabel", "onChange"]);
   const value = ownedValue(own);
   const field = FieldLabel();
+  const travel = () => scaled(12);
   return (
     <BaseSwitch
       {...rest}
@@ -173,8 +176,23 @@ export function Switch(props: SwitchProps) {
       thumbClass="hidden"
     >
       <Wash />
-      <View testID={rest.testID ? `${rest.testID}-box` : undefined} class={boxClass(value.get())} style={boxStyle()}>
-        <Mark checked={value.get()} indeterminate={false} />
+      {/* The track is drawn here, as `<testID>-box`, so a settings row's spine
+          test reads the drawn control's edge as it does a checkbox's box. */}
+      <View
+        testID={rest.testID ? `${rest.testID}-box` : undefined}
+        class={cx(
+          "shrink-0 justify-center rounded-full transition-colors duration-[120ms] ease-out motion-reduce:transition-none",
+          value.get() ? "bg-primary" : "bg-rule-strong",
+        )}
+        style={{ width: scaled(28), height: scaled(16), paddingLeft: scaled(2), paddingRight: scaled(2) }}
+      >
+        <View
+          class={cx(
+            "rounded-full transition-transform duration-[120ms] ease-out motion-reduce:transition-none",
+            value.get() ? "bg-primary-foreground" : "bg-foreground",
+          )}
+          style={{ width: scaled(12), height: scaled(12), transform: [{ translateX: value.get() ? travel() : 0 }] }}
+        />
       </View>
       <If when={own.label !== ""}>
         <Text>{own.label}</Text>

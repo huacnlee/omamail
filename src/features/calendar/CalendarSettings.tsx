@@ -11,7 +11,7 @@ import * as Invitations from "../../mail/calendar/invitations";
 import * as Sources from "../../mail/calendar/sources";
 import type { AccountSummary, CalendarSource } from "../../mail/calendar/types";
 import {
-  Button, Checkbox, CLASS, Hint, Input, LINE, NumberInput, Select, SettingRow, SettingSection, TEXT, cx, scaled,
+  Button, Checkbox, CLASS, Switch, Hint, Input, LINE, NumberInput, Select, SettingRow, SettingSection, TEXT, cx, scaled,
 } from "../../ui";
 import { accountSummaries, BACKEND } from "./controller";
 import { toneFor, slots } from "./palette";
@@ -207,7 +207,8 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
                 colorEditing() === id() ? "bg-selection" : "")}
               style={{ width: scaled(26), height: scaled(26), cursor: "pointer" }}
             >
-              <View class={cx("rounded-(--radius)", toneFor(props.source.colorKey).bar)} style={{ width: scaled(12), height: scaled(12) }} />
+              {/* A round dot, not a square: a filled square reads as a checkbox. */}
+              <View class={cx("rounded-full", toneFor(props.source.colorKey).bar)} style={{ width: scaled(12), height: scaled(12) }} />
             </View>
             <If when={props.source.kind === "caldav" && props.source.discovered !== true}>
               <Button size="small" variant="ghost" label="Set password" disabled={busy()}
@@ -217,7 +218,7 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
               <Button testID="calendar-source-remove" size="small" variant="danger" label="Remove" disabled={busy()}
                 onPress={() => controller.removeCalendar(id())} />
             </If>
-            <Checkbox
+            <Switch
               testID="calendar-source-toggle"
               label=""
               accessibilityLabel={"Show " + name()}
@@ -228,7 +229,7 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
           </View>
         </SettingRow>
         <If when={colorEditing() === id()}>
-          <View testID="calendar-color-picker" class="flex-row items-center gap-1.5 pl-2">
+          <View testID="calendar-color-picker" class="flex-row items-center gap-1.5 py-2.5 border-b border-border">
             <Text class={TEXT.caption}>Color</Text>
             <Each of={slots()} key={(slot) => slot.key}>
               {(slot) => (
@@ -243,14 +244,14 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
                     CLASS.wash, "hover:bg-surface-raised", LINE.focus)}
                   style={{ width: scaled(24), height: scaled(24), cursor: "pointer" }}
                 >
-                  <View class={cx("rounded-(--radius)", toneFor(slot().key).bar)} style={{ width: scaled(10), height: scaled(10) }} />
+                  <View class={cx("rounded-full", toneFor(slot().key).bar)} style={{ width: scaled(12), height: scaled(12) }} />
                 </View>
               )}
             </Each>
           </View>
         </If>
         <If when={passwordEditing() === id()}>
-          <View class="flex-row items-center gap-1.5 pl-2">
+          <View class="flex-row items-center gap-1.5 py-2.5 border-b border-border">
             <View class="flex-1">
               <Input masked placeholder="Password or app password" accessibilityLabel={"Password for " + name()}
                 value={rowPassword()} onChange={(e) => rowPassword.set(e.value)}
@@ -378,7 +379,7 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
 
         <SettingRow testID="calendar-unified-view-row" title="Unified calendar view"
           description="Show every account together instead of following the current mailbox.">
-          <Checkbox testID="calendar-unified-view" label="" accessibilityLabel="Unified calendar view"
+          <Switch testID="calendar-unified-view" label="" accessibilityLabel="Unified calendar view"
             checked={calendarSettings.unified()} onChange={(e) => calendarSettings.set("unifiedCalendarView", e.checked)} />
         </SettingRow>
 
@@ -445,7 +446,7 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
         <SettingSection title="Reminders">
           <SettingRow testID="calendar-reminders-enabled-row" title="Desktop reminders"
             description="Shown while Omamail is running, even with its window closed. Google calendars only.">
-            <Checkbox testID="calendar-reminders-enabled" label="" accessibilityLabel="Desktop reminders"
+            <Switch testID="calendar-reminders-enabled" label="" accessibilityLabel="Desktop reminders"
               checked={calendarSettings.remindersEnabled()} onChange={(e) => calendarSettings.set("calendarRemindersEnabled", e.checked)} />
           </SettingRow>
           <If when={calendarSettings.remindersEnabled()}>

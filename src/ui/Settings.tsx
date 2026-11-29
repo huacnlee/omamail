@@ -3,6 +3,7 @@
 // hint under a control, and a disclosure that shows or hides more. Token-only
 // classes; text is plain.
 import { Text, View, type JSX, type ViewRef } from "nsh";
+import { PopupAlign } from "./Field";
 import { Icon } from "./Icon";
 import { CLASS } from "./motion";
 import { SectionHeading } from "./Section";
@@ -58,7 +59,9 @@ export function SettingRow(props: SettingRowProps) {
           <Text class={cx(TEXT.caption, "leading-relaxed")}>{props.description}</Text>
         </If>
       </View>
-      {props.children}
+      {/* Beside the words the control ends the row, so a list it opens lines
+          up with that end; stacked, it starts the column. */}
+      <PopupAlign.Provider value={props.stacked ? "start" : "end"}>{props.children}</PopupAlign.Provider>
     </View>
   );
 }

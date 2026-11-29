@@ -14,7 +14,7 @@ import { IdentityFields, MailboxList, SignatureFields } from "./mailboxes";
 import {
   AiSection,
   AppearanceSection,
-  BackendSection,
+  GeneralSection,
   GoogleClientSection,
   openGoogleClientSetup,
   KeyboardSection,
@@ -31,7 +31,7 @@ import { CalendarSettings } from "../calendar";
 export { settings } from "./store";
 
 const SECTIONS = [
-  { id: "backend", title: "Mail backend" },
+  { id: "general", title: "General" },
   { id: "mailClient", title: "Default mail client" },
   { id: "appearance", title: "Appearance" },
   { id: "reading", title: "Reading" },
@@ -51,7 +51,7 @@ export function SettingsPage() {
   startAccounts();
   void settings.load();
   const refs: Partial<Record<SectionId, ViewRef>> = {};
-  const current = signal<SectionId>("backend");
+  const current = signal<SectionId>("general");
   // Linux only: elsewhere the desktop owns the default mail app (docs/NSH-PORT.md).
   const hasMailClient = mailClientSupported();
   const wide = signal(true);
@@ -114,8 +114,8 @@ export function SettingsPage() {
         </If>
         <Scroll class="flex-1 min-w-0" contentClass="px-6 pb-6">
           <View class={cx("w-full", sizedBox("max-w-[720px]", "max-w", 720))} style={motion.style}>
-          <SettingSection testID="settings-section-backend" title="Mail backend" viewRef={ref("backend")}>
-            <BackendSection />
+          <SettingSection testID="settings-section-general" title="General" viewRef={ref("general")}>
+            <GeneralSection />
           </SettingSection>
           <If when={hasMailClient}>
             <SettingSection testID="settings-section-mailClient" title="Default mail client" viewRef={ref("mailClient")}>
