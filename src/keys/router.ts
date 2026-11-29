@@ -4,6 +4,7 @@
 // omarchy/ui/components/KeyRouter.qml and App.qml's goBack (docs/KEYS.md).
 import { computed, effect, keymap as nshKeymap, untracked } from "nsh";
 import { focusedWindow } from "nsh/desktop";
+import { chooseMailbox } from "../app/bootstrap";
 import { app } from "../app/store";
 import { hasCommand, keyReport, runCommand, runEscapeLayers, keyLayer } from "./commands";
 import * as Keys from "./keymap";
@@ -110,7 +111,7 @@ const SHELL: Record<string, (event: { slot: number }) => void> = {
   },
   goAccount: ({ slot }) => {
     const target = app.accounts()[slot];
-    if (target) app.openAccount(target.id);
+    if (target) chooseMailbox(target.id);
   },
 };
 

@@ -34,6 +34,31 @@ export function accountRefs(registry: unknown): { refs: AccountRef[]; activeId: 
 
 let lastRevision: string | null = null;
 
+/** Where the mailbox the user picks is kept between launches (#534). The
+ * Shell supplies it (rememberMailboxChoice), so this module and the key
+ * router that calls chooseMailbox load no settings or registry store. */
+export interface MailboxMemory {
+  /** The last choice was every mailbox. */
+  unified(): Promise<boolean>;
+  /** Keeps `id` ("" = every mailbox) for the next launch. */
+  remember(id: string): void;
+}
+
+let memory: MailboxMemory | null = null;
+/** A mailbox was picked in this run: the launch's own choice must not replace it. */
+let picked = false;
+
+export function setMailboxMemory(next: MailboxMemory | null): void {
+  memory = next;
+}
+
+/** Opens the mailbox the user picked ("" = every mailbox) and keeps the choice for the next launch. */
+export function chooseMailbox(id: string): void {
+  picked = true;
+  app.openAccount(id);
+  memory?.remember(id);
+}
+
 /** Reads the registry and applies it; with no account, opens setup. A
  * failed read is treated as a first run, as the Qt client did, so the
  * window never waits on a registry that will not come. */
@@ -65,7 +90,11 @@ export async function loadAccounts(): Promise<void> {
     app.openPage("setup");
     return;
   }
-  if (activeId !== "" && refs.length > 1 && app.accountId() === "") app.openAccount(activeId);
+  if (activeId !== "" && refs.length > 1 && app.accountId() === "" && !picked) {
+    // The view chosen last: every mailbox, or the registry's active account.
+    const unified = memory ? await memory.unified().catch(() => false) : false;
+    if (!unified && !picked && app.accountId() === "") app.openAccount(activeId);
+  }
   // Leaving the first-run picker once an account exists.
   if (app.showPage() && app.nav()[0]?.kind === "picker") app.resetNav([{ kind: "list" }]);
 }
