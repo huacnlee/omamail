@@ -59,6 +59,10 @@ export function blockedText(count: number): string {
     + ": loading them tells the sender this message was opened";
 }
 
+export function unloadedText(count: number): string {
+  return (count === 1 ? "1 image" : count + " images") + " could not be loaded";
+}
+
 const notices = computed<NoticeItem[]>(() => {
   const out: NoticeItem[] = [];
   const summary = reader.summary();
@@ -88,6 +92,9 @@ const notices = computed<NoticeItem[]>(() => {
   if (reader.remoteAllowed() && reader.remoteLoading()) {
     out.push({ id: "loading-images", tone: "info", icon: "loading", text: "Loading images..." });
   }
+  if (reader.remoteAllowed() && !reader.remoteLoading() && reader.remoteFailed() > 0) {
+    out.push({ id: "failed-images", tone: "warning", text: unloadedText(reader.remoteFailed()) });
+  }
   const detail = reader.unsubscribeDetail();
   if (detail !== "") {
     const label = reader.unsubscribeLabel();
@@ -109,6 +116,7 @@ const NOTICE_TITLE: Record<string, string> = {
   "no-text": "Message",
   "blocked-images": "Remote images",
   "loading-images": "Remote images",
+  "failed-images": "Remote images",
   unsubscribe: "Mailing list",
 };
 

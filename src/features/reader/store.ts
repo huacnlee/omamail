@@ -122,6 +122,8 @@ const unsubscribeDone = signal("");
 const remoteAllowed = signal(false);
 const remoteData = signal<Record<string, string>>({});
 const remoteLoading = signal(false);
+/** Remote pictures the worker could not fetch for the open message. */
+const remoteFailed = signal(0);
 const forceRich = signal(false);
 const rsvpSending = signal(false);
 const rsvpFallback = signal(false);
@@ -195,6 +197,7 @@ function reset() {
     remoteAllowed.set(untracked(() => readerPrefs.alwaysShowImages()));
     remoteData.set({});
     remoteLoading.set(false);
+    remoteFailed.set(0);
     forceRich.set(false);
     rsvpSending.set(false);
     rsvpFallback.set(false);
@@ -392,10 +395,6 @@ function schedulePaint() {
   }, paintWait);
 }
 
-function unloadedText(count: number): string {
-  return (count === 1 ? "1 image" : count + " images") + " could not be loaded";
-}
-
 function prepareRemoteImages() {
   const ready = untracked(() => render());
   if (!untracked(() => remoteAllowed()) || untracked(() => remoteLoading()) || !ready) return;
@@ -405,9 +404,8 @@ function prepareRemoteImages() {
   const mine = ++imageSerial;
   remoteLoading.set(true);
   paintWait = PAINT_MIN;
-  let failed = 0;
   const fail = (source: string, reason: string) => {
-    failed++;
+    remoteFailed.set(untracked(() => remoteFailed()) + 1);
     console.warn(`omamail: remote image ${source} not loaded: ${reason}`);
   };
   const next = () => {
@@ -418,7 +416,6 @@ function prepareRemoteImages() {
       if (paintTimer) clearTimeout(paintTimer);
       paintTimer = null;
       flushImages();
-      if (failed > 0) note(unloadedText(failed));
       return;
     }
     attempted[source] = true;
@@ -448,6 +445,7 @@ function showMessageImages() {
   batch(() => {
     remoteAllowed.set(true);
     remoteData.set({});
+    remoteFailed.set(0);
   });
   renderSource();
 }
@@ -1197,6 +1195,7 @@ export const reader = {
   blockedCount,
   remoteAllowed: () => remoteAllowed(),
   remoteLoading: () => remoteLoading(),
+  remoteFailed: () => remoteFailed(),
   canOpenOnWeb,
   forceRich: () => forceRich.set(true),
   // Pictures
