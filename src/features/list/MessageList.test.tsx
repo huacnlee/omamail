@@ -77,7 +77,7 @@ test("rows show sender, subject and snippet in listing order", async () => {
 });
 
 test("j opens the next row and e archives it with the Qt request", async () => {
-  const { app, calls } = await start();
+  const { app, calls } = await start({ unread: [] });
   await app.keyboard.press("j");
   await app.keyboard.press("e");
   await app.waitFor("text:Subject 1", { state: "gone" });
@@ -103,7 +103,7 @@ test("the row's quick archive (pointer only) archives that row with the Qt reque
 });
 
 test("a failed archive puts the row back and says why", async () => {
-  const { app } = await start({ failModify: true });
+  const { app } = await start({ failModify: true, unread: [] });
   await app.keyboard.press("j");
   await app.keyboard.press("e");
   await app.waitFor("text:The mail server took too long to answer");
@@ -111,7 +111,7 @@ test("a failed archive puts the row back and says why", async () => {
 });
 
 test("Undo puts an archived row back and sends the inverse", async () => {
-  const { app, calls } = await start();
+  const { app, calls } = await start({ unread: [] });
   await app.keyboard.press("j");
   await app.keyboard.press("e");
   await app.waitFor("text:Subject 1", { state: "gone" });
@@ -133,6 +133,38 @@ test("Ctrl+A checks every loaded row and the batch bar acts on all of them", asy
   expect(modify.params.removeLabelIds).toEqual(["UNREAD"]);
   await app.keyboard.press("escape");
   await app.waitFor("text:3 selected", { state: "gone" });
+});
+
+test("opening an unread row marks it read at once, before the reader has its body", async () => {
+  // This stand-in answers reader.open with nothing, so no body ever arrives:
+  // the read cannot wait for one.
+  const { app, calls } = await start();
+  await app.press("id:message-row-0");
+  await app.waitUntil(() => calls.some((c) => c.method === "imap.modify"));
+  const modify = calls.filter((c) => c.method === "imap.modify");
+  expect(modify.length).toBe(1);
+  expect(modify[0].params.ids).toEqual(["1:INBOX"]);
+  expect(modify[0].params.removeLabelIds).toEqual(["UNREAD"]);
+  // Quietly: once the change has settled, no toast offers its Undo.
+  await app.wait(300);
+  expect(app.shows("text:Marked read")).toBe(false);
+});
+
+test("in Unread, the opened row goes read but stays, and the reader stays on it", async () => {
+  // Were the row to leave, the reader would move to the next unread row, which
+  // would go read on opening in turn, and so on down the view.
+  const { app, calls } = await start({ unread: [1, 2, 3] });
+  await app.press("Unread");
+  await app.waitUntil(() => calls.some((c) => c.method === "imap.list" && c.params.query !== "folder:INBOX"));
+  await app.waitFor("text:Subject 3");
+  await app.press("id:message-row-0");
+  await app.waitUntil(() => calls.some((c) => c.method === "imap.modify"));
+  await app.wait(300);
+  const modify = calls.filter((c) => c.method === "imap.modify");
+  expect(modify.length).toBe(1);
+  expect(modify[0].params.ids).toEqual(["1:INBOX"]);
+  expect(app.shows("text:Subject 1")).toBe(true);
+  expect(app.shows("text:Subject 2")).toBe(true);
 });
 
 test("a right-click opens the row's menu", async () => {

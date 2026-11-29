@@ -249,6 +249,7 @@ function open(id: string) {
     });
   };
   read(true);
+  markOpenRead();
 }
 
 function failed(mine: number) {
@@ -283,12 +284,17 @@ function apply(resource: any, cached: boolean, allowedAtRead: boolean, mine: num
   const found = resource.cachedInvite || Calendar.fromPayload(resource.payload);
   if (found) invite.set(found);
   else if (!untracked(() => invite())) loadInvite(Calendar.pendingPart(resource.payload), mine);
-  // Opening is reading: the row goes read once, quietly (its own Undo is noise).
+  // A message opened before its row was listed goes read once the row is known.
+  markOpenRead();
+}
+
+/** Opening is reading: the open row goes read at once, on the click rather than
+ * when the body arrives, and once, quietly (its own Undo is noise). */
+function markOpenRead() {
+  if (markedRead) return;
   const id = untracked(() => openId());
   const row = untracked(() => listStore.rowFor(id));
-  if (!markedRead && row && row.unread) {
-    markedRead = listStore.act("markRead", [id], { quiet: true });
-  }
+  if (row && row.unread) markedRead = listStore.act("markRead", [id], { quiet: true, stay: true });
 }
 
 /** Gmail describes the calendar part rather than sending it: one more read. */
