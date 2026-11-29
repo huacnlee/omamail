@@ -148,4 +148,4 @@ The CI jobs run on Linux, macOS and Windows hosted runners, but only the backend
 
 ## Local verification
 
-Run `make validate` (`nsh check`, the key and native-member drift checks, `nsh build` and `nsh test`) after TSX or behavior changes, and `make run` to launch the app from the checkout. Run `cargo test` in `core/` for mail-library changes and in `ext/omamail-native` for the native module. These commands establish evidence only for the operating system that ran them. They do not verify live mailbox compatibility or release availability.
+Run `nsh check`, `node scripts/check-keys.ts`, `node scripts/check-native-members.ts`, `nsh build`, `nsh test` after TSX or behavior changes, and `nsh run` to launch the app from the checkout. Run `cargo test` in `core/` for mail-library changes and in `ext/omamail-native` for the native module. These commands establish evidence only for the operating system that ran them. They do not verify live mailbox compatibility or release availability.

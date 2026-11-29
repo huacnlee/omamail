@@ -183,4 +183,4 @@ jobs:
       - run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*  # unused here, and its outages fail apt-get update
           sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-cryptography shellcheck
-      - run: make -C omarchy test lint
+      - run: omarchy/scripts/check.sh

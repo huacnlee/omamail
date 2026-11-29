@@ -44,15 +44,15 @@ Use representative equivalence classes and boundary values instead of every comb
 
 | Test | Location and runner |
 | --- | --- |
-| TypeScript rules, components and flows | `*.test.ts` / `*.test.tsx` beside the module under `src/`; `nsh test` (`make test`) discovers them and runs headless |
+| TypeScript rules, components and flows | `*.test.ts` / `*.test.tsx` beside the module under `src/`; `nsh test` discovers them and runs headless |
 | Behavior that needs the real platform (focus traversal, input methods, screenshots) | `*-macos.test.tsx` beside the module; `nsh test <file> --target macos`. Headless runs reach these too, so each returns early when no real platform is present |
 | Rust rules and state | Unit tests in the module under `core/src/`; `cargo test` in `core/` |
 | Rust process/CLI integration | `core/tests/*.rs`; Cargo discovers integration entry points |
 | The native module (`ext/omamail-native`) | Unit tests in its modules; `cargo test` in `ext/omamail-native` |
-| Repository checks: the key table and native-module members | `scripts/check-keys.ts` and `scripts/check-native-members.ts`, run by `make check` |
-| The Omarchy notice widget and release tooling | `omarchy/tests/`; `make -C omarchy test lint` |
+| Repository checks: the key table and native-module members | `scripts/check-keys.ts` and `scripts/check-native-members.ts`, run with `node` after `nsh check` |
+| The Omarchy notice widget and release tooling | `omarchy/tests/`; `omarchy/scripts/check.sh` |
 
-Inspect the Makefiles and workflow registrations rather than assuming a file runs automatically. Include new explicit registrations in the same change. Keep fixtures small and synthetic; isolate HOME/XDG, credentials, external processes and local servers. Do not depend on a developer's mailbox, desktop session or network availability. Report the platform and dependencies actually exercised.
+Inspect `omarchy/scripts/check.sh` and the workflow registrations rather than assuming a file runs automatically. Include new explicit registrations in the same change. Keep fixtures small and synthetic; isolate HOME/XDG, credentials, external processes and local servers. Do not depend on a developer's mailbox, desktop session or network availability. Report the platform and dependencies actually exercised.
 
 ## Adding, changing and removing tests
 

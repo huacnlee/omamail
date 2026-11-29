@@ -414,3 +414,7 @@ packaging" items above.
   the app runs its own executable for `serve` and the agent entry points.
 - The app icon is `assets/icon.png`, rendered from the Qt app's macOS plate
   and logo by `assets/icon/render.sh`.
+
+## Makefiles removed
+
+Both Makefiles are gone: the NSH toolchain drives the app directly (`nsh check`, `nsh build`, `nsh test`, `nsh run`, `nsh package`), the two drift checks run with `node` after `nsh check`, `omarchy/scripts/check.sh` replaces `make -C omarchy test lint`, and `omarchy/scripts/publish.sh` replaces `make publish`. The entries above keep the commands as they were at the time; CONTRIBUTING.md has the current ones.
