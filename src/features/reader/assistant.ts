@@ -7,7 +7,7 @@
 // changes its subject and body. A suggested event is a guess: "Add" opens the
 // calendar's editor filled with it, and nothing is written to any calendar
 // until the owner presses Save there.
-import { computed, effect, signal, untracked } from "nsh";
+import { cleanup, computed, effect, signal, untracked } from "nsh";
 import { app } from "../../app/store";
 import { call } from "../../backend/client";
 import { listStore } from "../list/store";
@@ -213,6 +213,11 @@ let suggesting = false;
 export function useEventSuggestions() {
   if (suggesting) return;
   suggesting = true;
+  // Its effects end when the reader unmounts (Settings, compose, Calendar):
+  // the next mount starts them again.
+  cleanup(() => {
+    suggesting = false;
+  });
   reader.onAddSuggestion = (suggestion) => void add(suggestion);
   reader.onDismissSuggestion = (key) => dismiss(key);
   // The look the runner lists for the open message is the card.

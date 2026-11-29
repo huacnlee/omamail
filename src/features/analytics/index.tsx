@@ -2,7 +2,7 @@ import { appInfo, cleanup, platform, Storage } from "nsh";
 import { createNsMetry, describePlatform, useNsMetry, useScreenTracking, type WireEvent } from "nsmetry";
 import { app } from "../../app/store";
 import { sendAnalyticsBatch } from "../../backend/client";
-import { AlertDialog, Checkbox, SettingRow, toast } from "../../ui";
+import { AlertDialog, SettingRow, Switch, toast } from "../../ui";
 import { analyticsConsent } from "./consent";
 
 const ENDPOINT = "https://nsmetry.huacnlee-account.workers.dev";
@@ -62,7 +62,7 @@ export function AnalyticsSetting() {
       title="Anonymous usage statistics"
       description="Share feature usage, app and operating system versions, and country. Omamail uses a random installation ID for statistics."
     >
-      <Checkbox
+      <Switch
         testID="analytics-setting"
         label=""
         accessibilityLabel="Anonymous usage statistics"

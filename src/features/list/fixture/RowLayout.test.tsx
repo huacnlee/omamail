@@ -39,7 +39,7 @@ for (const theme of ["light", "dark", "omarchy"]) {
       const app = await openFixture(theme, size);
       if (!(await drawn(app))) return;
       const row = app.layout("id:message-row-0") as Box;
-      expect(Math.abs((row?.height ?? 0) - 96 * k)).toBeLessThan(1.01);
+      expect(Math.abs((row?.height ?? 0) - 80 * k)).toBeLessThan(1.01);
 
       const metas = [0, 1, 2, 3, 4, 5].map((i) => app.layout(`id:message-row-${i}-meta`) as Box);
       const spine = right(metas[0]);
@@ -69,7 +69,7 @@ for (const theme of ["light", "dark", "omarchy"]) {
       // Ticking rows: the checkbox does not push the row's lines apart.
       await app.keyboard.press("meta+a");
       await app.wait(400);
-      expect(Math.abs((app.layout("id:message-row-0") as Box)!.height - 96 * k)).toBeLessThan(1.01);
+      expect(Math.abs((app.layout("id:message-row-0") as Box)!.height - 80 * k)).toBeLessThan(1.01);
       const detail = app.layout("text:Can we move the review to the afternoon?") as Box;
       const next = app.layout("id:message-row-2") as Box;
       expect(detail!.y + detail!.height).toBeLessThan(next!.y + 0.5);
@@ -103,7 +103,7 @@ for (const size of ["14", "16"]) {
     await app.wait(400);
     for (let i = 0; i < 3; i++) {
       const row = app.layout(`id:message-row-${i}`) as Box;
-      expect(Math.abs((row?.height ?? 0) - 96 * k)).toBeLessThan(1.01);
+      expect(Math.abs((row?.height ?? 0) - 80 * k)).toBeLessThan(1.01);
     }
     const row = app.layout("id:message-row-1") as Box;
     const meta = app.layout("id:message-row-1-meta") as Box;

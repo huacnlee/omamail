@@ -146,7 +146,7 @@ export function MessageRow(props: MessageRowProps) {
                   style={{ maxWidth: sourceLabelCap(listWidth()) }}
                   class="shrink-0 min-w-0 self-center"
                 >
-                  <Text class={cx(TEXT.caption, "text-primary line-clamp-1")}>{String(row().sourceLabel ?? "")}</Text>
+                  <Text class={cx(TEXT.caption, "line-clamp-1")}>{String(row().sourceLabel ?? "")}</Text>
                 </View>
               </If>
               {/* A starred row keeps a quiet mark on the trailing spine, named for screen

@@ -24,6 +24,7 @@ import { accountOf, allLoaded, anyHasMore, firstError, groupByAccount, mergeMess
 import { mailboxStore } from "../mailbox/store";
 import { openMovePicker } from "../mailbox/MessagePicker";
 import { toast } from "../../ui";
+import { PendingFlags } from "../../mail/pendingFlags";
 import { bringToFront } from "../../shell/windowFocus";
 
 // ------------------------------------------------------------------ settings
@@ -225,7 +226,8 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
         void listCache.preview(account.id, query, pageSize, search).then((cached) => {
           painting = false;
           if (!cached || stale() || live) return;
-          patchSource(account.id, (s) => cachedFields(s, cached, query, failed));
+          const painted = { ...cached, summaries: pendingFlags.apply(account.id, cached.summaries, flagSource(account), Date.now(), false) };
+          patchSource(account.id, (s) => cachedFields(s, painted, query, failed));
           afterReload();
         });
       };
@@ -245,7 +247,7 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
     if (stale()) return;
     const read = page.ids.length > 0 ? await client.read(page.ids) : { messages: [], warning: "" };
     if (stale()) return;
-    const rows = inPageOrder(page.ids, await summarize(read.messages));
+    const rows = pendingFlags.apply(account.id, inPageOrder(page.ids, await summarize(read.messages)), flagSource(account));
     if (stale()) return;
     live = true;
     waitingPaints.delete(account.id);
@@ -274,6 +276,14 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
       ? { loading: false, loadingMore: false, error: friendly(account, text) }
       : { loading: false, loadingMore: false, nextPageToken: "", error: friendly(account, text) });
   }
+}
+
+/** Flag changes sent but not yet shown by the server: a reload keeps them (pendingFlags.ts). */
+const pendingFlags = new PendingFlags();
+
+/** The label a flag change is read against for `account` in this view. */
+function flagSource(account: AccountRef): string {
+  return capabilitiesOf(account.provider).labels ? labelIdOfMailbox(untracked(() => app.mailbox())) : "";
 }
 
 /** A view's cache paint waiting for its account's bind, by account. */
@@ -449,6 +459,7 @@ export function act(action: string, ids?: readonly string[], options: ActOptions
     if (checked.some((id) => reached.includes(id))) app.setChecked(checked.filter((id) => !reached.includes(id)));
     for (const group of before) applyOptimistic(group, action, labelId, leaving);
   });
+  for (const group of before) pendingFlags.add(group.accountId, group.rows.map((r) => sourceRowId(group.accountId, r.id)), action, Date.now(), group.rows);
   // The cached copy follows the optimistic list at once (Qt `rememberList`),
   // so a cache-first paint before the reply cannot bring the old state back.
   for (const group of before) rememberSource(group.accountId);
@@ -516,6 +527,7 @@ function settle(action: string, label: string, before: Pending[], outcomes: Grou
     if (failed.length > 0) {
       firstFailure ||= lastErrors.get(outcome.accountId) || "The change was not applied";
       // Put back exactly the rows whose request failed, where they were.
+      pendingFlags.drop(outcome.accountId, failed, action);
       patchSource(outcome.accountId, (s) => ({ rows: M.restoreRows(s.rows, before[i].all, failed) }));
       if (unified) pendingChecks = pendingChecks.concat(failed.map((id) => unifiedId(outcome.accountId, id)));
       // What the server holds is no longer certain: read it again.
@@ -567,6 +579,7 @@ function undo(inverse: string, before: Pending[], labelId: string) {
   batch(() => {
     for (const group of before) {
       const ids = group.rows.map((r) => sourceRowId(group.accountId, r.id));
+      pendingFlags.add(group.accountId, ids, inverse, Date.now(), group.rows);
       patchSource(group.accountId, (s) => ({ rows: M.restoreRows(s.rows, group.all, ids) }));
     }
   });
@@ -575,6 +588,7 @@ function undo(inverse: string, before: Pending[], labelId: string) {
       for (const outcome of outcomes) refreshCache(outcome.accountId, outcome.targets ?? outcome.ids);
       const failed = outcomes.some((o) => o.failedIds === null || o.failedIds.length > 0);
       if (failed) {
+        for (const o of outcomes) pendingFlags.drop(o.accountId, o.failedIds === null ? o.ids : o.failedIds, inverse);
         toast({ title: "Could not undo: " + (lastErrors.get(outcomes[0]?.accountId ?? "") || "the change stayed"), kind: "error" });
         refresh();
       } else app.setNotice("Undone");
