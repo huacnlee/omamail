@@ -1,0 +1,304 @@
+// The phone's navigation (platform.desktop false, compact mode): a
+// navigation bar at the top and a toolbar at the bottom, after iOS Mail, in
+// place of the desktop's title bar and status line. The window's history is
+// still the app store's stack (src/app/navigation.ts): the bar's Back, the
+// edge swipe and Escape all end in the same `app.back()`.
+//
+//   list      [Mailboxes]   Inbox    [Search] [Menu]   / toolbar: [Check mail] status [Compose]
+//   reader    [< Inbox]                                 (the reader's own action bar below)
+//   settings  [< Inbox]   Settings
+//   calendar  [Mailboxes]  Calendar           [Menu]
+//
+// The mailboxes, the labels, Calendar and the account switcher are the
+// desktop's sidebar, in a sheet from the leading edge. Every control is at
+// least a 44pt touch target (a drawn button plus its hit slop).
+import { Animated, batch, cleanup, Easing, effect, PanResponder, reduceMotion, signal, Text, untracked, View, type AnimatedValue } from "nsh";
+import { app } from "../app/store";
+import { MailboxSidebar, mailboxStore, labelIdOfMailbox, UNIFIED_LABEL } from "../features/mailbox";
+import { hasCommand, keyReport, runCommand } from "../keys/commands";
+import { Button, cx, DURATION, FILL, LINE, scaled, Sheet, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
+import { accountTitle } from "./AccountMenu";
+import { AppMenu } from "./AppMenu";
+import { selectionStatus } from "./StatusBar";
+import { SearchBar } from "./SearchBar";
+import type { Body } from "./layout";
+
+
+/** The open mailbox's name for the bar's title and the reader's Back. Label
+ * names are the server's: plain text. */
+export function mailboxTitle(): string {
+  if (app.query() !== "") return "Search";
+  const labelId = labelIdOfMailbox(app.mailbox());
+  if (labelId !== "") {
+    const label = mailboxStore.labels().find((l) => l.id === labelId);
+    const name = String(label?.name ?? label?.rawName ?? "");
+    const delimiter = label?.delimiter ?? "/";
+    const leaf = delimiter ? name.split(delimiter).pop() ?? name : name;
+    return leaf.trim() || "Label";
+  }
+  const box = mailboxStore.mailboxes().find((b) => b.key === app.mailbox());
+  return box?.label ?? "Inbox";
+}
+
+/** What the bar says the screen is. */
+function titleFor(body: Body): string {
+  if (body === "page") {
+    const kind = app.navPage().kind;
+    return kind === "settings" ? "Settings" : "Add a mailbox";
+  }
+  if (body === "calendar") return "Calendar";
+  if (body === "reader") return "";
+  return mailboxTitle();
+}
+
+// The sheet of mailboxes: open from the bar's leading button, closed by
+// choosing a place (a mailbox, a label, Calendar, an account), Escape, the
+// scrim or its Close.
+const mailboxesOpen = signal(false);
+
+export function openMailboxes(): void {
+  // The desktop's folded rail means nothing on a phone: the sheet shows names.
+  if (app.sidebarCollapsed()) app.setSidebarCollapsed(false);
+  mailboxesOpen.set(true);
+}
+
+export interface MobileNavBarProps {
+  body: Body;
+  canQuit: boolean;
+  onQuit: () => void;
+}
+
+/** The phone's navigation bar, with the search row under it while searching. */
+export function MobileNavBar(props: MobileNavBarProps) {
+  // The search row: opened by the bar's Search or `/` (a hardware keyboard),
+  // closed by Cancel. It stays mounted while open, so a query survives a
+  // visit to the reader without the field taking the keyboard again.
+  const searchOpen = signal(app.query() !== "");
+  let seenRequests = untracked(() => app.searchFocusRequests());
+  effect(() => {
+    const requests = app.searchFocusRequests();
+    if (requests !== seenRequests) {
+      seenRequests = requests;
+      untracked(() => searchOpen.set(true));
+    }
+  });
+  const ready = () => app.accounts().length > 0;
+  const canBack = () => props.body === "reader" || (props.body === "page" && app.nav().length > 1);
+  const roots = () => props.body === "list" || props.body === "calendar";
+  const listTools = () => props.body === "list" && ready();
+  const searchShown = () => searchOpen() && props.body === "list";
+  const cancelSearch = () =>
+    batch(() => {
+      if (app.query() !== "") app.search("");
+      app.setSearchFocused(false);
+      searchOpen.set(false);
+    });
+  return (
+    <View testID="mobile-nav">
+      <View
+        testID="mobile-nav-bar"
+        class={cx(sizedBox("h-11", "h", 44), "flex-row items-center px-1.5", searchShown() ? "" : "border-b", LINE.divider)}
+        role="toolbar"
+        accessibilityLabel="Navigation"
+      >
+        {/* Leading and trailing lanes of one width, so the title sits on the screen's centre. */}
+        <View class={cx("flex-row items-center", sizedBox("w-[96px]", "w", 96))}>
+          <If when={canBack()}>
+            <ToolButton
+              testID="mobile-back"
+              icon="chevronLeft"
+              label={props.body === "reader" ? mailboxTitle() : "Back"}
+              accessibilityLabel={"Back to " + (props.body === "reader" ? mailboxTitle() : "the previous screen")}
+              size="large"
+              onPress={() => app.back()}
+            />
+          </If>
+          <If when={roots() && ready()}>
+            <ToolButton
+              testID="mobile-mailboxes"
+              icon="sidebar"
+              iconOnly
+              label="Mailboxes..."
+              size="large"
+              selected={mailboxesOpen()}
+              popupOpen={mailboxesOpen()}
+              onPress={() => openMailboxes()}
+            />
+          </If>
+        </View>
+        <View class="flex-1 items-center min-w-0">
+          <Text testID="mobile-title" role="header" class={cx(TYPE.lg, "font-semibold text-bright line-clamp-1")}>
+            {titleFor(props.body)}
+          </Text>
+        </View>
+        <View class={cx("flex-row items-center justify-end", sizedBox("w-[96px]", "w", 96))}>
+          <If when={listTools()}>
+            <ToolButton
+              testID="mobile-search"
+              icon="search"
+              iconOnly
+              label="Search mail"
+              size="large"
+              selected={searchShown()}
+              onPress={() => {
+                if (searchShown()) cancelSearch();
+                else app.focusSearch();
+              }}
+            />
+          </If>
+          <If when={roots() || !ready()}>
+            <AppMenu canQuit={props.canQuit} onQuit={props.onQuit} touch />
+          </If>
+        </View>
+      </View>
+      <If when={searchOpen()}>
+        <View
+          testID="mobile-search-row"
+          class={cx("flex-row items-center gap-2 px-3 pb-2 border-b", LINE.divider, searchShown() ? "" : "hidden")}
+        >
+          <View class="flex-1 min-w-0">
+            <SearchBar />
+          </View>
+        </View>
+      </If>
+      <MailboxSheet />
+    </View>
+  );
+}
+
+/** The sidebar in a sheet from the leading edge. Choosing a place closes it. */
+function MailboxSheet() {
+  // Where the window is: a change of any of it is the user's choice made in the sheet.
+  const place = () => [app.accountId(), app.mailbox(), app.query(), app.calendarVisible(), app.showPage()].join("\u0000");
+  let last = untracked(place);
+  effect(() => {
+    const now = place();
+    if (now === last) return;
+    last = now;
+    untracked(() => mailboxesOpen.set(false));
+  });
+  cleanup(() => mailboxesOpen.set(false));
+  return (
+    <Sheet
+      testID="mobile-mailboxes-sheet"
+      title="Mailboxes"
+      placement="left"
+      open={mailboxesOpen()}
+      onOpenChange={(e) => mailboxesOpen.set(e.open)}
+    >
+      <View class={cx("flex-1", FILL.inset)} style={{ minHeight: scaled(360) }}>
+        <MailboxSidebar switcher />
+      </View>
+    </Sheet>
+  );
+}
+
+export interface MobileToolbarProps {
+  /** Check mail and Compose belong here (the list and the calendar). */
+  actions: boolean;
+}
+
+/** The phone's bottom toolbar: Check mail, what the window has to say, and
+ * Compose. Where it has no actions (the reader, a page) it shows only while
+ * there is a notice. */
+export function MobileToolbar(props: MobileToolbarProps) {
+  const report = () => keyReport();
+  const ready = () => app.accounts().length > 0;
+  const loading = () => report().listLoading === true;
+  const notice = () => (app.notice() !== "" ? app.notice() : report().lastError ?? "");
+  const isError = () => app.notice() === "" && (report().lastError ?? "") !== "";
+  const selecting = () => app.checked().length > 0 && !app.showPage() && !app.composing();
+  const status = () => {
+    if (notice() !== "") return isError() ? "Error: " + notice() : notice();
+    if (selecting()) return selectionStatus(app.checked().length);
+    if ((report().activity ?? "") !== "") return report().activity ?? "";
+    return ready() ? (app.unified() ? UNIFIED_LABEL : accountTitle()) : "";
+  };
+  const shown = () => props.actions || notice() !== "";
+  return (
+    <If when={shown()}>
+      <View
+        testID="mobile-toolbar"
+        class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-2 px-1.5 border-t", LINE.divider)}
+      >
+        <View class={cx(sizedBox("w-[48px]", "w", 48), "flex-row")}>
+          <If when={props.actions}>
+            <ToolButton
+              testID="mobile-refresh"
+              icon="refresh"
+              iconOnly
+              label={loading() ? "Checking for mail" : "Check mail"}
+              loading={loading()}
+              disabled={!ready() || loading() || !hasCommand("refresh")}
+              size="large"
+              onPress={() => runCommand("refresh")}
+            />
+          </If>
+        </View>
+        <View class="flex-1 min-w-0 flex-row items-center justify-center gap-2">
+          <Text
+            testID="mobile-status"
+            class={cx(isError() ? TYPE.sm + " " + TEXT.danger : TEXT.caption, "line-clamp-1 text-center shrink")}
+            accessibilityLiveRegion="polite"
+          >
+            {status()}
+          </Text>
+          <If when={isError() && hasCommand("diagnoseError")}>
+            <Button label="Diagnose..." size="small" variant="ghost" onPress={() => runCommand("diagnoseError")} />
+          </If>
+        </View>
+        <View class={cx(sizedBox("w-[48px]", "w", 48), "flex-row justify-end")}>
+          <If when={props.actions}>
+            <ToolButton
+              testID="mobile-compose"
+              icon="compose"
+              iconOnly
+              label="Compose"
+              disabled={!ready()}
+              size="large"
+              onPress={() => {
+                if (!runCommand("compose")) app.openOverlay("compose");
+              }}
+            />
+          </If>
+        </View>
+      </View>
+    </If>
+  );
+}
+
+/** A strip along the screen's leading edge over a pushed screen (the reader,
+ * Settings): a swipe from it toward the trailing side goes back, as iOS's
+ * edge swipe does. The screen follows the finger 1:1 (`slide`); let go past
+ * a third of the width, or thrown, it goes back, else it springs home. The
+ * bar's Back and Escape stay the visible and keyboard ways. */
+export function EdgeSwipeBack(props: { slide: AnimatedValue; width: number; onBack: () => void }) {
+  const settle = () => {
+    if (reduceMotion()) props.slide.set(0);
+    else Animated.timing(props.slide, { toValue: 0, duration: DURATION.normal, easing: Easing.out(Easing.cubic) }).start();
+  };
+  const pan = PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (_e, g) => g.dx > 4 && Math.abs(g.dx) > Math.abs(g.dy),
+    onPanResponderMove: (_e, g) => props.slide.set(Math.max(0, g.dx)),
+    onPanResponderRelease: (_e, g) => {
+      if (g.dx > props.width / 3 || (g.dx > 24 && g.vx > 500)) {
+        props.slide.set(0);
+        props.onBack();
+      } else settle();
+    },
+    onPanResponderTerminate: () => settle(),
+  });
+  return (
+    <View
+      testID="edge-swipe-back"
+      class="absolute left-0 top-0 bottom-0"
+      style={{ width: EDGE }}
+      accessibilityElementsHidden
+      {...pan.panHandlers}
+    />
+  );
+}
+
+/** The leading strip an edge swipe starts in, in points. */
+const EDGE = 20;

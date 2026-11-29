@@ -27,6 +27,8 @@ export interface AppMenuProps {
   /** Quit is offered where the window is the app's own (standalone). */
   canQuit: boolean;
   onQuit: () => void;
+  /** The phone's navigation bar: the trigger at its larger touch size. */
+  touch?: boolean;
 }
 
 interface Row {
@@ -92,10 +94,11 @@ export function AppMenu(props: AppMenuProps) {
       testID="app-menu"
       open={open()}
       placement="bottom"
-      align="start"
+      // On the phone's bar the trigger is at the trailing edge: the menu lines up with it.
+      align={props.touch ? "end" : "start"}
       padded={false}
       onOpenChange={(e) => setOpen(e.open)}
-      trigger={<ToolButton icon="menu" iconOnly label="Menu" selected={open()} popupOpen={open()} testID="app-menu-button" />}
+      trigger={<ToolButton icon="menu" iconOnly label="Menu" size={props.touch ? "large" : "small"} selected={open()} popupOpen={open()} testID="app-menu-button" />}
     >
       <If when={open()}>
         <MenuKeys
