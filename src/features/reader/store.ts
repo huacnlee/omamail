@@ -294,7 +294,7 @@ function markOpenRead() {
   if (markedRead) return;
   const id = untracked(() => openId());
   const row = untracked(() => listStore.rowFor(id));
-  if (row && row.unread) markedRead = listStore.act("markRead", [id], { quiet: true });
+  if (row && row.unread) markedRead = listStore.act("markRead", [id], { quiet: true, stay: true });
 }
 
 /** Gmail describes the calendar part rather than sending it: one more read. */

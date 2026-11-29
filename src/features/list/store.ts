@@ -391,6 +391,10 @@ export interface ActOptions {
   labelName?: string;
   /** "Mark these read": Qt's own note ("3 conversations marked read"), no undo. */
   allRead?: boolean;
+  /** The rows stay listed even where the change would drop them: the reader's
+   * mark-read on opening, so the Unread view keeps the message being read
+   * instead of moving the reader to the next one (which would go read in turn). */
+  stay?: boolean;
 }
 
 /** Runs `action` on `ids` (default: what the cursor's row reaches). Optimistic:
@@ -428,7 +432,7 @@ export function act(action: string, ids?: readonly string[], options: ActOptions
     const source = labels ? labelId : "";
     for (const row of group.rows) {
       const after = M.rowAfterAction(row, action, source);
-      if (!M.survivesAction(view.mailboxKey || "label", action, view.rawQuery, labels, source, after)) leaving.push(row.id);
+      if (!options.stay && !M.survivesAction(view.mailboxKey || "label", action, view.rawQuery, labels, source, after)) leaving.push(row.id);
     }
   }
   // The cursor and the open message move off rows that leave, before they go.

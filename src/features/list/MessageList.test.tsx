@@ -147,6 +147,23 @@ test("opening an unread row marks it read at once, before the reader has its bod
   expect(app.shows("text:Marked read")).toBe(false);
 });
 
+test("in Unread, the opened row goes read but stays, and the reader stays on it", async () => {
+  // Were the row to leave, the reader would move to the next unread row, which
+  // would go read on opening in turn, and so on down the view.
+  const { app, calls } = await start({ unread: [1, 2, 3] });
+  await app.press("Unread");
+  await app.waitUntil(() => calls.some((c) => c.method === "imap.list" && c.params.query !== "folder:INBOX"));
+  await app.waitFor("text:Subject 3");
+  await app.press("id:message-row-0");
+  await app.waitUntil(() => calls.some((c) => c.method === "imap.modify"));
+  await app.wait(300);
+  const modify = calls.filter((c) => c.method === "imap.modify");
+  expect(modify.length).toBe(1);
+  expect(modify[0].params.ids).toEqual(["1:INBOX"]);
+  expect(app.shows("text:Subject 1")).toBe(true);
+  expect(app.shows("text:Subject 2")).toBe(true);
+});
+
 test("a right-click opens the row's menu", async () => {
   const { app } = await start();
   await app.rightClick("id:message-row-1");
