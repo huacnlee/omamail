@@ -6,18 +6,20 @@ import { expect, open, test } from "nsh/test";
 test("pointing at a header button while searching releases the field, and the press lands", async () => {
   const app = await open("./fixtures/WholeApp.tsx", { width: 1280, height: 800, platform: "macos" });
   await app.waitFor("text:Ada Lovelace");
-  await app.waitFor("id:header-sidebar-toggle");
+  await app.waitFor("id:app-menu-button");
   await app.keyboard.press("/");
   await app.waitFor("text:leave"); // the field has the focus ("esc leave")
   await app.keyboard.press("x");
   await app.waitUntil(() => app.value("id:header-search") === "x");
-  await app.hover("id:header-sidebar-toggle");
-  await app.press("id:header-sidebar-toggle");
-  await app.waitUntil(
-    () => app.accessibility("id:header-sidebar-toggle")?.name === "Show the sidebar" && !app.shows("text:leave"),
-  );
-  // The field let go but kept its text: `?` is the shortcut sheet again.
+  await app.hover("id:app-menu-button");
+  await app.press("id:app-menu-button");
+  // The press landed (the menu opened) and the field let go, keeping its text.
+  await app.waitFor("id:app-menu-inbox");
+  await app.waitUntil(() => !app.shows("text:leave"));
   expect(app.value("id:header-search")).toBe("x");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:app-menu-inbox", { state: "gone" });
+  // `?` is the shortcut sheet again, not text.
   await app.keyboard.press("shift+/");
   await app.waitFor("text:Keyboard shortcuts");
   expect(app.value("id:header-search")).toBe("x");

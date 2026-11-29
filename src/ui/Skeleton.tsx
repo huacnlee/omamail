@@ -2,7 +2,7 @@
 // (ListSkeleton.qml, ReaderSkeleton.qml). A word like "Opening..." says
 // nothing the click did not already say.
 import { View, type JSX } from "nsh";
-import { cx, FILL, RADIUS } from "./tokens";
+import { cx, FILL, RADIUS, sizedBox } from "./tokens";
 
 export interface SkeletonBarProps {
   /** Width as a fraction of the line (0..1). */
@@ -55,10 +55,12 @@ export function ListSkeleton(props: ListSkeletonProps) {
   const widths = () => Array.from({ length: props.rows ?? LIST_ROW_WIDTHS.length }, (_, i) => LIST_ROW_WIDTHS[i % LIST_ROW_WIDTHS.length]!);
   return (
     <Skeleton label="Loading messages" testID={props.testID ?? "list-skeleton"}>
-      <View class={cx("gap-0.5")}>
+      {/* The geometry of the rows it stands for (ListRow fixedHeight in a
+          MessageList): 96pt rows, the rows' insets, the list's 8pt below the last. */}
+      <View class={cx(sizedBox("pb-2", "pb", 8))}>
         <Each of={widths()} key="index">
           {(w) => (
-            <View class={cx("h-16 justify-center gap-[5px] px-3.5")}>
+            <View class={cx(sizedBox("h-[96px]", "h", 96), "justify-center gap-[5px]", sizedBox("px-4", "px", 16))}>
               <SkeletonBar width={w()} height={9} />
               <SkeletonBar width={Math.max(0.28, w() - 0.34)} height={8} />
               <SkeletonBar width={Math.min(0.72, w() + 0.08)} height={7} />

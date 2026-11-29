@@ -39,14 +39,13 @@ for (const theme of ["light", "dark", "omarchy"]) {
       const app = await openFixture(theme, size);
       if (!(await drawn(app))) return;
       const row = app.layout("id:message-row-0") as Box;
-      expect(Math.abs((row?.height ?? 0) - 72 * k)).toBeLessThan(1.01);
+      expect(Math.abs((row?.height ?? 0) - 96 * k)).toBeLessThan(1.01);
 
       const metas = [0, 1, 2, 3, 4, 5].map((i) => app.layout(`id:message-row-${i}-meta`) as Box);
       const spine = right(metas[0]);
       for (const meta of metas) expect(Math.abs(right(meta) - spine)).toBeLessThan(1.01);
       const inset = right(row) - spine;
-      expect(inset).toBeGreaterThan(8 * k);
-      expect(inset).toBeLessThan(14 * k + 1);
+      expect(Math.abs(inset - 16 * k)).toBeLessThan(1.01);
 
       // The thread count is its own chip, clear of the time; single messages have none.
       const chip = app.layout("id:message-row-1-thread") as Box;
@@ -54,7 +53,8 @@ for (const theme of ["light", "dark", "omarchy"]) {
       expect(spine - right(chip)).toBeGreaterThan(24 * k);
       expect(app.layout("id:message-row-0-thread")).toBeFalsy();
 
-      // Hover: the overlay ends on the same spine, and the title stays put.
+      // Hover: the overlay ends on the same spine, centred on the row; the
+      // title keeps its start and gives the actions its end.
       const before = app.layout("text:Compiler review on Thursday") as Box;
       await app.hover("text:Grace Hopper");
       await app.wait(400);
@@ -62,12 +62,14 @@ for (const theme of ["light", "dark", "omarchy"]) {
       const after = app.layout("text:Compiler review on Thursday") as Box;
       expect(Math.abs(right(actions) - spine)).toBeLessThan(1.01);
       expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeLessThan(0.5);
-      expect(Math.abs((after?.width ?? 0) - (before?.width ?? 0))).toBeLessThan(0.5);
+      expect(right(after)).toBeLessThan((actions?.x ?? 0) + 0.5);
+      const row1 = app.layout("id:message-row-1") as Box;
+      expect(Math.abs(actions!.y + actions!.height / 2 - (row1!.y + row1!.height / 2))).toBeLessThan(1.01);
 
-      // Ticking rows: the checkbox does not push the fixed row's lines apart.
+      // Ticking rows: the checkbox does not push the row's lines apart.
       await app.keyboard.press("meta+a");
       await app.wait(400);
-      expect(Math.abs((app.layout("id:message-row-0") as Box)!.height - 72 * k)).toBeLessThan(1.01);
+      expect(Math.abs((app.layout("id:message-row-0") as Box)!.height - 96 * k)).toBeLessThan(1.01);
       const detail = app.layout("text:Can we move the review to the afternoon?") as Box;
       const next = app.layout("id:message-row-2") as Box;
       expect(detail!.y + detail!.height).toBeLessThan(next!.y + 0.5);
@@ -75,7 +77,7 @@ for (const theme of ["light", "dark", "omarchy"]) {
   }
 }
 
-test("the cursor lands on the list's bottom edge (base 16)", async () => {
+test("the cursor reveals the list's ends: the first row flush, the last with the 8pt below (base 16)", async () => {
   const app = await openFixture("dark", "16", "1");
   if (!(await drawn(app))) return;
   for (let i = 0; i < 30; i++) await app.keyboard.press("j");
@@ -83,7 +85,14 @@ test("the cursor lands on the list's bottom edge (base 16)", async () => {
   const list = app.layout("id:message-list") as Box;
   const row = app.layout("id:message-row-29") as Box;
   expect(!!row && !row.hidden).toBe(true);
-  expect(Math.abs(row!.y + row!.height - (list!.y + list!.height))).toBeLessThan(1.01);
+  // The list's 8pt end padding comes along with the last row.
+  const k = 16 / 14;
+  expect(Math.abs(row!.y + row!.height + 8 * k - (list!.y + list!.height))).toBeLessThan(1.01);
+  // And back to the first: flush with the list's top, as the sidebar's first row is.
+  for (let i = 0; i < 30; i++) await app.keyboard.press("k");
+  await app.wait(600);
+  const first = app.layout("id:message-row-0") as Box;
+  expect(Math.abs(first!.y - list!.y)).toBeLessThan(1.01);
 });
 
 for (const size of ["14", "16"]) {
@@ -94,7 +103,7 @@ for (const size of ["14", "16"]) {
     await app.wait(400);
     for (let i = 0; i < 3; i++) {
       const row = app.layout(`id:message-row-${i}`) as Box;
-      expect(Math.abs((row?.height ?? 0) - 72 * k)).toBeLessThan(1.01);
+      expect(Math.abs((row?.height ?? 0) - 96 * k)).toBeLessThan(1.01);
     }
     const row = app.layout("id:message-row-1") as Box;
     const meta = app.layout("id:message-row-1-meta") as Box;

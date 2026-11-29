@@ -1,18 +1,16 @@
 // The status line (Visual language v2, after NsVim's): 28 tall on the muted
-// well. At the left a filled pill names the place (INBOX, COMPOSE, SETTINGS,
-// CALENDAR), then the account, the ticked count and what is in flight; on
-// the right either a notice or the keys useful from here as key caps. Port
+// well. At the left the sidebar's toggle, the ticked count and what is in
+// flight; on the right either a notice or the keys useful from here as key
+// caps. Port
 // of App.qml's `statusBar`. A notice replaces the hints, because it is what
 // the window most needs to say.
 import { signal, Text, View } from "nsh";
-import { app, type Page } from "../app/store";
-import { mailboxStore } from "../features/mailbox";
-import { labelIdOfMailbox, type Label } from "../mail/labels";
+import { app } from "../app/store";
 import { hasCommand, keyReport, runCommand } from "../keys/commands";
 import * as Keys from "../keys/keymap";
 import { keyCaps } from "../keys/labels";
 import { keyContext } from "../keys/router";
-import { Button, cx, FILL, Kbd, LINE, sizedBox, StatusPill, TEXT, TYPE } from "../ui";
+import { Button, cx, FILL, Kbd, LINE, sizedBox, StatusButton, TEXT, TYPE } from "../ui";
 import { AccountMenu } from "./AccountMenu";
 import type { Mode } from "./layout";
 
@@ -21,34 +19,10 @@ export function selectionStatus(count: number): string {
   return count === 1 ? "1 selected" : count + " selected";
 }
 
-/** What the place pill says, in capitals: the page, or over mail the
- * mailbox's own name (a label's last segment). Names are the user's or the
- * server's; they are drawn as plain text. */
-export function placeName(input: {
-  page: Page;
-  composing: boolean;
-  mailbox: string;
-  mailboxes: readonly { key: string; label: string }[];
-  labels: readonly Label[];
-}): string {
-  if (input.composing) return "COMPOSE";
-  if (input.page === "settings") return "SETTINGS";
-  if (input.page === "setup") return "SETUP";
-  if (input.page === "calendar") return "CALENDAR";
-  const entry = input.mailboxes.find((m) => m.key === input.mailbox);
-  if (entry) return entry.label.toUpperCase();
-  const id = labelIdOfMailbox(input.mailbox);
-  if (id !== "") {
-    const label = input.labels.find((l) => l.id === id);
-    const name = String(label?.name ?? label?.rawName ?? id);
-    const leaf = name.split(label?.delimiter ?? "/").filter((part) => part !== "").pop() ?? name;
-    return leaf.toUpperCase();
-  }
-  return "MAIL";
-}
-
 export interface StatusBarProps {
   mode: Mode;
+  /** The sidebar can be shown or hidden here (it has a pane in this layout). */
+  sidebarToggle: boolean;
 }
 
 export function StatusBar(props: StatusBarProps) {
@@ -67,21 +41,35 @@ export function StatusBar(props: StatusBarProps) {
   // than arrive cut in half.
   const hintsFit = () => barWidth() - leftWidth() - 24 >= hintsWidth();
   const selecting = () => app.checked().length > 0 && !app.showPage() && !app.composing();
-  const place = () => placeName({
-    page: app.page(),
-    composing: app.composing(),
-    mailbox: app.mailbox(),
-    mailboxes: mailboxStore.mailboxes(),
-    labels: mailboxStore.labels(),
-  });
   return (
     <View
       testID="status-bar"
       class={cx(sizedBox("h-7", "h", 28), "flex-row items-center gap-2 border-t pr-3", LINE.divider, FILL.inset)}
       onLayout={(e) => barWidth.set(e.bounds.size.width)}
     >
-      <View class={cx("flex-row items-center gap-2 shrink pl-1")} onLayout={(e) => leftWidth.set(e.bounds.size.width)}>
-        <StatusPill testID="status-place" label={place()} class={cx(sizedBox("max-w-[160px]", "max-w", 160))} />
+      {/* The sidebar's toggle at the window's corner (its one home), then
+          what is ticked and what is in flight. The address is the sidebar's
+          footer, so the line names it only where no sidebar shows. */}
+      <View
+        // The toggle's glyph on the sidebar icons' line (12 in); without a
+        // sidebar, the address's text 12 in, as the hints are at the right.
+        class={cx("flex-row items-center gap-2 shrink", props.sidebarToggle ? sizedBox("pl-[9px]", "pl", 9) : sizedBox("pl-[6px]", "pl", 6))} onLayout={(e) => leftWidth.set(e.bounds.size.width)}>
+        <If when={props.sidebarToggle}>
+          <StatusButton
+            testID="status-sidebar-toggle"
+            icon="sidebar"
+            // The label says which way it goes; the sidebar shows whether it is out.
+            label={app.sidebarCollapsed() ? "Show the sidebar" : "Hide the sidebar"}
+            shortcut="["
+            onPress={() => {
+              if (!runCommand("toggleSidebar")) app.toggleSidebar();
+            }}
+          />
+        </If>
+        {/* No sidebar here to name the mailbox: the line does. */}
+        <If when={!props.sidebarToggle}>
+          <AccountMenu />
+        </If>
         <If when={selecting()}>
           <Text testID="status-selection" class={cx(TEXT.captionStrong, "font-semibold")}>
             {selectionStatus(app.checked().length)}
@@ -92,7 +80,6 @@ export function StatusBar(props: StatusBarProps) {
             {report().activity ?? ""}
           </Text>
         </If>
-        <AccountMenu />
       </View>
       <View class="flex-1" />
       <If when={notice() !== ""}>

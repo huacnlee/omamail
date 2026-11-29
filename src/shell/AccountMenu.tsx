@@ -1,10 +1,12 @@
-// The status bar's address: which mailbox the window is in, opening the one
-// account switcher (Alt+A) that the mailbox feature draws. Port of App.qml's
+// The status bar's address, shown only where no sidebar is (a narrow window,
+// compose, setup): which mailbox the window is in, opening the account
+// switcher (Alt+A) that the mailbox feature draws. With a sidebar, its
+// footer is the address and the switcher's anchor. Port of App.qml's
 // accountControl. Labels are the user's own names and addresses, shown as
 // plain text.
 import { app } from "../app/store";
 import { AccountSwitcher, UNIFIED_LABEL } from "../features/mailbox";
-import { ToolButton } from "../ui";
+import { StatusButton } from "../ui";
 
 export function accountTitle(): string {
   const accounts = app.accounts();
@@ -18,17 +20,17 @@ export function AccountMenu() {
   return (
     <AccountSwitcher
       placement="top"
-      align="end"
-      // A tool button like the app menu's: its tooltip names Alt+A, and hides
-      // while the switcher is open so it never covers it.
+      // At the line's leading edge: the switcher opens above it, lined up with its start.
+      align="start"
+      // A quiet status line control: its tooltip names Alt+A, and hides while
+      // the switcher is open so it never covers it.
       trigger={(open: boolean) => (
-        <ToolButton
+        <StatusButton
           testID="status-account"
-          label={accountTitle()}
+          text={accountTitle()}
+          label={"Mailbox: " + accountTitle() + ". Switch account..."}
           shortcut="alt-a"
-          selected={open}
           popupOpen={open}
-          accessibilityLabel={"Mailbox: " + accountTitle() + ". Switch account..."}
         />
       )}
     />

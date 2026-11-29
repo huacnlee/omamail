@@ -6,10 +6,9 @@ import { Window } from "nsh/desktop";
 import { prefs } from "../../../app/prefs";
 import { app } from "../../../app/store";
 import { useKeyRouter } from "../../../keys/router";
-import { Button, cx, scaled, setOmarchyFont, setThemeMode, themeMode, Toaster, ToolButton, TYPE } from "../../../ui";
+import { Button, cx, scaled, setOmarchyFont, setThemeMode, themeMode, Toaster, TYPE } from "../../../ui";
 import { startTheme } from "../../../ui/theme";
 import { openLabelPicker, openMovePicker } from "../MessagePicker";
-import { AccountSwitcher } from "../AccountSwitcher";
 import { MailboxTabs } from "../MailboxTabs";
 import { MailboxSidebar } from "../Sidebar";
 import { seedMailboxPreview } from "../store";
@@ -82,13 +81,6 @@ mount(() => {
                 {/* The list's v and l keys, on one synthetic message; the choice goes nowhere. */}
                 <Button testID="open-move-picker" size="small" variant="ghost" label="Move message" onPress={() => openMovePicker(["m1"], () => {})} />
                 <Button testID="open-label-picker" size="small" variant="ghost" label="Label message" onPress={() => openLabelPicker(["m1"], () => {})} />
-                <AccountSwitcher
-                  placement="top"
-                  align="end"
-                  trigger={(open) => (
-                    <ToolButton testID="status-account" label="Account" shortcut="alt-a" selected={open} popupOpen={open} />
-                  )}
-                />
               </View>
             </View>
             {/* A layout probe: a row name's natural width, bold as an unread one, out of sight. */}

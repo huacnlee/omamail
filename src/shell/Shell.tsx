@@ -114,7 +114,7 @@ export function Shell(props: ShellProps) {
       }}
     >
       <If when={!app.composing()}>
-        <Header mode={mode()} sidebarToggle={sidebarVisible(state())} canQuit={props.canQuit === true} onQuit={() => props.onQuit?.()} />
+        <Header mode={mode()} canQuit={props.canQuit === true} onQuit={() => props.onQuit?.()} />
       </If>
       <View class="flex-1 flex-row">
         <View class="flex-1">
@@ -145,7 +145,7 @@ export function Shell(props: ShellProps) {
                 {/* The column sits on the muted well (v2 Materials); its one
                     hairline is the split's separator, owned here. */}
                 <View class={cx("flex-1", FILL.inset)}>
-                  <MailboxSidebar />
+                  <MailboxSidebar switcher={sidebarVisible(state())} />
                 </View>
               </SplitPanel>
               <SplitPanel testID="main-pane">
@@ -160,7 +160,7 @@ export function Shell(props: ShellProps) {
           <AssistantDock />
         </View>
       </View>
-      <StatusBar mode={mode()} />
+      <StatusBar mode={mode()} sidebarToggle={sidebarVisible(state())} />
       <ShortcutHelp />
       {/* Reminders, the event composer and delete confirm, on every page. */}
       <CalendarService />

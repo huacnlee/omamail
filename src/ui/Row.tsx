@@ -20,7 +20,7 @@ import { CountBadge, badgeText, UnreadDot } from "./Counts";
 import { Icon, type IconKey } from "./Icon";
 import { scaled } from "./font";
 import { CLASS } from "./motion";
-import { sizedBox, cx, FILL, RADIUS, RING, SELECTED_TEXT, SQUARE, TEXT, TYPE } from "./tokens";
+import { sizedBox, cx, FILL, RADIUS, RING, SELECTED_TEXT, TEXT, TYPE } from "./tokens";
 
 /** Points each level of a nested row steps in. */
 export const ROW_INDENT = 12;
@@ -207,7 +207,7 @@ export function NavRow(props: NavRowProps) {
         "group relative flex-row items-center",
         sizedBox("h-8", "h", 32),
         // The rail's item is a 32pt square, centred in the rail.
-        props.collapsed ? cx("self-center justify-center px-0", sizedBox("w-8", "w", 32)) : "w-full gap-2 pr-3",
+        props.collapsed ? cx("self-center justify-center px-0", sizedBox("w-8", "w", 32)) : cx("w-full gap-2", sizedBox("pr-[11px]", "pr", 11)),
         RING.rest,
         RING.focus,
         // Selected wins over hover: the selection fill, never the hover wash.
@@ -217,7 +217,8 @@ export function NavRow(props: NavRowProps) {
         // A drop target: a primary outline as well as the fill, so it is not color alone.
         props.dropActive ? RING.on : "",
       )}
-      // 12pt from the edge to the first slot: the 1pt ring, then 11 of padding.
+      // 12pt from each edge to the content: the 1pt ring, then 11 of padding
+      // (the trailing 11 is the class above), as ListRow's.
       style={props.collapsed ? undefined : { paddingLeft: scaled(11 + (props.depth ?? 0) * ROW_INDENT) }}
     >
       {/* The disclosure slot: a fold chevron, kept empty where asked so names line up. */}
@@ -261,7 +262,7 @@ export function NavRow(props: NavRowProps) {
             class={cx("flex-row items-center justify-end", sizedBox("min-w-5", "min-w", 20))}
           >
             <If when={props.slotKey} else={<CountBadge count={count()} />}>
-              <Kbd testID={props.testID ? `${props.testID}-key` : undefined} keys={slotChord(props.slotKey!)} />
+              <Kbd testID={props.testID ? `${props.testID}-key` : undefined} keys={slotChord(props.slotKey!)} size="compact" />
             </If>
           </View>
         </If>
@@ -312,7 +313,8 @@ export interface ListRowProps {
    * The row's quick actions (Archive, Delete, Star): while the row is
    * hovered, selected, holds the focus or `actionsShown`, they take the place
    * of the first line's trailing metadata (the thread count and the time go
-   * together), ending where the time ended; no column is reserved. Every
+   * together), ending where the time ended and centred on the whole row;
+   * no column is reserved. Every
    * quick action must also be in the row's context menu and the keymap.
    * They are for the pointer only: they are
    * no Tab stops (a long list stays one stop, its keys are the keymap's and
@@ -322,7 +324,7 @@ export interface ListRowProps {
   quickActions?: readonly RowQuickAction[];
   /** A hint on the time (`<ShortcutTooltip label="Friday 21 November 2026, 10:24" />`). */
   timeTooltip?: JSX.Element;
-  /** A fixed 72pt row (scaled with the base size): three lines 6 apart, centred; an empty detail keeps its line. For lists of rows of one height. */
+  /** A row of a known height (scaled with the base size), its lines 6 apart and centred, 16pt clear above and below: 96pt with a detail, 74pt without (`listRowHeight`), so a missing detail leaves no blank line. For lists of rows of one height. */
   fixedHeight?: boolean;
   /** Square corners whatever the theme's radius: for rows that meet edge to edge. */
   flush?: boolean;
@@ -376,6 +378,12 @@ export function quickActionsA11y(actions: readonly RowQuickAction[]): {
   };
 }
 
+/** A quick action's square and glyph: compact, a quiet hover toolbar centred on the row. */
+const LANE_SQUARE = 20;
+const LANE_GLYPH = 14;
+/** The quick actions' strip for `count` actions: the squares 4 apart, and 8 before them. */
+const laneStrip = (count: number) => count * LANE_SQUARE + Math.max(0, count - 1) * 4 + 8;
+
 /** A lane action: a pressable icon for the pointer, no Tab stop (the row offers it to screen readers). */
 function LaneAction(props: { action: RowQuickAction; testID?: string }) {
   return (
@@ -389,7 +397,7 @@ function LaneAction(props: { action: RowQuickAction; testID?: string }) {
       tooltip={<OmTooltip label={props.action.label} shortcut={props.action.shortcut ?? null} />}
       class={cx(
         "group items-center justify-center",
-        SQUARE.small,
+        sizedBox("size-5", "size", LANE_SQUARE),
         RADIUS,
         FILL.hover,
         FILL.pressed,
@@ -397,10 +405,19 @@ function LaneAction(props: { action: RowQuickAction; testID?: string }) {
         props.action.selected ? "text-bright" : "text-foreground hover:text-bright",
       )}
     >
-      <Icon name={props.action.icon} filled={props.action.selected} />
+      <Icon name={props.action.icon} filled={props.action.selected} size={LANE_GLYPH} />
     </View>
   );
 }
+
+/** A `fixedHeight` row's height at the current scale: 96pt with a detail line, 74pt without (no empty line is kept). */
+export function listRowHeight(hasDetail: boolean): number {
+  return scaled(hasDetail ? 96 : 74);
+}
+
+/** The lead before a row's text (ring and padding), 16 as on every side: the unread dot is centred in it. */
+const LEAD = 16;
+const DOT = 5;
 
 /** A message summary: overline and time, title, detail; the unread lane at the lead. */
 export function ListRow(props: ListRowProps) {
@@ -408,6 +425,9 @@ export function ListRow(props: ListRowProps) {
   const laneActions = () => quick().length > 0;
   const a11y = () => quickActionsA11y(quick());
   const shown = () => !!props.selected || !!props.actionsShown;
+  const reserve = () => `[${scaled(laneStrip(quick().length))}px]`;
+  const titleReserve = () =>
+    shown() ? `pr-${reserve()}` : `group-hover:pr-${reserve()} group-focus-visible:pr-${reserve()} group-focus-within:pr-${reserve()}`;
   const metaHidden = () =>
     shown() ? "opacity-0" : "group-hover:opacity-0 group-focus-visible:opacity-0 group-focus-within:opacity-0";
   return (
@@ -434,8 +454,14 @@ export function ListRow(props: ListRowProps) {
       onPanEnd={props.onPanEnd ? (e) => props.onPanEnd!(e) : undefined}
       style={props.style}
       class={cx(
-        "group relative w-full flex-row pl-3 pr-3",
-        props.fixedHeight ? cx(sizedBox("h-[72px]", "h", 72), "items-center") : "py-2.5",
+        // 16pt from every edge to the content (the 1pt ring, then 15): the
+        // unread dot sits centred in the leading 16, as far from the edge as
+        // from the text; a fixed row has the same 16 above and below.
+        "group relative w-full flex-row",
+        sizedBox("px-[15px]", "px", 15),
+        props.fixedHeight
+          ? cx(props.detail ? sizedBox("h-[96px]", "h", 96) : sizedBox("h-[74px]", "h", 74), "items-center")
+          : sizedBox("py-[15px]", "py", 15),
         props.flush ? "" : RADIUS,
         RING.rest,
         RING.focus,
@@ -449,8 +475,12 @@ export function ListRow(props: ListRowProps) {
     >
       <View class={cx("flex-1 min-w-0 gap-1.5")}>
         <View class={cx("relative flex-row items-baseline gap-2")}>
-          {/* The dot in the lead padding, centred on the overline's line. */}
-          <View testID={props.testID ? `${props.testID}-dot` : undefined} class={cx("absolute -left-2.5 top-0 bottom-0 justify-center")}>
+          {/* The dot centred in its lane before the text, on the overline's line. */}
+          <View
+            testID={props.testID ? `${props.testID}-dot` : undefined}
+            class="absolute top-0 bottom-0 justify-center"
+            style={{ left: -(scaled(LEAD) + DOT) / 2 }}
+          >
             <UnreadDot unread={!!props.unread} size="small" />
           </View>
           <Text
@@ -478,30 +508,10 @@ export function ListRow(props: ListRowProps) {
               </Text>
             </If>
           </View>
-          <If when={laneActions()}>
-            {/* Quick actions over the metadata: shown while the row is hovered,
-                selected or holds the focus (Tab reaches them in place);
-                hidden, they take no press, so a click there is the row's. */}
-            <View
-              testID={props.testID ? `${props.testID}-actions` : undefined}
-              class={cx(
-                "absolute right-0 top-0 bottom-0 flex-row items-center justify-end gap-1",
-                shown()
-                  ? "opacity-100"
-                  : cx(
-                      "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto",
-                      "group-focus-visible:opacity-100 focus-within:opacity-100 focus-within:pointer-events-auto",
-                    ),
-                "transition-opacity duration-[120ms] ease-out motion-reduce:transition-none",
-              )}
-            >
-              {quick().map((action) => (
-                <LaneAction action={action} testID={props.testID ? `${props.testID}-${action.name}` : undefined} />
-              ))}
-            </View>
-          </If>
         </View>
-        <View class={cx("flex-row items-center gap-1")}>
+        {/* While the quick actions show, the title line gives them its end,
+            so a long title ends in an ellipsis before the glyphs. */}
+        <View class={cx("flex-row items-center gap-1", laneActions() ? titleReserve() : "")}>
           <Text
             class={cx(
               TYPE.body,
@@ -513,11 +523,39 @@ export function ListRow(props: ListRowProps) {
           </Text>
           {props.actions}
         </View>
-        <If when={props.detail || props.fixedHeight}>
-          {/* A fixed row keeps the detail's line when there is none. */}
-          <Text class={cx(TEXT.caption, "line-clamp-1")}>{props.detail || " "}</Text>
+        <If when={props.detail}>
+          <Text class={cx(TEXT.caption, "line-clamp-1")}>{props.detail}</Text>
         </If>
       </View>
+      <If when={laneActions()}>
+        {/* Quick actions, centred on the whole row as a hover toolbar, ending
+            where the time ended; the title line gives them its end, and the
+            rest of the row's height stays the row's to press. Shown while the
+            row is hovered, selected or holds the focus; hidden, they take no
+            press, so a click there is the row's. */}
+        <View
+          class={cx("absolute top-0 bottom-0 justify-center", sizedBox("right-[15px]", "right", 15))}
+          style={{ pointerEvents: "box-none" }}
+        >
+          <View
+            testID={props.testID ? `${props.testID}-actions` : undefined}
+            class={cx(
+              "flex-row items-center gap-1 pl-2",
+              shown()
+                ? "opacity-100"
+                : cx(
+                    "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto",
+                    "group-focus-visible:opacity-100 focus-within:opacity-100 focus-within:pointer-events-auto",
+                  ),
+              "transition-opacity duration-[120ms] ease-out motion-reduce:transition-none",
+            )}
+          >
+            {quick().map((action) => (
+              <LaneAction action={action} testID={props.testID ? `${props.testID}-${action.name}` : undefined} />
+            ))}
+          </View>
+        </View>
+      </If>
     </View>
   );
 }

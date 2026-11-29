@@ -10,7 +10,6 @@ import { useKeyRouter } from "../../../keys/router";
 import { Omarchy, Toaster } from "../../../ui";
 import { MailboxSidebar } from "../Sidebar";
 import { MailboxTabs } from "../MailboxTabs";
-import { AccountSwitcher } from "../AccountSwitcher";
 import { openLabelPicker, openMovePicker } from "../MessagePicker";
 import { Button } from "../../../ui";
 
@@ -30,8 +29,6 @@ function Harness() {
       </View>
       <View class="flex-1">
         <MailboxTabs />
-        {/* The status bar's one switcher, as the shell places it. */}
-        <AccountSwitcher placement="top" align="end" trigger={<Button label="Account" size="small" variant="ghost" />} />
         {/* The list's v and l keys, on one synthetic message. */}
         <Button testID="open-move-picker" label="Move message" size="small" variant="ghost" onPress={() => openMovePicker(["m1"], record)} />
         <Button testID="open-label-picker" label="Label message" size="small" variant="ghost" onPress={() => openLabelPicker(["m1"], record)} />

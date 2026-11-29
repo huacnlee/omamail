@@ -351,13 +351,12 @@ test("the base size scales text and controls, and 14 draws them as designed", as
   expect(app.layout("id:close-draft")!.height).toBe(before);
 });
 
-test("a fixed list row keeps its height and detail line, and reserves no actions lane", async () => {
+test("a fixed list row is 96 with a detail and 74 without, and reserves no actions lane", async () => {
   const app = await open(GALLERY, SIZE);
   await app.waitFor("id:row-lane");
-  const full = app.layout("id:row-lane")!;
-  const empty = app.layout("id:row-lane-empty")!;
-  expect(full.height).toBe(72);
-  expect(empty.height).toBe(72);
+  // row-lane has no detail line (74); row-lane-empty has no quick actions, and a detail (96).
+  expect(app.layout("id:row-lane")!.height).toBe(74);
+  expect(app.layout("id:row-lane-empty")!.height).toBe(96);
   // Both titles start alike, and the times end on the same trailing edge
   // whether or not the row has quick actions.
   expect(app.layout("text:Quick actions over the time on hover")!.x).toBe(app.layout("text:No actions: the time ends on the edge")!.x);
@@ -438,11 +437,15 @@ test("quick actions take the place of the time and thread count, on hover, selec
   await app.hover("id:row-1");
   await app.waitUntil(() => op("row-lane-meta") === 1 && op("row-lane-actions") === 0);
   expect(app.layout("id:row-lane-meta >> id:row-lane-thread")).toBeTruthy();
-  // Hovered: the actions, ending where the time ended.
+  // Hovered: the actions, ending where the time ended, centred on the row.
   await app.hover("id:row-lane");
   await app.waitUntil(() => op("row-lane-meta") === 0 && op("row-lane-actions") === 1);
   const end = (r: { x: number; width: number }) => r.x + r.width;
+  const mid = (r: { y: number; height: number }) => r.y + r.height / 2;
   expect(Math.abs(end(app.layout("id:row-lane-actions")!) - end(app.layout("id:row-lane-meta")!))).toBeLessThan(1);
+  expect(Math.abs(mid(app.layout("id:row-lane-archive")!) - mid(app.layout("id:row-lane")!))).toBeLessThanOrEqual(0.5);
+  // Its strip is only as tall as the squares: the rest of the row stays the row's.
+  expect(app.layout("id:row-lane-actions")!.height).toBeLessThan(app.layout("id:row-lane")!.height / 2);
   // Selected (row 2 is, at start): the same, with no hover.
   await app.hover("id:row-1");
   await app.waitUntil(() => op("row-lane-meta") === 1);
@@ -538,11 +541,11 @@ test("a list row's unread dot sits in the lead padding, centred on the overline"
   const row = app.layout("id:row-1")!;
   const dot = app.layout("id:row-1-dot")!;
   const name = app.layout("id:row-1 >> text:Ada Lovelace")!;
-  // The dot's view spans the overline's height; the 5pt dot is centred in it,
-  // inside the 1pt ring.
-  expect(dot.x - row.x).toBe(3);
+  // The dot's view spans the overline's height; the 5pt dot is centred in the
+  // 16pt lead (1pt ring + 15), as far from the edge as from the text.
+  expect(name.x - row.x).toBe(16);
+  expect(Math.abs(dot.x + 2.5 - (row.x + 8))).toBeLessThanOrEqual(0.5);
   expect(Math.abs(dot.y + dot.height / 2 - (name.y + name.height / 2))).toBeLessThan(1.5);
-  expect(name.x - (dot.x + 5)).toBe(5);
 });
 
 test("nsh-omarchy controls from ui follow the base size", async () => {

@@ -68,19 +68,26 @@ test("side by side: the reader has no Back", async () => {
   assertGuarded(guard);
 });
 
-test("the status line names the place and sits on the muted well, 28 tall", async () => {
+test("the status line is 28 tall, holds the sidebar's toggle, and leaves the address to the sidebar", async () => {
   const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "macos" });
   await app.waitFor("text:Ada Lovelace");
-  await app.waitFor("id:status-place");
-  expect(app.shows("text:INBOX")).toBe(true);
-  expect(Math.round(app.layout("id:status-bar")!.height)).toBe(28);
-  await app.keyboard.press("alt+c");
-  await app.waitFor("text:CALENDAR");
-  await app.keyboard.press("mod+shift+h");
-  await app.keyboard.press("c");
-  await app.waitFor("text:COMPOSE");
-  await app.keyboard.press("mod+shift+h");
-  await app.keyboard.press("mod+,");
-  await app.waitFor("text:SETTINGS");
+  await app.waitFor("id:status-sidebar-toggle");
+  const bar = app.layout("id:status-bar")!;
+  expect(Math.round(bar.height)).toBe(28);
+  // The toggle sits inside the line, clear of the window's edge.
+  const toggle = app.layout("id:status-sidebar-toggle")!;
+  expect(toggle.y - bar.y).toBeGreaterThanOrEqual(3);
+  expect(bar.y + bar.height - (toggle.y + toggle.height)).toBeGreaterThanOrEqual(3);
+  // The address is the sidebar footer's, not repeated on the line.
+  expect(app.shows("id:status-bar >> text:jane@example.com")).toBe(false);
+  expect(app.shows("id:account-footer")).toBe(true);
+  // It hides the sidebar, then shows it again.
+  await app.press("id:status-sidebar-toggle");
+  await app.waitUntil(() => app.accessibility("id:status-sidebar-toggle")?.name === "Show the sidebar");
+  await app.press("id:status-sidebar-toggle");
+  await app.waitUntil(() => app.accessibility("id:status-sidebar-toggle")?.name === "Hide the sidebar");
+  // Alt+A opens the account switcher from the sidebar's footer.
+  await app.keyboard.press("alt+a");
+  await app.waitFor("id:account-switcher");
   assertGuarded(guard);
 });

@@ -11,14 +11,17 @@ import { app } from "../../app/store";
 import type { Summary } from "../../mail/listModel";
 import * as M from "../../mail/listModel";
 import { rowIsConversation } from "../../mail/unified";
-import { Checkbox, Icon, ControlledContextMenu, ListRow, cx, scaled, ShortcutTooltip, type RowQuickAction, TEXT } from "../../ui";
+import { Checkbox, Icon, ControlledContextMenu, ListRow, listRowHeight, cx, scaled, ShortcutTooltip, type RowQuickAction, TEXT } from "../../ui";
 import { messageDrag } from "../mailbox/drag";
 import { RowMenu } from "./RowMenu";
 import { listStore } from "./store";
 
-/** Rows are 72 points tall at base size 14 (ListRow's `fixedHeight`, three lines
- * 6 apart, scaled with the base size): fixed so the virtual layout never re-measures. */
-export const rowHeight = (): number => scaled(72);
+/** A message row's height (ListRow's `fixedHeight`, scaled with the base size):
+ * 96pt with a snippet, 74pt without, so a row without one leaves no blank line.
+ * Known from the row's content, so the cursor's reveal needs no measuring. */
+export const rowHeightOf = (row: { snippet?: string | null }): number => listRowHeight(!!row.snippet);
+/** The estimate for rows not laid out yet: the common row, with a snippet. */
+export const rowHeight = (): number => listRowHeight(true);
 
 /** The list's width (every row's: rows are flush and full width), from the list's layout; 0 before it. */
 export const listWidth = signal(0);
