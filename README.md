@@ -1,6 +1,8 @@
 # Omamail
 
-Omamail is a native email and calendar app with multiple accounts and keyboard navigation. It runs as an NSH app on desktop and mobile, or as an Omarchy shell plugin.
+Omamail is a native email and calendar app with multiple accounts and keyboard navigation, for macOS, Linux and Windows.
+
+It is built with [NSH (Native Shell)](https://nsh.dev): the interface is TSX drawn with native views, and the Rust mail library runs in the same process. One small package per platform, no web view, no bundled UI toolkit and no separate backend to install.
 
 <img width="800" alt="Omamail — reading demo mail in the dark theme" src="docs/images/full-mail.webp" />
 
@@ -32,32 +34,13 @@ On [Omarchy](https://omarchy.org), the plugin puts an envelope in the bar that o
 omarchy plugin add https://github.com/huacnlee/omamail.git --enable
 ```
 
-## Repository layout
-
-| Path | What it is |
-|---|---|
-| `App.tsx`, `src/`, `nsh.json`, `theme.json` | The NSH app |
-| `ext/omamail-native/` | The app's Rust module, linking the mail library |
-| `core/` | The mail library and `omamail` CLI (Rust) |
-| `omarchy/` | The Omarchy bar notice widget (`omarchy/notice/`) and the release tooling; no mail panel |
-
-## Run from source
-
-Install Rust and the [NSH CLI](https://nsh.dev), then run from the repository root:
-
-```bash
-nsh dev
-```
-
-Library tests run from `core/`: `cargo test --lib`.
-
 ## Features
 
 - **Multiple mailboxes:** Gmail, Outlook, Microsoft 365, HEY, JMAP and IMAP/SMTP, including Fastmail, iCloud and self-hosted servers.
 - **Mail and calendar:** read, search, compose, manage attachments and respond to meeting invitations. Available actions depend on your provider.
-- **Keyboard navigation:** `j`/`k` to move, `r` to reply, `c` to compose, `/` to search and `?` for all shortcuts.
-- **AI assistance in Omarchy:** ask about selected messages and review suggested drafts with Claude, OpenCode V2 or Codex. Follow your Omarchy default, or select an agent and optional model in Settings. An unsupported system default disables the AI action with a setup explanation. Conversations retain follow-ups and draft proposals; `/clear`, `/history` and `/diagnose` manage the chat.
-- **Desktop integration:** native notifications and a compact layout for smaller windows; the Omarchy plugin also provides the bar widget and `mailto:` integration.
+- **Keyboard navigation:** `j`/`k` to move, `r` to reply, `c` to compose, `/` to search and `?` for all shortcuts. See the [keyboard guide](docs/KEYS.md).
+- **AI assistance:** ask about selected messages and review suggested drafts with Claude, OpenCode V2 or Codex. On Omarchy it follows your default agent; anywhere, you can select an agent and optional model in Settings. An unsupported system default disables the AI action with a setup explanation. Conversations retain follow-ups and draft proposals; `/clear`, `/history` and `/diagnose` manage the chat.
+- **Desktop integration:** native notifications and a compact layout for smaller windows; on Linux, Omamail can also be the default `mailto:` handler.
 - **Privacy controls:** credentials stored in the system keyring and remote images blocked until you choose to load them.
 
 <img width="265" alt="Omamail calendar" src="docs/images/full-calendar.webp" /> <img width="265" alt="Writing a message" src="docs/images/full-compose.webp" /> <img width="265" alt="Compact message list" src="docs/images/mini-list.webp" />
@@ -70,35 +53,25 @@ See [mailbox setup](docs/MAILBOXES.md) for provider instructions and limitations
 
 ## Make Omamail the default mail client
 
-Omarchy opens HEY's web app on `SUPER+SHIFT+E`. Choose **Settings → Default mail client → Set as default** to make Omamail open `mailto:` links, `SUPER+SHIFT+E`, and `SUPER+SHIFT+ALT+E` for a new message.
+Omarchy opens HEY's web app on `SUPER+SHIFT+E`. On Omarchy (Linux), choose **Settings → Default mail client → Set as default** to make Omamail open `mailto:` links, `SUPER+SHIFT+E`, and `SUPER+SHIFT+ALT+E` for a new message.
 
-The key bindings go in a clearly marked block in `~/.config/hypr/bindings.lua`; Omarchy's own files are never changed. **Undo** removes the block and leaves the file as it was.
-
-## Open the Omarchy plugin from the keyboard
-
-To use another key, add this to `~/.config/hypr/bindings.lua`:
-
-```lua
-o.bind("SUPER + SHIFT + G", "Omamail", "omarchy shell shell toggle omamail '{}'")
-```
-
-Press `?` in Omamail for the shortcut sheet, or see the [keyboard guide](docs/KEYS.md).
+The key bindings go in a clearly marked block in `~/.config/hypr/bindings.lua`; Omarchy's own files are never changed. **Undo** removes the block and leaves the file as it was. Setting Omamail as the default mail client is Linux-only for now.
 
 ## Text size
 
-Omamail follows the Omarchy font settings, so the whole window (text, icons and spacing) scales with `base-size` in `~/.config/omarchy/shell.toml`:
+On Omarchy, Omamail follows the Omarchy font settings, so the whole window (text, icons and spacing) scales with `base-size` in `~/.config/omarchy/shell.toml`:
 
 ```toml
 [font]
 base-size = 14
 ```
 
-The change applies without a restart. To enlarge only the message body, use `Ctrl+=` / `Ctrl+-` / `Ctrl+0` in the reader; the zoom is remembered. Prefer these over `QT_SCALE_FACTOR`, which scales the window like an image, halves the usable space at `2` and blurs at fractional values.
+The change applies without a restart. Elsewhere the base size is 14. To enlarge only the message body, use `Ctrl+=` / `Ctrl+-` / `Ctrl+0` in the reader; the zoom is remembered.
 
 ## Help and contributing
 
-- [Backend installation, updates, release flow, and recovery](docs/BACKEND-RUNTIME.md)
-- [Contributing](CONTRIBUTING.md)
+- [How the app links its mail library, the standalone CLI and releases](docs/BACKEND-RUNTIME.md)
+- [Contributing](CONTRIBUTING.md): run from source, the repository layout, tests and pull request rules
 
 Omamail is an independent project and is not affiliated with Google, Microsoft or 37signals. Gmail, Outlook and HEY belong to their respective trademark owners.
 
@@ -106,6 +79,7 @@ Licensed under the [MIT License](LICENSE).
 
 ## More projects
 
+- [NSH](https://nsh.dev) — The cross-platform native GUI framework Omamail is built with: TSX or Rust, native views, small binaries and fast start-up.
 - [Disktree](https://huacnlee.github.io/disktree/) — A native disk-space explorer for macOS and Linux. See what fills your disk as a nested treemap, and review every path before removing anything.
 - [Omasend](https://huacnlee.github.io/omasend/) — A native LocalSend client. Share files, folders, screenshots, and text over your local network, with no account or cloud upload.
 - [Noop](https://huacnlee.github.io/noop/) — Your own AI team. Claude Code and Codex agents on your own computers do the daily work and only ask when something really needs you.

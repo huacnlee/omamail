@@ -1,14 +1,13 @@
 # Contributing to Omamail
 
-There is no issue tracker here. Issues are turned off on purpose: a bug report
-asks somebody else to reproduce a problem, decide what it means, and find the
-time to fix it, and a queue of those grows faster than one project can answer
-it. A pull request is the same information with the answer already in it.
+Issues are welcome, but when you can, send a pull request instead. A bug report asks somebody else to reproduce a problem, decide what it means and find the time to fix it; a pull request is the same information with the answer already in it, and concrete code often explains a problem faster than a long discussion. A pull request is still reviewed, and is not a promise that the change will be accepted.
 
 Coding agents are why that is a reasonable thing to ask now. Point Codex,
 Claude Code, or whatever you use at this checkout, describe what went wrong,
 and let it read the code — the working agreements it needs are in
 [AGENTS.md](AGENTS.md), which both of those read on their own.
+
+Contributions written with AI are welcome, including pull requests whose code an agent wrote entirely. What matters is not who wrote the code but whether the change is necessary, focused and verified. You are its author either way: read the diff before you send it, and be able to explain any line in it.
 
 ## Write for people
 
@@ -47,33 +46,80 @@ it, described in terms of what it protects rather than what it opens.
   [docs/KEYS.md](docs/KEYS.md) the key design — read that one before touching a
   binding.
 
-## Contribution priorities
+## Scope: what Omamail accepts
 
-Omamail's core product is substantially complete. Prefer fixes and refinements to existing functionality: reproducible bugs, small focused fixes, wording corrections, and performance improvements that preserve the intended design and workflow. New features and email providers are considered cautiously; explain the unmet need, why existing workflows are insufficient, and the ongoing interface and maintenance cost before expanding scope.
+Omamail's core product is substantially complete. Every feature added to it is carried by every person who uses it — in the interface they learn, the keys they remember, the start-up and memory they pay — and by whoever maintains it afterwards. Most contributions we take improve what Omamail already has. In order of preference:
 
-Discuss large features, new providers, and substantial architectural changes with @huacnlee or @klaudworks before implementation. Passing tests does not establish that a capability belongs in the product.
+- **Bug fixes**, in any provider and on any platform.
+- **Performance**: faster start-up, sync, list and reader, less memory and idle CPU, smaller packages.
+- **Refinements of existing behavior**: keyboard and focus, wording, loading, empty and error states, layout details, accessibility.
+- **Completing an existing provider**: an action its API supports and the [capability model](docs/providers/README.md) already has a name for, but its adapter does not declare or implement yet.
+
+These need no prior issue.
+
+A new feature, a new provider or a substantial architecture change is accepted only when all of these hold:
+
+- **The need is real and the existing workflow cannot meet it.** Say who needs it and what they do today instead.
+- **It fits the product as it is**: the capability model, the key design ([docs/KEYS.md](docs/KEYS.md)), the visual language ([docs/DESIGN.md](docs/DESIGN.md)) and the security boundaries ([docs/SECURITY-BOUNDARIES.md](docs/SECURITY-BOUNDARIES.md)), with a complete design rather than the first few cases of a larger problem.
+- **Its cost is stated**: new settings, keys and screens, dependencies, package size, start-up and the maintenance it asks for.
+- **A maintainer agreed first.** Open an issue that answers the points above and tag @huacnlee or @klaudworks. A pull request that adds a feature without that agreement may be closed without a review of its code, however well it is written. Passing tests do not establish that a capability belongs in the product.
+
+### What Omamail does not accept
+
+- **Integrations beyond the [project boundary](#project-boundary)** — separate daemons, SDKs, automatic system-wide integrations, new kinds of programmatic access — unless a maintainer agreed to the design first.
+- **Network requests, credentials or mail business logic (parsing, sync, sending) in the TSX.** They belong in `core/`, reached through `src/backend/client.ts`.
+- **AI features that send mail, decide recipients without human approval or grant themselves permission.** AI proposals stay human-approved and go through the normal outbox ([AGENTS.md](AGENTS.md#security)).
+- **A per-pull-request change to the visual language**, raw colors in features, or a second styled version of a control `src/ui` already has.
+- **Options that serve one person's workflow**, and behavior that departs from the platform or from the key design without a design discussion.
+
+Reviewers, people and agents alike, judge scope first: a pull request that adds a setting, a key, a provider, a backend method or a dependency is checked against this section before its implementation is reviewed.
 
 ## Project boundary
 
-Omamail is one NSH app over one Rust mail library. The interface is TSX at the repository root (`App.tsx`, `src/`). The mail library is `core/`, linked into the same process through the native module `ext/omamail-native`; the app reaches it only through `src/backend/client.ts`. Mail and calendar logic belongs in `core/`; presentation and interaction state belong in `src/`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Omamail is one NSH app over one Rust mail library ([layout](#repository-layout)). Mail and calendar logic belongs in `core/`; presentation and interaction state belong in `src/`, which reaches the library only through `src/backend/client.ts`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 The same library also builds the standalone `omamail` CLI, whose `omamail serve` speaks the same JSON-RPC over stdio. Separate daemons, SDKs, and automatic system-wide integrations remain outside this boundary. The app changes desktop settings only when the person asks: on Linux, Settings > Default mail client registers the app for `mailto:` links and adds a managed block to Hyprland's bindings, and turning it off removes the block. Keep platform differences behind the native module and the platform code in `core/src/platform/`; do not branch feature code by operating system where a native interface can answer.
 
 `omarchy/` holds only the Omarchy bar notice widget (`omarchy/notice/`), which opens or offers to install the app, and the release tooling. It runs no backend and reads no mail.
 
-Programmatic access to mail may be useful, but it needs an integration boundary designed on its own. Omarchy defines [IPC as the standard boundary for commands that communicate with the running shell][shell-ipc]; proposals that need a different lifecycle or ownership model should begin with a design discussion.
+The CLI, `omamail serve` and the agent and MCP entry points are the existing programmatic interfaces; `core/backend-api.json` lists their methods. A new kind of access, with a different lifecycle or ownership model (for example one that drives the running app), needs its own design discussion first. Omarchy defines [IPC as the standard boundary for commands that communicate with the running shell][shell-ipc].
 
 [shell-ipc]: https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md#ipc
 
+## Develop with NSH
+
+Omamail is an [NSH](https://nsh.dev) app: the interface is TSX on NSH's native views, and its Rust lives in an NSH native module. If NSH is new to you, its [documentation](https://nsh.dev) covers components, styling, reactivity and testing.
+
+### Repository layout
+
+| Path | What it is |
+|---|---|
+| `App.tsx`, `nsh.json`, `theme.json` | The app's entry, its NSH manifest (version, dependencies, updater) and the first frame's theme |
+| `src/features/` | One folder per feature, such as `mailbox`, `list`, `reader`, `compose`, `calendar`, `accounts`, `settings` and `assistant` |
+| `src/shell/`, `src/keys/`, `src/app/` | Window regions and layout, the key map and commands, navigation and shared state |
+| `src/ui/` | Theme tokens and the styled controls every feature builds from |
+| `src/mail/` | Provider list clients over the backend API, and the message, compose and calendar rules the interface needs |
+| `src/backend/client.ts` | The only way the TSX reaches the mail library |
+| `ext/omamail-native/` | The NSH native module that links `core/` into the app |
+| `core/` | The Rust mail library and the `omamail` CLI |
+| `omarchy/` | The Omarchy bar notice widget (`omarchy/notice/`) and the release tooling; no mail panel |
+
+### Run from source
+
+Install Rust and the [NSH CLI](https://nsh.dev). The two check scripts also need Node 23.6 or newer, which runs them as TypeScript. Then, from the repository root:
+
 ```bash
+nsh dev         # run in this system's native host, with hot reload
 make check      # nsh check, then the key-table and native-module drift checks
 make build      # nsh build
 make test       # nsh test: the TSX tests, headless
 make validate   # check, build and test: what a change must pass
-make run        # nsh run: build and launch the app
+make run        # nsh run: the development host (nsh run --target <t> for another)
 ```
 
-You need Rust and the [NSH CLI](https://nsh.dev); the two check scripts need Node 23.6 or newer, which runs them as TypeScript. Rust changes also need `cargo test` in `core/` (and in `ext/omamail-native` when you touch the native module). Changes under `omarchy/` need `make -C omarchy test lint`, which uses `sh`, `bash`, `python3` and `shellcheck`.
+TSX changes reload in place. Rust changes also need `cargo test` in `core/` (and in `ext/omamail-native` when you touch the native module). Changes under `omarchy/` need `make -C omarchy test lint`, which uses `sh`, `bash`, `python3` and `shellcheck`.
+
+### What a change must pass
 
 `make validate` has to be green on your machine before you open the pull request. CI runs the checks and tests too, but it is not a substitute for running them yourself.
 
@@ -85,8 +131,7 @@ Contributors are not required to test anything by hand. Use reproducible automat
 
 In this order, and none of the steps fold into each other:
 
-1. **Implement it.** One change, finished — not a sketch with the hard half
-   left for review to find.
+1. **Implement it.** One change, finished — not a sketch with the hard half left for review to find. Keep the diff as small as the change allows. A refactor needed to correct the root cause is part of that scope: reproduce the fault, trace the wrong state to where it starts, move the callers and remove the paths it makes obsolete. Leave out unrelated refactors, cleanup and formatting. Do not put retries, swallowed errors or guards in place of understanding the fault; keep a defensive check when the constraint it protects is real.
 2. **Verify the changed behavior.** Run `make validate`, confirm any bug regression fails against the unfixed behavior, and use automated interaction or integration checks where needed. Follow [testing standards](docs/TESTING.md) to decide whether to extend an existing test, add one or rely on existing coverage. Record results for the submitted revision; rerun affected checks after review fixes.
 3. **Have a fresh agent review it.** Open a *new* agent — an empty context,
    nothing of the conversation that wrote the code — hand it the diff and
@@ -137,26 +182,43 @@ fix impossible to review and impossible to revert on its own.
 
 **The title is the commit message.** Merges here are squashes, so the title you
 write becomes the line in `git log` with `(#123)` appended, and it is read by
-people looking for when something changed. Write a sentence in the imperative,
-sentence case, naming what is different afterwards — no `fix:` or `feat:`
-prefix:
+people looking for when something changed. Name the area first, then say what
+changed as an imperative sentence:
 
 ```
-Fix MIME decoding for bodies declared as UTF-8
-Fix Exchange junk folder lookup using its declared name
-Add an action to save an attachment
+<area>: <What the change does>
 ```
 
-Not `fix imap bug`, not `Update imap.ts`.
+- **The area** is the part of Omamail the change is about, in lower case:
+  - a feature by its folder in `src/features/`, such as `mailbox`, `list`, `reader`, `compose`, `calendar`, `accounts`, `settings`, `assistant`, `analytics`;
+  - another part of the app, such as `shell`, `keys`, `ui`, `notifications`, `app-menu`, `mail-client`;
+  - a provider: `gmail`, `imap`, `jmap`, `m365`, `outlook`, `hey`;
+  - the backend outside one provider: `core`, `cli`, `native` for `ext/omamail-native`;
+  - repository work: `ai`, `docs`, `website`, `omarchy`, `release`, `ci`, `build`, `deps`, `test`.
 
-Commit and PR titles name the concrete machinery and action: use `Fix ` for bugs, `Add ` for features, otherwise an accurate imperative. Choose a scope prefix from the final change: `ai: ` for AI changes, `docs: ` for repository documentation, `website: ` for the website, and `chore: ` for repository maintenance such as release workflows, CI, builds, dependency upkeep and developer tooling. Other changes have no scope prefix. For mixed changes, choose one prefix from the primary outcome: a release-flow PR with README cleanup uses `chore: `, for example `chore: Fix backend release ordering with a single release PR`. These rules also apply to individual commit subjects.
+  Name one area only, never several separated by commas. When a change spans several, name the part it is mostly about: a Gmail fix that also adjusts the list it feeds is `gmail`; a release-flow change with a README tweak is `release`.
+- **The sentence** starts with a capital letter, uses the imperative mood, has no trailing period and fits in about 72 characters with its area. Use `Fix` for a bug and `Add` for something new, otherwise the accurate verb. Say what is different for the person using Omamail (or, for repository work, for the maintainer), not which files moved.
+- **No conventional prefixes** (`fix:`, `feat:`, `chore:`).
+- **The commit body** (optional for small changes) explains why, wrapped at 72 columns: the problem, the approach and what it costs.
+
+These rules apply to individual commit subjects too.
+
+```
+reader: Lay out a body picture with no size at its own size
+gmail: Keep the optimistic archive on screen until the queue settles
+imap: Fix archiving on servers that do not report the requested folder
+compose: Add an action to save an attachment
+release: Publish lower-case archive names
+```
+
+Not `fix imap bug`, not `Update imap.ts`, not `imap, list: Fix archive`.
 
 Reconcile the title and description with the complete final diff whenever scope changes. Describe shipped behavior, architectural reasons and verification actually performed.
 
-**The body is prose, with two headings that are read by a machine.** Say what
+**The body is prose, with headings that reviewers and a script look for.** Say what
 was wrong and why this is the fix; a paragraph of reasoning is worth more than
 a bulleted diff summary, and the surprising part is the part to spend words on.
-Then:
+Then the headings, spelled exactly: `## Verification` always; `## Release Notes` when a user can see the change; `## Backend API` and `## Breaking Changes` when an interface other programs rely on changes ([below](#describe-interface-changes-other-programs-rely-on)). For example:
 
 ````markdown
 ## Verification
@@ -188,6 +250,16 @@ terms of their mail, not the code: what they could not do before and can now.
 Leave the section out only when nothing a user can see changed — a test, a
 document, an internal rename.
 
+### Describe interface changes other programs rely on
+
+A pull request that adds, changes or removes a JSON-RPC method or its parameters (the inventory is `core/backend-api.json`), a CLI command or flag, a JSON-RPC notification (such as `mail.updated`), a persisted settings key, or a file the app reads from its state directories lists it in the description under `## Backend API`. Group the items by area, give each the shape a reader would see in [docs/BACKEND.md](docs/BACKEND.md) and say in one line what it is for; a name alone is not enough. The reviewer should be able to judge the interface from the description without reading the diff.
+
+Changes to existing items go under `## Breaking Changes` with a `diff` block of the old and new use, even when the old form still works. Installed copies update in place and keep their accounts, drafts, outbox and settings, so keep reading what earlier releases wrote and describe any migration in the pull request.
+
+### Performance claims are measured
+
+A performance change, or any change that claims to make Omamail faster or lighter, includes before and after numbers in `## Verification`, with how they were taken: the build, the platform, the data (synthetic, or how many accounts and messages), the number of runs and whether the figure is a median. Compare like with like: the same machine, the same data and the same release mode. A number you did not measure is not evidence, and neither is a CPU-only benchmark offered as end-to-end speed. Budgets and bounded-work assertions in tests follow [Testing standards](docs/TESTING.md).
+
 ## Review
 
 Draft pull requests are not reviewed or approved. The failing-test-only draft described above is a way to preserve a reproducible report; mark a completed change ready for review when it has the required implementation and evidence.
@@ -198,7 +270,7 @@ Judge product and interaction design independently of implementation quality: ne
 
 Routine improvements within existing functionality do not need a separate product-direction decision. This includes focused bug fixes, small workflow refinements, wording, performance, text selection/copy, focus recovery and minor layout or spacing tradeoffs. Several reasonable implementation or UI choices do not by themselves make a change fundamental. Review the actual behavior, conflicts, regressions and applicable evidence before recommending approval; identify concrete gaps in automated or visual evidence rather than demanding hands-on testing.
 
-Large new capabilities or workflows, new providers, substantial architecture changes and integrations beyond the project boundary require explicit product confirmation from a maintainer. Tag @huacnlee or @klaudworks with the focused decision question; either may confirm the direction. Resolve explicit maintainer objections before proceeding. Scope acceptance never waives correctness, security or the verification requirements above.
+New features, new providers, substantial architecture changes and integrations beyond the project boundary need a maintainer's agreement first, as [Scope](#scope-what-omamail-accepts) describes; either @huacnlee or @klaudworks may give it. When a pull request arrives without it, ask the focused decision question instead of reviewing the code. Resolve explicit maintainer objections before proceeding. Scope acceptance never waives correctness, security or the verification requirements above.
 
 Keep review summaries easy to act on, using **Status → Summary → Findings → Next step**. State whether this is a request for missing information or a completed review. Explain the user-visible change, who benefits and the recommendation, then give the actual findings in plain language. The next step names who should act, what they should do and what result or evidence to report. Prefer a short paragraph or a few bullets; group related requests and link evidence when it helps resolve a finding. Omit passed CI/check summaries already visible in the PR. Keep detailed investigation in logs or linked code rather than repeating file inventories, every reviewed criterion, speculative alternatives or caveats that do not affect the decision. State the affected security result as required by [AGENTS.md](AGENTS.md#security), and retain limitations that materially affect the recommendation. These priorities also apply when recommending deferral or skipping a review.
 
@@ -210,9 +282,6 @@ Answer a review comment by changing the code or by saying why the change would
 be wrong, and re-run `make validate` after every round — a fix made under
 review is a change like any other. Both answers are useful; silence and a
 force-push are not.
-
-If an agent wrote the patch, you are still its author: read the diff before you
-send it, and be able to explain any line in it.
 
 ## Releasing
 
