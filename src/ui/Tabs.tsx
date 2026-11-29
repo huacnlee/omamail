@@ -140,7 +140,10 @@ export function Tab(props: TabProps) {
       <Text class={selected() ? "font-semibold" : ""} style={{ fontSize: scaled(TEXT_SIZE[size()]) }}>
         {own.label}
       </Text>
-      <View class="flex-row items-center">{own.suffix}</View>
+      {/* Only a suffix takes a slot: an empty one and the gap before it would push the label off centre. */}
+      <If when={own.suffix != null}>
+        <View class="flex-row items-center">{own.suffix}</View>
+      </If>
     </BaseTab>
   );
 }
