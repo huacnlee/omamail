@@ -11,11 +11,11 @@
 //
 // The mailboxes, the labels, Calendar and the account switcher are the
 // desktop's sidebar, in a sheet from the leading edge. Every control is at
-// least a 44pt touch target (a drawn button plus its hit slop).
+// least a 44pt touch target: the 44pt bars, and the ui layer's touch hit slop.
 import { Animated, batch, cleanup, Easing, effect, PanResponder, reduceMotion, signal, Text, untracked, View, type AnimatedValue } from "nsh";
 import { app } from "../app/store";
 import { MailboxSidebar, mailboxStore, labelIdOfMailbox, UNIFIED_LABEL } from "../features/mailbox";
-import { hasCommand, keyReport, runCommand } from "../keys/commands";
+import { hasCommand, keyReport, registerEscape, runCommand } from "../keys/commands";
 import { Button, cx, DURATION, FILL, LINE, scaled, Sheet, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
 import { accountTitle } from "./AccountMenu";
 import { AppMenu } from "./AppMenu";
@@ -159,6 +159,9 @@ export function MobileNavBar(props: MobileNavBarProps) {
           <View class="flex-1 min-w-0">
             <SearchBar />
           </View>
+          <View class="shrink-0">
+            <ToolButton testID="mobile-search-cancel" label="Cancel" size="large" onPress={cancelSearch} />
+          </View>
         </View>
       </If>
       <MailboxSheet />
@@ -168,6 +171,12 @@ export function MobileNavBar(props: MobileNavBarProps) {
 
 /** The sidebar in a sheet from the leading edge. Choosing a place closes it. */
 function MailboxSheet() {
+  // Escape closes the sheet before it goes back (docs/KEYS.md).
+  registerEscape(() => {
+    if (!mailboxesOpen()) return false;
+    mailboxesOpen.set(false);
+    return true;
+  });
   // Where the window is: a change of any of it is the user's choice made in the sheet.
   const place = () => [app.accountId(), app.mailbox(), app.query(), app.calendarVisible(), app.showPage()].join("\u0000");
   let last = untracked(place);

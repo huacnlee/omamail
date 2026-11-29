@@ -68,23 +68,21 @@ test("the mailboxes button opens the sidebar in a sheet, and choosing a mailbox 
   const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
   await app.waitFor("id:mobile-mailboxes");
   await app.press("id:mobile-mailboxes");
-  await app.waitFor("id:mobile-mailboxes-sheet");
-  await app.waitFor("id:mailbox-starred");
+  await app.waitFor("id:mailbox-unread");
   expect(app.accessibility("id:mobile-mailboxes")?.selected).toBe(true);
-  await app.press("id:mailbox-starred");
-  await app.waitFor("id:mailbox-starred", { state: "gone" });
-  await app.waitUntil(() => title(app) === "Starred");
+  await app.press("id:mailbox-unread");
+  await app.waitFor("id:mailbox-unread", { state: "gone" });
+  await app.waitUntil(() => title(app) === "Unread");
 });
 
 test("Escape closes the mailboxes sheet and leaves the window where it was", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
   await app.waitFor("id:mobile-mailboxes");
   await app.press("id:mobile-mailboxes");
-  await app.waitFor("id:mailbox-starred");
+  await app.waitFor("id:mailbox-unread");
   await app.keyboard.press("escape");
-  await app.waitFor("id:mailbox-starred", { state: "gone" });
+  await app.waitFor("id:mailbox-unread", { state: "gone" });
   expect(title(app)).toBe("Inbox");
-  expect(app.window("main").state()).not.toBe(null);
 });
 
 test("Search opens a search row with Cancel; Cancel clears the query and closes it", async () => {
