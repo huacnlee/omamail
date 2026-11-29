@@ -4,14 +4,30 @@
 // controls (Visual language v2): clear at rest, `surface-raised` on hover,
 // the selection on press, the selection fill and a stronger border while
 // selected (the state is also said to screen readers).
-import { context, signal, Text, View, type JSX } from "nsh";
+import { context, platform, signal, Text, View, type JSX } from "nsh";
 import { TitleBandContext } from "./titleBand";
 import { Button as BaseButton, Toolbar, ToolbarGroup, ToolbarSeparator } from "nsh/base";
 import { Tooltip as OmTooltip } from "./Tooltip";
 import { Icon, type IconKey } from "./Icon";
 import { CLASS } from "./motion";
+import { scaled } from "./font";
 import { Spinner } from "./Spinner";
-import { cx, FILL, HEIGHT, ICON_SIZE, LINE, PAD_X, RADIUS, SQUARE, TEXT_SIZE, sizedBox, type Size } from "./tokens";
+import { cx, FILL, HEIGHT, HEIGHT_PT, ICON_SIZE, LINE, PAD_X, RADIUS, SQUARE, TEXT_SIZE, sizedBox, type Size } from "./tokens";
+
+/** A touch target's least side on mobile (iOS's 44pt). */
+export const TOUCH_TARGET = 44;
+
+/**
+ * How far past a tool button's drawn box presses count on mobile, so the
+ * target reaches `TOUCH_TARGET` with no change to its look; none on the
+ * desktops. A labelled button is wide enough already: only its height grows.
+ */
+export function toolButtonHitSlop(size: Size, iconOnly: boolean, desktop = platform.desktop): number | { top: number; bottom: number } | undefined {
+  if (desktop) return undefined;
+  const slop = Math.max(0, Math.ceil((TOUCH_TARGET - scaled(HEIGHT_PT[size])) / 2));
+  if (slop === 0) return undefined;
+  return iconOnly ? slop : { top: slop, bottom: slop };
+}
 
 export interface ActionBarProps {
   /** What screen readers call the bar ("Message actions"). */
@@ -141,6 +157,7 @@ export function ToolButton(props: ToolButtonProps) {
       busy={!!props.loading}
       disabled={!!props.disabled || !!props.loading || !!plainBar?.disabled()}
       onPress={() => props.onPress?.()}
+      hitSlop={toolButtonHitSlop(size(), !!props.iconOnly)}
       onMouseUp={() => pressedSinceEnter.set(true)}
       onMouseLeave={() => pressedSinceEnter.set(false)}
       tooltip={showTip() ? <OmTooltip label={props.label} shortcut={props.shortcut ?? null} /> : undefined}
