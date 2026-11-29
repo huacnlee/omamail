@@ -77,7 +77,7 @@ test("rows show sender, subject and snippet in listing order", async () => {
 });
 
 test("j opens the next row and e archives it with the Qt request", async () => {
-  const { app, calls } = await start();
+  const { app, calls } = await start({ unread: [] });
   await app.keyboard.press("j");
   await app.keyboard.press("e");
   await app.waitFor("text:Subject 1", { state: "gone" });
@@ -103,7 +103,7 @@ test("the row's quick archive (pointer only) archives that row with the Qt reque
 });
 
 test("a failed archive puts the row back and says why", async () => {
-  const { app } = await start({ failModify: true });
+  const { app } = await start({ failModify: true, unread: [] });
   await app.keyboard.press("j");
   await app.keyboard.press("e");
   await app.waitFor("text:The mail server took too long to answer");
@@ -111,7 +111,7 @@ test("a failed archive puts the row back and says why", async () => {
 });
 
 test("Undo puts an archived row back and sends the inverse", async () => {
-  const { app, calls } = await start();
+  const { app, calls } = await start({ unread: [] });
   await app.keyboard.press("j");
   await app.keyboard.press("e");
   await app.waitFor("text:Subject 1", { state: "gone" });
@@ -133,6 +133,18 @@ test("Ctrl+A checks every loaded row and the batch bar acts on all of them", asy
   expect(modify.params.removeLabelIds).toEqual(["UNREAD"]);
   await app.keyboard.press("escape");
   await app.waitFor("text:3 selected", { state: "gone" });
+});
+
+test("opening an unread row marks it read at once, before the reader has its body", async () => {
+  // This stand-in never answers reader.open: the read cannot wait for the body.
+  const { app, calls } = await start();
+  await app.press("id:message-row-0");
+  await app.waitUntil(() => calls.some((c) => c.method === "imap.modify"));
+  const modify = calls.filter((c) => c.method === "imap.modify");
+  expect(modify.length).toBe(1);
+  expect(modify[0].params.ids).toEqual(["1:INBOX"]);
+  expect(modify[0].params.removeLabelIds).toEqual(["UNREAD"]);
+  expect(app.shows("text:Marked read")).toBe(false);
 });
 
 test("a right-click opens the row's menu", async () => {
