@@ -4,6 +4,7 @@
 // rests on the row in use. Names and addresses are the user's and the
 // server's text: plain text only.
 import { batch, effect, signal, untracked, Text, View, type JSX } from "nsh";
+import { chooseMailbox } from "../../app/bootstrap";
 import { app, type AccountRef } from "../../app/store";
 import { filterRows } from "../../mail/labels";
 import { cx, InitialAvatar, Input, PickerRow, Popover, Separator, TEXT } from "../../ui";
@@ -77,7 +78,7 @@ export function AccountSwitcher(props: AccountSwitcherProps) {
     if (!row) return;
     batch(() => {
       close();
-      app.openAccount(row.kind === "unified" ? "" : row.account!.id);
+      chooseMailbox(row.kind === "unified" ? "" : row.account!.id);
     });
   };
   return (

@@ -5,6 +5,7 @@
 import { cleanup, effect, signal, untracked, View, windowSize, type KeyEvent } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { loadAccounts } from "../app/bootstrap";
+import { rememberMailboxChoice } from "../features/mailbox/remember";
 import { persistPrefs, prefs } from "../app/prefs";
 import { app } from "../app/store";
 import { AccountSetup, startAccounts } from "../features/accounts";
@@ -42,6 +43,7 @@ export interface ShellProps {
 export function Shell(props: ShellProps) {
   persistPrefs();
   useKeyRouter();
+  rememberMailboxChoice();
   void loadAccounts();
   // Stored settings (appearance, undo window, list paging) apply from the
   // start, not from the first visit to Settings; both calls are idempotent.
