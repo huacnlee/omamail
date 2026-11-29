@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { BODY_SIZE, bodyFontSize, readingMeasure } from "./Body";
+import { BODY_SIZE, bodyFontSize, bodyImageBox, readingMeasure } from "./Body";
 
 test("the body's type follows Omarchy's base size and the zoom together", () => {
   expect(bodyFontSize(1)).toBe(BODY_SIZE);
@@ -12,4 +12,13 @@ test("the body's type follows Omarchy's base size and the zoom together", () => 
   expect(bodyFontSize(0.1, 16)).toBe(7);
   // The reading column widens with the type.
   expect(readingMeasure(bodyFontSize(1, 16))).toBeGreaterThan(readingMeasure(bodyFontSize(1)));
+});
+
+test("a body picture is never laid out at no size", () => {
+  // 60 x 30 PNG.
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAAeCAIAAAD/+uoYAAAAQUlEQVR4nO3OAQ0AIADDsPs3DTI2wpIK6M72HH5QWowflBbjB6XF+EFpMX5QWowflBbjB6XF+EFpMX5QWowflBbjB6XF+EFpMX5QWowf/JK+tyQBYpVCpq0AAAAASUVORK5CYII=";
+  expect(bodyImageBox({ src: png })).toEqual({ width: 60, aspectRatio: 2 });
+  expect(bodyImageBox({ src: png, width: 120 })).toEqual({ width: 120, aspectRatio: 2 });
+  expect(bodyImageBox({ src: png, height: 15 })).toEqual({ width: 30, aspectRatio: 2 });
+  expect(bodyImageBox({ src: png, width: 40, height: 40 })).toEqual({ width: 40, aspectRatio: 1 });
 });

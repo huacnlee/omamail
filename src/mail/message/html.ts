@@ -235,6 +235,70 @@ export function isRasterDataImage(value: unknown): boolean {
   return kind === "bmp" && bytesStartWith(bytes, [66, 77]);
 }
 
+/** How far into a JPEG its frame header is looked for. */
+const JPEG_SCAN_BYTES = 64 * 1024;
+
+/**
+ * The pixel size raster bytes say they are, from their header; null when
+ * the value is not raster data or the header does not say. A picture the
+ * sender gave no size must still be laid out at one: an image view with no
+ * size is drawn at none on the native platforms.
+ */
+export function rasterSize(value: unknown): { width: number; height: number } | null {
+  if (!isRasterDataImage(value)) return null;
+  const text = String(value);
+  const kind = text.substring(11, text.indexOf(";")).toLowerCase();
+  const payload = text.substring(text.indexOf(",") + 1);
+  const bytes = base64Prefix(payload, kind === "png" || kind === "gif" || kind === "bmp" || kind === "webp" ? 32 : JPEG_SCAN_BYTES);
+  const be16 = (at: number) => (bytes[at] << 8) | bytes[at + 1];
+  const le16 = (at: number) => bytes[at] | (bytes[at + 1] << 8);
+  const be32 = (at: number) => ((bytes[at] << 24) >>> 0) + ((bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]);
+  const le32 = (at: number) => ((bytes[at + 3] << 24) >>> 0) + ((bytes[at + 2] << 16) | (bytes[at + 1] << 8) | bytes[at]);
+  const size = (width: number, height: number) =>
+    width > 0 && height > 0 && isFinite(width) && isFinite(height) ? { width, height } : null;
+  if (kind === "png") return bytes.length >= 24 ? size(be32(16), be32(20)) : null;
+  if (kind === "gif") return bytes.length >= 10 ? size(le16(6), le16(8)) : null;
+  if (kind === "bmp") {
+    if (bytes.length < 26) return null;
+    // A BITMAPCOREHEADER (12 bytes) has 16-bit sizes; every later one 32-bit,
+    // the height negative for a top-down picture.
+    if (le32(14) === 12) return size(le16(18), le16(20));
+    return size(le32(18) | 0, Math.abs(le32(22) | 0));
+  }
+  if (kind === "webp") {
+    if (bytes.length < 30) return null;
+    const chunk = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
+    if (chunk === "VP8 ") return size(le16(26) & 0x3fff, le16(28) & 0x3fff);
+    if (chunk === "VP8L") {
+      const bits = le32(21);
+      return size((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
+    }
+    if (chunk === "VP8X") {
+      return size((bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1, (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1);
+    }
+    return null;
+  }
+  // JPEG: walk the segments to the first start-of-frame marker.
+  let at = 2;
+  while (at + 9 <= bytes.length) {
+    if (bytes[at] !== 0xff) return null;
+    const marker = bytes[at + 1];
+    if (marker === 0xff) {
+      at++;
+      continue;
+    }
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return size(be16(at + 7), be16(at + 5));
+    }
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      at += 2;
+      continue;
+    }
+    at += 2 + be16(at + 2);
+  }
+  return null;
+}
+
 /** A body picture as the reader's documents carry it: data the backend prepared. */
 export function isDataImageSource(value: unknown): boolean {
   return /^data:image\//i.test(String(value ?? "").substring(0, 11));

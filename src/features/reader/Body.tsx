@@ -48,6 +48,25 @@ export interface BodyProps {
   textRef?: (ref: TextViewRef) => void;
 }
 
+/**
+ * The box a body picture is laid out in: the sender's width and height, a
+ * missing one from the picture's own proportions, and the picture's own size
+ * when the sender gave neither. Never no size: the native platforms draw an
+ * image with no size at none. The width and the aspect ratio, not a fixed
+ * height, so a picture narrowed to the column keeps its shape.
+ */
+export function bodyImageBox(image: TextViewImage): { width?: number; aspectRatio?: number } {
+  const natural = Html.rasterSize(image.src);
+  const w = typeof image.width === "number" && image.width > 0 ? image.width : 0;
+  const h = typeof image.height === "number" && image.height > 0 ? image.height : 0;
+  if (w > 0 && h > 0) return { width: w, aspectRatio: w / h };
+  if (!natural) return w > 0 ? { width: w } : {};
+  const ratio = natural.width / natural.height;
+  if (w > 0) return { width: w, aspectRatio: ratio };
+  if (h > 0) return { width: Math.round(h * ratio), aspectRatio: ratio };
+  return { width: natural.width, aspectRatio: ratio };
+}
+
 /** A picture the body may draw: raster bytes already here, nothing else. */
 function BodyImage(props: { image: TextViewImage }) {
   return (
@@ -63,11 +82,7 @@ function BodyImage(props: { image: TextViewImage }) {
       <Image
         src={props.image.src}
         accessibilityLabel={props.image.alt || "Image"}
-        style={{
-          width: typeof props.image.width === "number" ? props.image.width : undefined,
-          height: typeof props.image.height === "number" ? props.image.height : undefined,
-          maxWidth: "100%",
-        }}
+        style={{ ...bodyImageBox(props.image), maxWidth: "100%" }}
       />
     </If>
   );
