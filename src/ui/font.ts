@@ -11,12 +11,14 @@
 //   Font; the system's monospaced face elsewhere). Interface and message
 //   text are the system's sans (theme.ts).
 // - the size is `uiScale()`, base-size / 14. The ui layer's sizes are drawn
-//   at base 14, Omarchy's default and the fallback off Omarchy, so there
-//   nothing moves; `tokens.ts` and `Icon` multiply by it.
+//   at base 14, Omarchy's default and the fallback off Omarchy on desktops,
+//   so there nothing moves; on mobile the fallback is 17, iOS's body text, so
+//   the same layout is drawn at touch sizes. `tokens.ts` and `Icon` multiply
+//   by it.
 //
 // theme.ts sets the palette and these fonts over it. The file is read again every few seconds while the app has the
 // focus: a change applies without a restart, as the README promises.
-import { cleanup, effect, lifecycle, signal, untracked } from "nsh";
+import { cleanup, effect, lifecycle, platform, signal, untracked } from "nsh";
 import { Backend } from "omamail-native";
 import { setMonoFamily, setOmarchyDesktop, startTheme } from "./theme";
 
@@ -24,6 +26,11 @@ import { setMonoFamily, setOmarchyDesktop, startTheme } from "./theme";
 export const OMARCHY_FONT = "monospace";
 /** The base size the ui layer is drawn at 1:1: Omarchy's default, and the size off Omarchy. */
 export const BASE_SIZE = 14;
+/** The base size on mobile (phones, tablets, Mac Catalyst): iOS's default body
+ * text, so controls, text and spacing reach a touch screen's sizes. */
+export const MOBILE_BASE_SIZE = 17;
+/** The base size when nothing configures one: 14 on desktops, 17 on mobile. */
+export const DEFAULT_BASE_SIZE = platform.desktop ? BASE_SIZE : MOBILE_BASE_SIZE;
 const POLL_MS = 3000;
 
 export interface OmarchyFont {
@@ -33,7 +40,7 @@ export interface OmarchyFont {
   baseSize: number;
 }
 
-const font = signal<OmarchyFont>({ family: null, baseSize: BASE_SIZE });
+const font = signal<OmarchyFont>({ family: null, baseSize: DEFAULT_BASE_SIZE });
 
 /** How much larger than its base-14 sizes the ui layer is drawn (reactive). */
 export function uiScale(): number {
@@ -56,7 +63,7 @@ export function fontFamily(): string {
 
 /** Omarchy's settings from what omamail-native returned; anything unusable is the default. */
 export function parseOmarchyFont(value: unknown): OmarchyFont {
-  const out: OmarchyFont = { family: null, baseSize: BASE_SIZE };
+  const out: OmarchyFont = { family: null, baseSize: DEFAULT_BASE_SIZE };
   if (!value || typeof value !== "object") return out;
   const v = value as { family?: unknown; baseSize?: unknown };
   if (typeof v.family === "string" && v.family.trim() !== "" && v.family.length <= 128) out.family = v.family.trim();
