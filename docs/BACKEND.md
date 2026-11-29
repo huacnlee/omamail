@@ -181,7 +181,7 @@ The backend also observes account-registry revisions and publishes `accounts.cha
 
 ## Validation and remaining boundaries
 
-Run `cargo test` in `core/` for the library and `make validate` for the app. Native transport tests use synthetic local peers to verify concurrent progress, connection reuse, deadlines, response and literal bounds, TLS refusal and forbidden redirect and credential effects. Parity tests run the Qt client's original JavaScript from `core/tests/oracles/ui/` on synthetic input under Node and compare the Rust result. These tests do not certify live-provider delivery behavior.
+Run `cargo test` in `core/` for the library and the NSH validation for the app (`nsh check`, the two check scripts, `nsh build`, `nsh test`; see CONTRIBUTING.md). Native transport tests use synthetic local peers to verify concurrent progress, connection reuse, deadlines, response and literal bounds, TLS refusal and forbidden redirect and credential effects. Parity tests run the Qt client's original JavaScript from `core/tests/oracles/ui/` on synthetic input under Node and compare the Rust result. These tests do not certify live-provider delivery behavior.
 
 Historical test results do not certify later changes. Live interoperability remains to be checked where synthetic fixtures cannot establish compatibility. External browser, keyring, desktop-opening and official HEY integrations remain intentional.
 

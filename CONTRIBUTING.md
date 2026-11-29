@@ -109,19 +109,20 @@ Omamail is an [NSH](https://nsh.dev) app: the interface is TSX on NSH's native v
 Install Rust and the [NSH CLI](https://nsh.dev). The two check scripts also need Node 23.6 or newer, which runs them as TypeScript. Then, from the repository root:
 
 ```bash
-nsh dev         # run in this system's native host, with hot reload
-make check      # nsh check, then the key-table and native-module drift checks
-make build      # nsh build
-make test       # nsh test: the TSX tests, headless
-make validate   # check, build and test: what a change must pass
-make run        # nsh run: the development host (nsh run --target <t> for another)
+nsh dev                               # run in this system's native host, with hot reload
+nsh run                               # the development host (nsh run --target <t> for another)
+nsh check                             # type check; writes the types the two scripts read
+node scripts/check-keys.ts            # docs/KEYS.md matches src/keys/keymap.ts
+node scripts/check-native-members.ts  # the preview guard lists every native export
+nsh build                             # bundle the app
+nsh test                              # the TSX tests, headless
 ```
 
-TSX changes reload in place. Rust changes also need `cargo test` in `core/` (and in `ext/omamail-native` when you touch the native module). Changes under `omarchy/` need `make -C omarchy test lint`, which uses `sh`, `bash`, `python3` and `shellcheck`.
+TSX changes reload in place. Rust changes also need `cargo test` in `core/` (and in `ext/omamail-native` when you touch the native module). Changes under `omarchy/` need `omarchy/scripts/check.sh`, which uses `sh`, `bash`, `python3` and `shellcheck`.
 
 ### What a change must pass
 
-`make validate` has to be green on your machine before you open the pull request. CI runs the checks and tests too, but it is not a substitute for running them yourself.
+The five commands from `nsh check` to `nsh test` above are the validation a change must pass: they have to be green on your machine before you open the pull request. CI runs the checks and tests too, but it is not a substitute for running them yourself.
 
 Linux verification satisfies contributor and reviewer platform-testing requirements. Testing on macOS or Windows is optional; reviewers must not request it as a prerequisite or block a PR because those local or hands-on results are absent. Required automated CI still needs to pass, including its native platform jobs described in [Backend runtime](docs/BACKEND-RUNTIME.md#standalone-security-gates). Tests that need a real platform (`*-macos.test.tsx`, run with `nsh test <file> --target macos`) are optional evidence on the same terms. Report the platform actually tested without claiming verification on others.
 
@@ -132,7 +133,7 @@ Contributors are not required to test anything by hand. Use reproducible automat
 In this order, and none of the steps fold into each other:
 
 1. **Implement it.** One change, finished — not a sketch with the hard half left for review to find. Keep the diff as small as the change allows. A refactor needed to correct the root cause is part of that scope: reproduce the fault, trace the wrong state to where it starts, move the callers and remove the paths it makes obsolete. Leave out unrelated refactors, cleanup and formatting. Do not put retries, swallowed errors or guards in place of understanding the fault; keep a defensive check when the constraint it protects is real.
-2. **Verify the changed behavior.** Run `make validate`, confirm any bug regression fails against the unfixed behavior, and use automated interaction or integration checks where needed. Follow [testing standards](docs/TESTING.md) to decide whether to extend an existing test, add one or rely on existing coverage. Record results for the submitted revision; rerun affected checks after review fixes.
+2. **Verify the changed behavior.** Run the validation (`nsh check`, the two check scripts, `nsh build`, `nsh test`), confirm any bug regression fails against the unfixed behavior, and use automated interaction or integration checks where needed. Follow [testing standards](docs/TESTING.md) to decide whether to extend an existing test, add one or rely on existing coverage. Record results for the submitted revision; rerun affected checks after review fixes.
 3. **Have a fresh agent review it.** Open a *new* agent — an empty context,
    nothing of the conversation that wrote the code — hand it the diff and
    `AGENTS.md`, and ask it to find what is wrong. The agent that wrote a patch
@@ -151,10 +152,10 @@ A test earns its place by catching a meaningful failure, not by accompanying eve
 | Parsing, formatting, or a decision rule in TypeScript | `*.test.ts` beside the module in `src/`, run by `nsh test` |
 | Focus, key routing, layout, or a component's behavior | `*.test.tsx` beside the component, run headless by `nsh test`; `*-macos.test.tsx` when it needs the real platform (`nsh test <file> --target macos`) |
 | The native module (`ext/omamail-native`) | Module tests in its `src/`, run by `cargo test` there |
-| The Omarchy notice widget or release tooling | `omarchy/tests/`, run by `make -C omarchy test` |
-| A rule a script can enforce — the key table, the native module's members | `scripts/check-keys.ts`, `scripts/check-native-members.ts`, run by `make check` |
+| The Omarchy notice widget or release tooling | `omarchy/tests/`, run by `omarchy/scripts/check.sh` |
+| A rule a script can enforce — the key table, the native module's members | `scripts/check-keys.ts`, `scripts/check-native-members.ts`, run after `nsh check` |
 
-Verify that the runner discovers the new test, or register it in the Makefile or CI in the same commit. Assert the fault, not the spelling of the fix: for a bug regression, run it against the old behavior and report the observed failure in the pull request. Coverage counts and source-text matches do not establish behavioral correctness.
+Verify that the runner discovers the new test, or register it in `omarchy/scripts/check.sh` or CI in the same commit. Assert the fault, not the spelling of the fix: for a bug regression, run it against the old behavior and report the observed failure in the pull request. Coverage counts and source-text matches do not establish behavioral correctness.
 
 ## If you touched the interface
 
@@ -223,7 +224,7 @@ Then the headings, spelled exactly: `## Verification` always; `## Release Notes`
 ````markdown
 ## Verification
 
-`make validate` green. `core/tests/message_charset.rs` covers the 8-bit body
+Validation green. `core/tests/message_charset.rs` covers the 8-bit body
 with an accent in it, and fails with the change reverted. An automated rendering
 fixture confirms the French subject displays correctly.
 
@@ -237,7 +238,7 @@ inferred: "should work" is not verification, and neither is a test you did not
 watch fail. Four things belong in it, and a reviewer will ask for any that is
 missing:
 
-- `make validate`, and that it was green on the commit you are sending.
+- The validation (`nsh check`, the two check scripts, `nsh build`, `nsh test`), and that it was green on the commit you are sending.
 - For a bug fix, the new or extended regression and its observed failure against the unfixed behavior. Otherwise, name the applicable existing checks; do not add a test merely to fill this item.
 - The relevant automated behavior checks and visual evidence, with provenance required under [If you touched the interface](#if-you-touched-the-interface).
 - That a fresh agent reviewed the diff, and what it found. "Nothing" is an
@@ -279,7 +280,7 @@ Make missing-verification requests actionable by the contributor's agent: name t
 An approval is not permission to merge: maintainers make the final merge decision, and automated reviewers must never merge.
 
 Answer a review comment by changing the code or by saying why the change would
-be wrong, and re-run `make validate` after every round — a fix made under
+be wrong, and re-run the validation after every round — a fix made under
 review is a change like any other. Both answers are useful; silence and a
 force-push are not.
 
@@ -288,10 +289,10 @@ force-push are not.
 A release is one command, run on a clean `main` that matches `origin/main`:
 
 ```bash
-make publish VERSION=0.13.0
+omarchy/scripts/publish.sh 0.13.0
 ```
 
-The command requires a clean main synchronized with origin and an authenticated `gh`. It creates `release/0.13.0`, sets the version in `nsh.json` (raising its `build`), `core/Cargo.toml`, both `Cargo.lock` files and the plugin's `manifest.json`, pushes that branch and opens one PR. Without `VERSION`, it increments the patch version. It never pushes main or creates a tag locally.
+The command requires a clean main synchronized with origin and an authenticated `gh`. It creates `release/0.13.0`, sets the version in `nsh.json` (raising its `build`), `core/Cargo.toml`, both `Cargo.lock` files and the plugin's `manifest.json`, pushes that branch and opens one PR. Without a version, it increments the patch version. It never pushes main or creates a tag locally.
 
 The branch push triggers **Release** (`.github/workflows/release.yml`):
 

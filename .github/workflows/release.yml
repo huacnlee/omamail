@@ -1,6 +1,6 @@
 name: Release
 
-# `make publish` pushes release/X.Y.Z and opens its PR. That push runs this
+# `omarchy/scripts/publish.sh` pushes release/X.Y.Z and opens its PR. That push runs this
 # workflow: it packages the NSH app on each desktop it ships for, signs the
 # update manifest installed apps check (nsh/updater), then tags, publishes and
 # re-downloads the release. Run it by hand with dry_run (the default) to build
@@ -66,7 +66,7 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*  # unused here, and its outages fail apt-get update
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-cryptography shellcheck
-          make -C omarchy test lint
+          omarchy/scripts/check.sh
 
   package:
     name: Package (${{ matrix.platform }})

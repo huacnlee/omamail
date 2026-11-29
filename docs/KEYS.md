@@ -77,7 +77,7 @@ A draft places its own focus when it opens: the body for a reply or a saved draf
 
 ## The bindings
 
-Generated from `src/keys/keymap.ts`. `scripts/check-keys.ts`, run by `make check`, asserts this table matches it, so the two cannot drift — three hand-written copies of this list used to exist, and they had.
+Generated from `src/keys/keymap.ts`. `scripts/check-keys.ts` (`node scripts/check-keys.ts`, after `nsh check`) asserts this table matches it, so the two cannot drift — three hand-written copies of this list used to exist, and they had.
 
 <!-- BEGIN BINDINGS -->
 | id | keys | contexts | action |
@@ -264,7 +264,7 @@ A mouse with a back button takes the same step `Escape` takes — `goBack()`, so
 
 1. Add a row to `BINDINGS` in `src/keys/keymap.ts`. Name the contexts it means something in — that is the guard, and there is no other. A `display` string is how the sheet shows a range instead of enumerating every key.
 2. Answer its id with `registerCommand(id, ({ slot }) => ...)` from `src/keys/commands.ts`, in the feature that owns the action, or in `SHELL` in `src/keys/router.ts` when it is navigation. `slot` is which of the row's keys fired, which is how a row of several keys tells them apart — read it, never parse the sequence.
-3. Add the row to the table above. `make check` (`scripts/check-keys.ts`) fails if you forget.
+3. Add the row to the table above. `node scripts/check-keys.ts` fails if you forget.
 
 That is all. The shortcut sheet and the status hints pick it up on their own.
 
