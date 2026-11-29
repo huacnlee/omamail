@@ -14,7 +14,7 @@ import { signal, Text, View } from "nsh";
 import { trackOverlay } from "./overlays-stack";
 import { Select as BaseSelect } from "nsh/base";
 import { controlHeight } from "./Controls";
-import { FieldLabel, PopupAlign } from "./Field";
+import { ControlFill, FieldLabel, PopupAlign } from "./Field";
 import { scaled } from "./font";
 import { Icon } from "./Icon";
 import { cx, HEIGHT, RADIUS, TYPE, type Size } from "./tokens";
@@ -65,6 +65,8 @@ const TEXT_OF: Record<Size, () => string> = {
 export function Select(props: SelectProps) {
   const field = FieldLabel();
   const rowAlign = PopupAlign();
+  // Under a settings row's words on a narrow page, the trigger takes the row's width.
+  const fill = ControlFill();
   // The select's own choice while the app does not hold `value`.
   const own = signal<string | null>(null);
   const chosen = () => (props.value !== undefined ? props.value : own());
@@ -87,7 +89,7 @@ export function Select(props: SelectProps) {
     <BaseSelect
       onOpenChange={(e) => listOpen.set(e.open)}
       testID={props.testID}
-      class={cx("self-start", props.class ?? "")}
+      class={cx(fill() ? "self-stretch" : "self-start", props.class ?? "")}
       items={props.items.map((item) => ({
         value: item.value,
         title: item.label,
