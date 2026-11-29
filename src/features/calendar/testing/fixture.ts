@@ -29,7 +29,9 @@ export const FIXTURE_EVENTS = [
   { ...base, id: "f2", summary: "Standup", start: { dateTime: at(0, 9) }, end: { dateTime: at(0, 9, 30) } },
   { ...base, id: "f3", summary: "Lunch with Ann", start: { dateTime: at(1, 12) }, end: { dateTime: at(1, 13) } },
   { ...base, id: "f4", summary: "Planning", start: { dateTime: at(-1, 14) }, end: { dateTime: at(-1, 15, 30) } },
-  { ...base, id: "f5", summary: "Conference", start: { date: date(1) }, end: { date: date(3) } },
+  // All day from today: tomorrow is next week on a week's last day, so a
+  // start later than today would leave the week view without it.
+  { ...base, id: "f5", summary: "Conference", start: { date: date(0) }, end: { date: date(2) } },
   { ...base, id: "f6", summary: "Overlap A", start: { dateTime: at(0, 14) }, end: { dateTime: at(0, 15) } },
   { ...base, id: "f7", summary: "Overlap B", start: { dateTime: at(0, 14, 30) }, end: { dateTime: at(0, 16) } },
   // A long Chinese title in a short slot: one line, elided, at base 14 and 16.

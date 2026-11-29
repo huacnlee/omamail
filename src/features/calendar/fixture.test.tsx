@@ -245,8 +245,12 @@ test("a card's elided time is whole in its tooltip and accessible label", async 
   assertGuarded(guard);
 });
 
+// A Wednesday morning: the fixture's week, and so the layout below, no longer
+// depends on the day the suite runs.
+const WEDNESDAY = new Date(2026, 10, 25, 11, 30);
+
 test("the top hour in view keeps its label, and every column ends before the scrollbar", async () => {
-  const { app, guard } = await openGuarded("./testing/LightHarness.tsx", { width: 1100, height: 800 });
+  const { app, guard } = await openGuarded("./testing/LightHarness.tsx", { width: 1100, height: 800, clock: { time: WEDNESDAY } });
   await app.waitFor("id:calendar-view");
   await app.press("text:Week");
   await app.waitFor("text:Conference");
@@ -263,3 +267,17 @@ test("the top hour in view keeps its label, and every column ends before the scr
   expect(lane.x + lane.width).toBeLessThan(scroll.x + scroll.width - 4);
   assertGuarded(guard);
 });
+
+// Regression: on a Sunday the all-day Conference used to start next week (on
+// Monday-first systems) and the week view never showed it. Whatever day the
+// week starts on, its last day is one of these.
+for (const day of [new Date(2026, 10, 27, 11, 30), new Date(2026, 10, 28, 11, 30), new Date(2026, 10, 29, 11, 30)]) {
+  test("the fixture's week shows its all-day event on " + day.toDateString(), async () => {
+    const { app, guard } = await openGuarded("./testing/LightHarness.tsx", { width: 1100, height: 800, clock: { time: day } });
+    await app.waitFor("id:calendar-view");
+    await app.press("text:Week");
+    await app.waitFor("text:Design review");
+    await app.waitFor("text:Conference");
+    assertGuarded(guard);
+  });
+}
