@@ -90,6 +90,17 @@ test("Show images grants this message only, through the backend's worker", async
   expect(windowFile().includes('"alwaysShowImages":true')).toBe(false);
 });
 
+test("images the worker could not fetch are reported, not dropped silently", async () => {
+  const { app, log } = await openReader({}, RESOURCE, {
+    "public.image": () => {
+      throw new Error("public_destination_refused");
+    },
+  });
+  await app.press("text:Show images");
+  await app.waitUntil(() => log.some((r) => r.method === "public.image"));
+  await app.waitFor("text:1 image could not be loaded");
+});
+
 test("Always show is the standing answer", async () => {
   const { app } = await openReader();
   await app.press("text:Always show");

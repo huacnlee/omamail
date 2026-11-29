@@ -60,6 +60,29 @@ fn refuses_nonpublic_and_transition_addresses() {
 }
 
 #[test]
+fn fake_ip_proxy_answers_pass_but_literals_do_not() {
+    // A fake-IP proxy answers from 198.18.0.0/15 and routes by name.
+    for ip in ["198.18.0.226", "198.19.255.254"] {
+        assert_eq!(
+            checked_addresses(vec![ip.parse().unwrap()]).unwrap()[0],
+            format!("{ip}:0").parse().unwrap()
+        );
+    }
+    assert!(checked_addresses(vec!["198.51.100.1".parse().unwrap()]).is_err());
+    assert!(
+        checked_addresses(vec![
+            "198.18.0.9".parse().unwrap(),
+            "192.168.1.1".parse().unwrap()
+        ])
+        .is_err()
+    );
+    assert_eq!(
+        parse_url("https://198.18.0.9/a.png", false),
+        Err("public_destination_refused")
+    );
+}
+
+#[test]
 fn raw_url_bytes_are_validated_before_normalization() {
     for url in [
         "https://example.org/\n",

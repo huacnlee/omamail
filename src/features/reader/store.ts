@@ -392,6 +392,10 @@ function schedulePaint() {
   }, paintWait);
 }
 
+function unloadedText(count: number): string {
+  return (count === 1 ? "1 image" : count + " images") + " could not be loaded";
+}
+
 function prepareRemoteImages() {
   const ready = untracked(() => render());
   if (!untracked(() => remoteAllowed()) || untracked(() => remoteLoading()) || !ready) return;
@@ -401,6 +405,11 @@ function prepareRemoteImages() {
   const mine = ++imageSerial;
   remoteLoading.set(true);
   paintWait = PAINT_MIN;
+  let failed = 0;
+  const fail = (source: string, reason: string) => {
+    failed++;
+    console.warn(`omamail: remote image ${source} not loaded: ${reason}`);
+  };
   const next = () => {
     if (mine !== imageSerial) return;
     const source = pending.shift();
@@ -409,6 +418,7 @@ function prepareRemoteImages() {
       if (paintTimer) clearTimeout(paintTimer);
       paintTimer = null;
       flushImages();
+      if (failed > 0) note(unloadedText(failed));
       return;
     }
     attempted[source] = true;
@@ -419,10 +429,14 @@ function prepareRemoteImages() {
         remoteData.set({ ...untracked(() => remoteData()), [source]: data });
         batchDirty = true;
         schedulePaint();
+      } else {
+        fail(source, "not_a_raster_image");
       }
       next();
-    }, () => {
-      if (mine === imageSerial) next();
+    }, (problem) => {
+      if (mine !== imageSerial) return;
+      fail(source, String((problem as Error)?.message ?? problem));
+      next();
     });
   };
   next();
