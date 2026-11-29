@@ -93,6 +93,7 @@ export function AppMenu(props: AppMenuProps) {
       open={open()}
       placement="bottom"
       align="start"
+      padded={false}
       onOpenChange={(e) => setOpen(e.open)}
       trigger={<ToolButton icon="menu" iconOnly label="Menu" selected={open()} popupOpen={open()} testID="app-menu-button" />}
     >
@@ -104,7 +105,7 @@ export function AppMenu(props: AppMenuProps) {
         />
         {/* At least 210 points, wider when a larger base size or a wide font
             needs it: a row's label is never cut. */}
-        <View class={sizedBox("min-w-[210px]", "min-w", 210) + " gap-0.5 p-1"} role="menu" accessibilityLabel="Menu">
+        <View class={sizedBox("min-w-[210px]", "min-w", 210) + " p-1"} role="menu" accessibilityLabel="Menu">
           <Each of={rows()} key={(row: Row) => row.id}>
             {(row: () => Row, index: () => number) => (
               <If when={row().visible}>
