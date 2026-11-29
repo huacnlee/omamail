@@ -250,3 +250,18 @@ test("a layout cell holding only a picture keeps it, and a blank cell leaves not
   const out = html.toHtml(root(el("table", {}, el("tr", {}, el("td", {}, el("img", { src: tinyPng, alt: "Logo", width: "40" })), el("td", {}, "")))));
   expect(out).toBe('<div><img src="' + tinyPng + '" alt="Logo" width="40"></div>');
 });
+
+test("raster bytes say their own size, so a picture with none given still has one", () => {
+  // 60 x 30 PNG, 3 x 2 GIF, 5 x 7 baseline JPEG header, 4 x 3 BMP header.
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAAeCAIAAAD/+uoYAAAAQUlEQVR4nO3OAQ0AIADDsPs3DTI2wpIK6M72HH5QWowflBbjB6XF+EFpMX5QWowflBbjB6XF+EFpMX5QWowflBbjB6XF+EFpMX5QWowf/JK+tyQBYpVCpq0AAAAASUVORK5CYII=";
+  expect(html.rasterSize(png)).toEqual({ width: 60, height: 30 });
+  const b64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes));
+  const gif = [71, 73, 70, 56, 57, 97, 3, 0, 2, 0, 0, 0, 0];
+  expect(html.rasterSize("data:image/gif;base64," + b64(gif))).toEqual({ width: 3, height: 2 });
+  const jpeg = [0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 11, 8, 0, 7, 0, 5, 1, 1, 0x11, 0, 0, 0];
+  expect(html.rasterSize("data:image/jpeg;base64," + b64(jpeg))).toEqual({ width: 5, height: 7 });
+  const bmp = [66, 77, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 40, 0, 0, 0, 4, 0, 0, 0, 0xfd, 0xff, 0xff, 0xff, 0, 0];
+  expect(html.rasterSize("data:image/bmp;base64," + b64(bmp))).toEqual({ width: 4, height: 3 });
+  expect(html.rasterSize("https://cdn.example.com/a.png")).toBeNull();
+  expect(html.rasterSize("data:image/png;base64,iVBORw0KGgo=")).toBeNull();
+});
