@@ -221,7 +221,6 @@ function open(id: string) {
     error.set("Could not open that message");
     return;
   }
-  markOpenRead();
   loading.set(true);
   const mine = serial;
   const requestId = requestPrefix + "-" + ++requestSerial;
@@ -250,6 +249,7 @@ function open(id: string) {
     });
   };
   read(true);
+  markOpenRead();
 }
 
 function failed(mine: number) {

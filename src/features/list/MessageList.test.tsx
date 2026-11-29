@@ -136,7 +136,8 @@ test("Ctrl+A checks every loaded row and the batch bar acts on all of them", asy
 });
 
 test("opening an unread row marks it read at once, before the reader has its body", async () => {
-  // This stand-in never answers reader.open: the read cannot wait for the body.
+  // This stand-in answers reader.open with nothing, so no body ever arrives:
+  // the read cannot wait for one.
   const { app, calls } = await start();
   await app.press("id:message-row-0");
   await app.waitUntil(() => calls.some((c) => c.method === "imap.modify"));
@@ -144,6 +145,8 @@ test("opening an unread row marks it read at once, before the reader has its bod
   expect(modify.length).toBe(1);
   expect(modify[0].params.ids).toEqual(["1:INBOX"]);
   expect(modify[0].params.removeLabelIds).toEqual(["UNREAD"]);
+  // Quietly: once the change has settled, no toast offers its Undo.
+  await app.wait(300);
   expect(app.shows("text:Marked read")).toBe(false);
 });
 
