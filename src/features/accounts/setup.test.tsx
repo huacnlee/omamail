@@ -120,7 +120,7 @@ test("settings lists the mailbox, and Edit... opens its form without the passwor
 test("with a shipped Google client, Change... saves the user's own client", async () => {
   const requests: Request[] = [];
   const modules = backend(requests);
-  const native = modules["omamail-native"];
+  const native: Record<string, (...args: any[]) => any> = modules["omamail-native"];
   const request = native["Backend.request"];
   native["Backend.request"] = (method: string, params: any) =>
     method === "auth.builtinClient"
