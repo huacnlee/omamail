@@ -62,9 +62,12 @@ export function GmailSetup(props: { context: SetupContext }) {
   }
   void loadClient();
 
-  if (initial?.id) {
-    void gmailSignedIn(initial.id).then((state) => !flow.stopped && signedIn.set(state === "signedIn"));
+  // The grant is stored per client, so a newly saved client may need a fresh sign-in.
+  function checkSignedIn() {
+    const id = untracked(() => account()?.id ?? "");
+    if (id) void gmailSignedIn(id).then((state) => !flow.stopped && signedIn.set(state === "signedIn"));
   }
+  checkSignedIn();
 
   // The name goes on the entry whenever the page acts: either button may be the only one pressed.
   function saveName() {
@@ -89,7 +92,7 @@ export function GmailSetup(props: { context: SetupContext }) {
     error.set("");
     clientReopened.set(false);
     toast({ title: "OAuth client saved", kind: "success" });
-    void loadClient();
+    void loadClient().then(checkSignedIn);
   }
 
   async function signIn() {
@@ -146,61 +149,64 @@ export function GmailSetup(props: { context: SetupContext }) {
         detail="Google issues Gmail API access per project, so this app signs in with an OAuth client you own. About two minutes, once."
       />
       <NameField value={name()} onChange={(v) => name.set(v)} />
-      <If when={!builtin()}>
-        <Step
-          testID="gmail-client-step"
-          number="1"
-          title="Create a client in Google Cloud"
-          done={clientDone()}
-          doneSummary={"Client connected · " + Google.describe(client())}
-          onReopen={() => clientReopened.set(true)}
-        >
-          <Note text="Create an OAuth client with application type Desktop app, and enable the Gmail API on the same project." />
-          <View class="flex-row flex-wrap gap-2">
-            <Button
-              size="small"
-              icon="external-link"
-              label="Open Google Cloud..."
-              onPress={() => void openExternal(Google.CLOUD_CLIENT_URL)}
-            />
-            <Button
-              size="small"
-              icon="external-link"
-              label="Enable Gmail API..."
-              onPress={() => void openExternal(Google.GMAIL_API_URL)}
-            />
-          </View>
-          <TextField
-            testID="gmail-client-id"
-            value={clientIdText()}
-            label="Client ID"
-            placeholder="Client ID — 000000-xxxx.apps.googleusercontent.com"
-            onChange={(v) => clientIdText.set(v)}
-            onSubmit={() => saveClient()}
+      {/* Always offered, as in the Qt client: when the shipped client is in use the step
+          starts done, and Change... lets a user whose sign-in it cannot finish bring their own. */}
+      <Step
+        testID="gmail-client-step"
+        number="1"
+        title={builtin() ? "Use your own Google Cloud client" : "Create a client in Google Cloud"}
+        done={clientDone()}
+        doneSummary={builtin() ? "Using Omamail's Google client" : "Client connected · " + Google.describe(client())}
+        onReopen={() => clientReopened.set(true)}
+      >
+        <If when={builtin()}>
+          <Note text="Omamail signs in with its own Google client until you save one here. Bring your own if signing in with it fails." />
+        </If>
+        <Note text="Create an OAuth client with application type Desktop app, and enable the Gmail API on the same project." />
+        <View class="flex-row flex-wrap gap-2">
+          <Button
+            size="small"
+            icon="external-link"
+            label="Open Google Cloud..."
+            onPress={() => void openExternal(Google.CLOUD_CLIENT_URL)}
           />
-          <TextField
-            testID="gmail-client-secret"
-            value={clientSecretText()}
-            label="Client secret"
-            placeholder="Client secret — optional"
-            masked
-            onChange={(v) => clientSecretText.set(v)}
-            onSubmit={() => saveClient()}
+          <Button
+            size="small"
+            icon="external-link"
+            label="Enable Gmail API..."
+            onPress={() => void openExternal(Google.GMAIL_API_URL)}
           />
-          <View class="flex-row">
-            <Button
-              testID="gmail-save-client"
-              variant="primary"
-              label="Save client"
-              disabled={clientIdText().trim() === ""}
-              onPress={() => saveClient()}
-            />
-          </View>
-        </Step>
-      </If>
+        </View>
+        <TextField
+          testID="gmail-client-id"
+          value={clientIdText()}
+          label="Client ID"
+          placeholder="Client ID — 000000-xxxx.apps.googleusercontent.com"
+          onChange={(v) => clientIdText.set(v)}
+          onSubmit={() => saveClient()}
+        />
+        <TextField
+          testID="gmail-client-secret"
+          value={clientSecretText()}
+          label="Client secret"
+          placeholder="Client secret — optional"
+          masked
+          onChange={(v) => clientSecretText.set(v)}
+          onSubmit={() => saveClient()}
+        />
+        <View class="flex-row">
+          <Button
+            testID="gmail-save-client"
+            variant="primary"
+            label="Save client"
+            disabled={clientIdText().trim() === ""}
+            onPress={() => saveClient()}
+          />
+        </View>
+      </Step>
       <Step
         testID="gmail-sign-in-step"
-        number={builtin() ? "1" : "2"}
+        number="2"
         title="Sign in"
         done={signedIn() && !busy()}
         doneSummary={"Signed in as " + (account()?.email ?? "")}

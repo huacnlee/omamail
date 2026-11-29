@@ -114,3 +114,37 @@ test("settings lists the mailbox, and Edit... opens its form without the passwor
 // The plugin-settings.json import is covered by settings/model.test.ts: a
 // stand-in module answers with a promise, so the synchronous readConfig the
 // store does cannot see a stand-in file here (see src/shell/Shell.test.tsx).
+
+// A release backend ships a Google client, but a user whose sign-in it cannot
+// finish still brings their own, as the Qt client allowed.
+test("with a shipped Google client, Change... saves the user's own client", async () => {
+  const requests: Request[] = [];
+  const modules = backend(requests);
+  const native: Record<string, (...args: any[]) => any> = modules["omamail-native"];
+  const request = native["Backend.request"];
+  native["Backend.request"] = (method: string, params: any) =>
+    method === "auth.builtinClient"
+      ? { result: { clientId: "999-shipped.apps.googleusercontent.com", clientSecret: "GOCSPX-shipped" } }
+      : request(method, params);
+  const written: Record<string, string> = {};
+  native["Backend.writeConfig"] = (name: string, text: string) => {
+    written[name] = text;
+  };
+  native["Backend.readConfig"] = (name: string) => (name === "analytics.json" ? "false" : written[name] ?? null);
+  const app = await open("../../../App.tsx", { modules, width: 1280, height: 820 });
+  await app.waitFor("id:provider-gmail");
+  await app.press("id:provider-gmail");
+  await app.waitFor("text:Using Omamail's Google client");
+  expect(app.shows("id:gmail-client-id")).toBe(false);
+  await app.press("text:Change...");
+  await app.waitFor("id:gmail-client-id");
+  await app.type("id:gmail-client-id", "123-own.apps.googleusercontent.com");
+  await app.type("id:gmail-client-secret", "GOCSPX-own");
+  await app.press("id:gmail-save-client");
+  await app.waitUntil(() => !!written["credentials.json"]);
+  const saved = JSON.parse(written["credentials.json"]).installed;
+  expect(saved.client_id).toBe("123-own.apps.googleusercontent.com");
+  expect(saved.client_secret).toBe("GOCSPX-own");
+  // Reading the file back is not checked: a stand-in module answers with a
+  // promise, so the synchronous readConfig cannot see it (see the note below).
+});
