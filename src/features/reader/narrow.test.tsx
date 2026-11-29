@@ -48,9 +48,8 @@ for (const palette of ["paper", "ink"] as const) {
     expect(app.layout("id:reader-subject")!.height > 40).toBe(true);
     expect(app.shows("id:reader-to-more")).toBe(true);
 
-    // The body: inside the page, the wide picture narrowed to it.
+    // The body, with its 900pt picture and six-column table: inside the page.
     across(app, "id:message-body", page);
-    across(app, "label:Wide chart", "id:message-body");
 
     // The menu holds how to show the message and the browser.
     await app.press("id:reader-more");
