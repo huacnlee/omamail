@@ -251,3 +251,24 @@ test("elsewhere the close button closes the window", async () => {
   await main.pressClose();
   expect(main.state()).toBe(null);
 });
+
+// A phone's status bar, notch and home indicator cover the screen's edges:
+// the title bar starts below the safe area's top and the status line ends
+// above its bottom. Desktops report their own title band in the safe area,
+// which the window's TitleBar already reserves, so they keep the edge.
+const PHONE_SAFE_AREA = { top: 59, bottom: 34 };
+
+test("on a phone the title bar and the status line keep clear of the safe area", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), width: 402, height: 874, platform: "ios", safeArea: PHONE_SAFE_AREA });
+  await app.waitFor("status-bar");
+  const search = app.layout("label:Search mail") ?? app.layout("label:Compose");
+  expect(search !== null && search.y >= PHONE_SAFE_AREA.top).toBe(true);
+  const status = app.layout("id:status-bar")!;
+  expect(status.y + status.height <= 874 - PHONE_SAFE_AREA.bottom).toBe(true);
+});
+
+test("on a desktop the title bar stays at the window's top edge", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), width: 1280, height: 820, platform: "macos", safeArea: { top: 28 } });
+  await app.waitFor("status-bar");
+  expect(app.layout("label:Search mail")!.y < 28).toBe(true);
+});

@@ -2,7 +2,7 @@
 // the overlay layer, in the regions docs/DESIGN.md fixes. Owner: the shell
 // agent. Features are slotted in by their exported components; the shell
 // decides only where each sits and when it shows.
-import { cleanup, effect, signal, untracked, View, windowSize, type KeyEvent } from "nsh";
+import { cleanup, effect, platform, signal, untracked, View, windowSize, type KeyEvent } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { loadAccounts } from "../app/bootstrap";
 import { rememberMailboxChoice } from "../features/mailbox/remember";
@@ -105,7 +105,7 @@ export function Shell(props: ShellProps) {
 
   return (
     <View
-      class="flex-1 bg-background"
+      class={cx("flex-1 bg-background", !platform.desktop && SAFE_AREA)}
       onKeyDown={(e) => onKey(e, true)}
       onKeyUp={(e) => onKey(e, false)}
       onMouseUp={(e) => {
@@ -170,6 +170,14 @@ export function Shell(props: ShellProps) {
     </View>
   );
 }
+
+/** Mobile (NSH's one definition: phones, tablets, Mac Catalyst): the
+ * surface reaches under the status bar, the notch and the home indicator, so
+ * the window's content keeps inside the safe area (the background still
+ * fills the edges). Desktops keep the edge: the TitleBar already reserves
+ * their title band, which they also report as safe area. */
+const SAFE_AREA =
+  "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]";
 
 /** The list and the reader: side by side with a stored split, or in compact
  * mode one at a time. */
