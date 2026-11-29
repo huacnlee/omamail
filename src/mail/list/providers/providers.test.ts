@@ -3,6 +3,7 @@ import { expect, test } from "nsh/test";
 import { createClient as clientFor } from "./create";
 import { heyVerbFor } from "./hey";
 import type { Rpc } from "./shared";
+import { watchListsMessages } from "./facts";
 
 function fakeRpc(answers: Record<string, (params: any) => any>) {
   const calls: { method: string; params: any }[] = [];
@@ -67,6 +68,14 @@ test("imap follows a listing's continuation", async () => {
   expect(calls[1].params.continuation).toBe("c1");
   await client.act("trash", ["1:INBOX"]);
   expect(calls.at(-1)).toEqual({ method: "imap.trash", params: { ids: ["1:INBOX"], accountId: "acct" } });
+});
+
+// The watch's IMAP check only counts unread mail (STATUS); treating its empty
+// `messages` as "nothing arrived" silenced every IMAP notification (#529).
+test("only imap and outlook watches need their arrivals listed", () => {
+  expect(watchListsMessages("imap")).toBe(false);
+  expect(watchListsMessages("outlook")).toBe(false);
+  for (const provider of ["gmail", "hey", "jmap", "m365"]) expect(watchListsMessages(provider)).toBe(true);
 });
 
 test("m365 reports the ids it did not change", async () => {

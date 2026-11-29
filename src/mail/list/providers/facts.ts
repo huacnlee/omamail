@@ -101,6 +101,14 @@ export function unreadQuery(provider: string): string {
   return mailboxQuery(provider, "unread");
 }
 
+/** Whether the mailbox watch's snapshots carry the unread messages themselves.
+ * IMAP and Outlook check with STATUS, which only counts them (core
+ * `imap.check`), so their arrivals have to be listed separately. */
+export function watchListsMessages(provider: string): boolean {
+  const id = String(provider ?? "").toLowerCase();
+  return id !== "imap" && id !== "outlook";
+}
+
 /** The only origins "Open in browser" and "Open web inbox..." may open, per
  * provider. Exactly the providers core `providers::PROVIDERS` gives `web` /
  * `webBox` (Gmail, HEY; `webBox` Gmail only), the hosts `providers::domain`
