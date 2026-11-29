@@ -2,14 +2,19 @@
 // on To, Cc or Bcc. Port of ContactsPicker.qml. The trigger stays selected
 // while the popover is open; Escape closes it and gives the keyboard back.
 import { computed, signal, Text, View } from "nsh";
-import { Input, Popover, ScrollBox, ToolButton, cx, TEXT } from "../../ui";
+import { Input, Popover, ScrollBox, ToolButton, cx, TEXT, uiScale } from "../../ui";
 import * as Recipients from "../../mail/compose/recipients";
 import type { Contact } from "../../mail/compose/recipients";
 import { addContact, compose, refreshContacts } from "./store";
 
 const LIMIT = 100;
 
-export function ContactsPicker() {
+export interface ContactsPickerProps {
+  /** The most it may take, in points (compose's width less a margin): a phone is narrower than the popover. */
+  maxWidth?: number;
+}
+
+export function ContactsPicker(props: ContactsPickerProps) {
   const open = signal(false);
   const query = signal("");
   const rows = computed<Contact[]>(() => Recipients.filter(compose.contacts(), query(), LIMIT));
@@ -20,7 +25,7 @@ export function ContactsPicker() {
       open={open()}
       placement="bottom"
       align="end"
-      width={340}
+      width={props.maxWidth != null ? Math.min(340, props.maxWidth / uiScale()) : 340}
       onOpenChange={(e) => {
         open.set(e.open);
         if (e.open) refreshContacts();
