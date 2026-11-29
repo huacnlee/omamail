@@ -760,6 +760,8 @@ async function onSnapshot(snapshot: any) {
   const accountId = String(snapshot?.accountId ?? "");
   const entry = watches.get(accountId);
   if (!entry || snapshot.error || typeof snapshot.sequence !== "number" || snapshot.sequence <= entry.sequence) return;
+  // Prime from the first finished check, as 0.12 did, not the placeholder.
+  if (!M.snapshotChecked(snapshot)) return;
   entry.sequence = snapshot.sequence;
   const estimate = Math.max(0, Math.floor(Number(snapshot.estimate)) || 0);
   mailboxStore.setInboxUnread(accountId, estimate);

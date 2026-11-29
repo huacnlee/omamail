@@ -562,6 +562,15 @@ export function sameSummaries(previous: readonly Summary[], next: readonly Summa
 
 // ------------------------------------------------------------ arrivals
 
+/** Whether a `mail.watch` snapshot carries a finished check. The backend
+ * answers a new watch at once with an unchecked placeholder (`checkedAt` 0,
+ * no messages); priming notifications or the unread count from it would make
+ * the first real check announce every unread message already in the Inbox. */
+export function snapshotChecked(snapshot: { checkedAt?: unknown } | null | undefined): boolean {
+  const checkedAt = Number(snapshot?.checkedAt);
+  return isFinite(checkedAt) && checkedAt > 0;
+}
+
 export function newestDate(summaries: readonly Summary[]): number {
   let newest = 0;
   for (const summary of Array.isArray(summaries) ? summaries : []) {

@@ -198,3 +198,10 @@ test("rows after an action read as the action left them", () => {
   expect(read.labelIds).toEqual(["INBOX"]);
   expect(m.rowAfterAction(r, "archive").inInbox).toBe(false);
 });
+
+test("only a finished check can prime arrivals", () => {
+  expect(m.snapshotChecked({ checkedAt: 0 })).toBe(false);
+  expect(m.snapshotChecked({})).toBe(false);
+  expect(m.snapshotChecked(null)).toBe(false);
+  expect(m.snapshotChecked({ checkedAt: 1764400000000 })).toBe(true);
+});
