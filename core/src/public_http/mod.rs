@@ -34,10 +34,19 @@ impl Resolve for PublicResolver {
 }
 
 fn checked_addresses(ips: Vec<IpAddr>) -> Result<Vec<SocketAddr>, &'static str> {
-    if ips.is_empty() || ips.iter().any(|ip| !is_public(*ip)) {
+    if ips.is_empty() || ips.iter().any(|ip| !is_public(*ip) && !is_fake_ip(*ip)) {
         return Err("public_destination_refused");
     }
     Ok(ips.into_iter().map(|ip| SocketAddr::new(ip, 0)).collect())
+}
+
+/// The RFC 2544 benchmarking block, 198.18.0.0/15. Fake-IP proxies (Clash,
+/// mihomo, Surge, sing-box) answer every DNS query with an address from it and
+/// route the connection by name, so on those machines no answer is ever a
+/// global one. Only a resolver answer may use it: a literal address in a URL
+/// is still refused by `is_public`, since no proxy maps it back to a name.
+fn is_fake_ip(ip: IpAddr) -> bool {
+    matches!(ip, IpAddr::V4(ip) if ip.octets()[0] == 198 && matches!(ip.octets()[1], 18 | 19))
 }
 
 /// Conservative global-unicast policy, including transition mechanisms that

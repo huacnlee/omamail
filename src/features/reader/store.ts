@@ -122,6 +122,8 @@ const unsubscribeDone = signal("");
 const remoteAllowed = signal(false);
 const remoteData = signal<Record<string, string>>({});
 const remoteLoading = signal(false);
+/** Remote pictures the worker could not fetch for the open message. */
+const remoteFailed = signal(0);
 const forceRich = signal(false);
 const rsvpSending = signal(false);
 const rsvpFallback = signal(false);
@@ -195,6 +197,7 @@ function reset() {
     remoteAllowed.set(untracked(() => readerPrefs.alwaysShowImages()));
     remoteData.set({});
     remoteLoading.set(false);
+    remoteFailed.set(0);
     forceRich.set(false);
     rsvpSending.set(false);
     rsvpFallback.set(false);
@@ -401,6 +404,10 @@ function prepareRemoteImages() {
   const mine = ++imageSerial;
   remoteLoading.set(true);
   paintWait = PAINT_MIN;
+  const fail = (source: string, reason: string) => {
+    remoteFailed.set(untracked(() => remoteFailed()) + 1);
+    console.warn(`omamail: remote image ${source} not loaded: ${reason}`);
+  };
   const next = () => {
     if (mine !== imageSerial) return;
     const source = pending.shift();
@@ -419,10 +426,14 @@ function prepareRemoteImages() {
         remoteData.set({ ...untracked(() => remoteData()), [source]: data });
         batchDirty = true;
         schedulePaint();
+      } else {
+        fail(source, "not_a_raster_image");
       }
       next();
-    }, () => {
-      if (mine === imageSerial) next();
+    }, (problem) => {
+      if (mine !== imageSerial) return;
+      fail(source, String((problem as Error)?.message ?? problem));
+      next();
     });
   };
   next();
@@ -434,6 +445,7 @@ function showMessageImages() {
   batch(() => {
     remoteAllowed.set(true);
     remoteData.set({});
+    remoteFailed.set(0);
   });
   renderSource();
 }
@@ -1188,6 +1200,7 @@ export const reader = {
   blockedCount,
   remoteAllowed: () => remoteAllowed(),
   remoteLoading: () => remoteLoading(),
+  remoteFailed: () => remoteFailed(),
   canOpenOnWeb,
   forceRich: () => forceRich.set(true),
   // Pictures
