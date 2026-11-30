@@ -52,7 +52,7 @@ export function AppMenu(props: AppMenuProps) {
   const cursor = signal(-1);
   const signedIn = () => app.accounts().length > 0;
   const rows = (): Row[] => [
-    { id: "inbox", label: "Inbox", icon: "inbox", glyph: "inbox", visible: true, enabled: true, run: () => app.openMailbox("inbox") },
+    { id: "inbox", label: "Inbox", icon: "inbox", glyph: "inbox", visible: !props.touch, enabled: true, run: () => app.openMailbox("inbox") },
     {
       id: "calendar", label: "Calendar", icon: "calendar", glyph: "calendar", visible: keyReport().calendarAvailable !== false,
       enabled: true, run: () => app.openPage("calendar"),
@@ -102,9 +102,10 @@ export function AppMenu(props: AppMenuProps) {
         open={open()}
         align="end"
         onOpenChange={(e) => setOpen(e.open)}
+        title={app.account()?.email ?? null}
         trigger={<ToolButton icon="menu" iconOnly label="Menu" size="large" selected={open()} popupOpen={open()} testID="app-menu-button" />}
       >
-        <Each of={rows().filter((row) => row.visible)} key={(row: Row) => row.id}>
+        <Each of={touchRows(rows())} key={(row: Row) => row.id}>
           {(row: () => Row) => (
             <>
               <If when={row().separated}>
@@ -165,6 +166,19 @@ export function AppMenu(props: AppMenuProps) {
       </If>
     </Popover>
   );
+}
+
+/** The visible rows; a hidden row's rule above it moves to the next visible one, so a group keeps its rule. */
+export function touchRows(rows: Row[]): Row[] {
+  const out: Row[] = [];
+  let rule = false;
+  for (const row of rows) {
+    rule ||= !!row.separated;
+    if (!row.visible) continue;
+    out.push({ ...row, separated: rule && out.length > 0 });
+    rule = false;
+  }
+  return out;
 }
 
 /** The menu's keys, taken from the router while it is open. */

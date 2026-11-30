@@ -73,8 +73,25 @@ export interface MenuProps {
   align?: Align;
   /** It asks to open or close: the trigger, a chosen row, Escape or a press outside. */
   onOpenChange?: (event: { open: boolean }) => void;
+  /** As a sheet: a heading over the rows (an account's address). Popups show none. */
+  title?: string | null;
   testID?: string;
   class?: string;
+}
+
+/** The scrim behind a sheet, as the dialogs' (Dialog.tsx): the window taken toward `muted`. */
+const SCRIM = "bg-muted/70";
+
+/** The top of a sheet: a grab handle, and the menu's title when it has one. */
+function SheetHead(props: { title?: string | null }) {
+  return (
+    <View class="items-center gap-2 pb-1">
+      <View class="w-9 h-1 rounded-full bg-border" />
+      <If when={props.title}>
+        <Text class={cx(TEXT.caption, "self-stretch px-3 pb-1 line-clamp-1")}>{props.title}</Text>
+      </If>
+    </View>
+  );
 }
 
 /** A dropdown menu on its trigger. */
@@ -93,13 +110,16 @@ export function Menu(props: MenuProps) {
       popupClass={menuPopupClass()}
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
-      backdropClass="bg-foreground/20"
+      backdropClass={SCRIM}
       onOpenChange={(e) => {
         shown.set(e.open);
         props.onOpenChange?.({ open: e.open });
       }}
       trigger={props.trigger}
     >
+      <If when={menuIsSheet()}>
+        <SheetHead title={props.title} />
+      </If>
       {props.children}
     </BaseMenu>
   );
@@ -134,7 +154,7 @@ export function ContextMenu(props: ContextMenuProps) {
       popupClass={menuPopupClass()}
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
-      backdropClass="bg-foreground/20"
+      backdropClass={SCRIM}
       onOpenChange={(e) => {
         shown.set(e.open);
         props.onOpenChange?.({ open: e.open });
@@ -201,7 +221,9 @@ export function MenuItem(props: MenuItemProps) {
       )}
     >
       <If when={props.icon && lucide(props.icon)}>
-        <NshIcon icon={lucide(props.icon!)!} size={scaled(menuIsSheet() ? 18 : 14)} />
+        <View class={menuIsSheet() && !props.danger ? "text-text-secondary" : ""}>
+          <NshIcon icon={lucide(props.icon!)!} size={scaled(menuIsSheet() ? 18 : 14)} />
+        </View>
       </If>
       <Text class={cx(menuIsSheet() ? TYPE.body : TYPE.md, "flex-1 line-clamp-1")}>{props.label}</Text>
       <If when={props.shortcut && !menuIsSheet()}>
