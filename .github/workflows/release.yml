@@ -253,10 +253,9 @@ jobs:
 
   # The phones: a signed .ipa and a signed .apk, published beside the desktop
   # archives but never in latest.json (the updater is desktop only). Signing
-  # comes from the release environment's secrets. A release without them
-  # fails before building; a dry run without them still builds (iOS unsigned,
-  # Android with the debug key) to prove the toolchain, uploads nothing, and
-  # publish verifies the dry run's assets without that package.
+  # comes from the release environment's secrets when they are set; without
+  # them the package is still built and published: the iOS app unsigned in its
+  # .ipa (to be signed by whoever installs it), the APK with the debug key.
   package-mobile:
     name: Package (${{ matrix.platform }})
     needs: prepare
@@ -359,11 +358,7 @@ jobs:
             test -n "${!name}" || missing+=("$name")
           done
           if [ "${#missing[@]}" -gt 0 ]; then
-            if [ "$PUBLISH" = true ]; then
-              echo "::error::A release needs the iOS signing secrets; not set: ${missing[*]}"
-              exit 1
-            fi
-            echo "::warning::Dry run without ${missing[*]}: building an unsigned app, publishing no .ipa"
+            echo "::warning::No ${missing[*]}: packaging the app unsigned in its .ipa"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -416,11 +411,7 @@ jobs:
             test -n "${!name}" || missing+=("$name")
           done
           if [ "${#missing[@]}" -gt 0 ]; then
-            if [ "$PUBLISH" = true ]; then
-              echo "::error::A release needs the Android signing secrets; not set: ${missing[*]}"
-              exit 1
-            fi
-            echo "::warning::Dry run without ${missing[*]}: signing with the debug key, publishing no .apk"
+            echo "::warning::No ${missing[*]}: signing the APK with the debug key"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -462,16 +453,21 @@ jobs:
           fi
           ls -la .nsh/out
           if [ "$COMPONENT" = ios ] && [ "$IOS_SIGNED" != true ]; then
+            # Unsigned, nsh writes the app alone: an .ipa is it under Payload/.
             test -d .nsh/out/Omamail.app || { echo 'nsh package wrote no Omamail.app' >&2; exit 1; }
+            mkdir -p .nsh/out/ipa/Payload
+            mv .nsh/out/Omamail.app .nsh/out/ipa/Payload/
+            (cd .nsh/out/ipa && ditto -c -k --norsrc --keepParent Payload "../$ARCHIVE")
+            rm -rf .nsh/out/ipa
             exit 0
           fi
           test -f ".nsh/out/$PACKAGE" || { echo "nsh package wrote no $PACKAGE" >&2; exit 1; }
           mv ".nsh/out/$PACKAGE" ".nsh/out/$ARCHIVE"
       - name: Check the package's app, version, signature and Google client
-        if: matrix.component == 'android' || steps.ios-signing.outputs.signed == 'true'
         env:
           OMAMAIL_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           COMPONENT: ${{ matrix.component }}
+          IOS_SIGNED: ${{ steps.ios-signing.outputs.signed }}
         run: |
           set -euo pipefail
           # release.py's mobile check, which verify repeats after the upload.
@@ -491,7 +487,9 @@ jobs:
           assert found, "the packaged app has no shipped Google client"
           print(f"{package.name}: {release.APP_ID} {version}, Google client present")
           PY
-          if [ "$COMPONENT" = ios ]; then
+          if [ "$COMPONENT" = ios ] && [ "$IOS_SIGNED" != true ]; then
+            echo "::warning::$ARCHIVE is unsigned"
+          elif [ "$COMPONENT" = ios ]; then
             unpacked="$RUNNER_TEMP/ipa"
             rm -rf "$unpacked" && mkdir -p "$unpacked"
             ditto -x -k ".nsh/out/$ARCHIVE" "$unpacked"
@@ -509,8 +507,7 @@ jobs:
               *) echo "the APK is not dev.huacnlee.omamail $VERSION" >&2; exit 1 ;;
             esac
           fi
-      - name: Upload the signed package
-        if: steps.ios-signing.outputs.signed == 'true' || steps.android-signing.outputs.signed == 'true'
+      - name: Upload the package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: package-${{ matrix.platform }}
@@ -577,19 +574,9 @@ jobs:
             desktop+=("release-assets/omamail-$VERSION-$platform")
           done
           # The phones' packages are published but kept out of latest.json.
-          # A release requires both; a dry run without a platform's signing
-          # secrets built it unsigned and uploaded nothing, so verify leaves
-          # it out.
-          skip=()
+          # Both are always built, signed or not.
           for package in ios-arm64.ipa android-arm64.apk; do
-            if [ -f "artifacts/omamail-$VERSION-$package" ]; then
-              cp "artifacts/omamail-$VERSION-$package" release-assets/
-            elif [ "$PUBLISH" = true ]; then
-              echo "no signed omamail-$VERSION-$package to publish" >&2; exit 1
-            else
-              echo "::warning::Dry run without omamail-$VERSION-$package (no signing secrets)"
-              skip+=(--skip-mobile "${package%.*}")
-            fi
+            cp "artifacts/omamail-$VERSION-$package" release-assets/
           done
           cp install.sh install.ps1 release-assets/
           # Notes come from the merged PRs' "Release Notes" sections since the
@@ -613,7 +600,7 @@ jobs:
             --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
           rm -f "$key"
           python3 omarchy/scripts/release.py checksums release-assets
-          python3 omarchy/scripts/release.py verify release-assets --version "$VERSION" "${skip[@]}"
+          python3 omarchy/scripts/release.py verify release-assets --version "$VERSION"
           ls -la release-assets
       - name: Keep the dry run's assets
         if: env.PUBLISH != 'true'

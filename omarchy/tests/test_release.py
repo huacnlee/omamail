@@ -261,10 +261,16 @@ class ReleaseAssets(unittest.TestCase):
             release.verify(self.assets, VERSION, self.root, skip_mobile=["android-arm64"])
         self.assertIn("unexpected", str(raised.exception))
 
-    def test_an_unsigned_ipa_is_refused(self):
+    def test_an_unsigned_ipa_is_accepted(self):
         ipa(self.assets / f"omamail-{VERSION}-ios-arm64.ipa", VERSION, signed=False)
         self.sign_manifest()
-        self.assertRefused("unsigned")
+        release.verify(self.assets, VERSION, self.root)
+
+    def test_a_partly_signed_ipa_is_refused(self):
+        ipa(self.assets / f"omamail-{VERSION}-ios-arm64.ipa", VERSION, signed=False,
+            extra={"Payload/Omamail.app/embedded.mobileprovision": b"profile"})
+        self.sign_manifest()
+        self.assertRefused("partly signed")
 
     def test_an_ipa_of_another_version_or_app_is_refused(self):
         ipa(self.assets / f"omamail-{VERSION}-ios-arm64.ipa", "0.12.0")
