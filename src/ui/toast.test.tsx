@@ -100,3 +100,15 @@ test("a persistent countdown keeps keyboard Undo focused on update", async () =>
   await app.keyboard.press("space");
   await app.waitFor("text:Actions: 10");
 });
+
+// A detached compose window mounts its own Toaster; closing it must leave the
+// main window's Toaster working for the rest of the session (#558).
+test("toasts still show after a second Toaster unmounts", async () => {
+  const app = await open(APP, OPTIONS);
+  await app.press("id:mount-second");
+  await app.press("id:unmount-second");
+  await app.clock!.runFor(100);
+  await app.press("id:show-info");
+  await app.waitFor("text:Settings saved");
+  expect(app.count("text:Settings saved")).toBe(1);
+});
