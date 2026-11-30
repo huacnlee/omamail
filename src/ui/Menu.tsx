@@ -12,8 +12,14 @@
 // when disabled), the shortcut at the row's end, an accent check on a
 // checked row (kept invisible while unchecked so labels do not shift),
 // a 1pt divider and a group heading.
+//
+// Where nsh/base shows a menu as a sheet at the bottom of the screen (phones,
+// and tablets in a compact width), the sheet is drawn for touch instead: a
+// floating Liquid Glass card inset from the edges, clear of the home indicator, 44pt rows
+// (scaled) with larger glyphs and text, and no key caps (there is no keyboard
+// to press them on).
 import { keyCapLabel, keyCapParts } from "./Kbd";
-import { signal, Text, View, type JSX } from "nsh";
+import { horizontalSizeClass, platform, signal, Text, View, type JSX } from "nsh";
 import { trackOverlay } from "./overlays-stack";
 import {
   ContextMenu as BaseContextMenu,
@@ -25,6 +31,8 @@ import { Icon as NshIcon } from "nsh-icon";
 import * as L from "nsh-icon-lucide";
 import { Omarchy, type IconName } from "nsh-omarchy";
 import { scaled } from "./font";
+import { GLASS, glassStyle, surfaceClass } from "./Glass";
+import { icons, type IconKey } from "./Icon";
 import { cx, FILL, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
 
 type Placement = "top" | "bottom" | "left" | "right";
@@ -32,9 +40,29 @@ type Align = "start" | "center" | "end";
 
 // ---- The popup ---------------------------------------------------------------
 
-/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding. */
+/** Whether nsh/base shows menus as a sheet at the bottom of the screen: mobile in a compact width (reactive). */
+export function menuIsSheet(): boolean {
+  return !platform.desktop && horizontalSizeClass() === "compact";
+}
+
+/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding (glass on mobile); as a sheet, a clear frame the full width holding a floating glass card (`SheetCard`). */
 export function menuPopupClass(): string {
-  return cx("min-w-[200px] p-1 bg-popover shadow-md", RADIUS, LINE.border, TEXT.body, MOTION);
+  if (menuIsSheet()) return cx("w-full px-2 pb-[calc(env(safe-area-inset-bottom)+8px)]", TEXT.body);
+  return cx("min-w-[200px] p-1 shadow-md", surfaceClass(cx("bg-popover", RADIUS, LINE.border)), TEXT.body, MOTION);
+}
+
+/** The popup's glass on mobile (a popup, not a sheet: the sheet's card carries its own). */
+export function menuPopupStyle() {
+  return GLASS && !menuIsSheet() ? glassStyle(14) : undefined;
+}
+
+/** A sheet's floating card: iOS 26's Liquid Glass with continuous corners, inset from the screen's edges. */
+function SheetCard(props: { children?: JSX.Element }) {
+  return (
+    <View class={cx("px-2 pt-2 pb-2", GLASS ? "" : cx("bg-popover border", LINE.border))} style={glassStyle(28)}>
+      {props.children}
+    </View>
+  );
 }
 const MOTION = "transition duration-[180ms] ease-out motion-reduce:transition-none";
 /** Its first and last frame: faded and 4pt up (in place under reduced motion). */
@@ -55,8 +83,25 @@ export interface MenuProps {
   align?: Align;
   /** It asks to open or close: the trigger, a chosen row, Escape or a press outside. */
   onOpenChange?: (event: { open: boolean }) => void;
+  /** As a sheet: a heading over the rows (an account's address). Popups show none. */
+  title?: string | null;
   testID?: string;
   class?: string;
+}
+
+/** The scrim behind a sheet, as the dialogs' (Dialog.tsx): the window taken toward `muted`. */
+const SCRIM = "bg-muted/70";
+
+/** The top of a sheet: a grab handle, and the menu's title when it has one. */
+function SheetHead(props: { title?: string | null }) {
+  return (
+    <View class="items-center gap-2 pb-1">
+      <View class="w-9 h-1 rounded-full bg-border" />
+      <If when={props.title}>
+        <Text class={cx(TEXT.caption, "self-stretch px-3 pb-1 line-clamp-1")}>{props.title}</Text>
+      </If>
+    </View>
+  );
 }
 
 /** A dropdown menu on its trigger. */
@@ -73,16 +118,22 @@ export function Menu(props: MenuProps) {
       offset={scaled(4)}
       margin={scaled(8)}
       popupClass={menuPopupClass()}
+      popupStyle={menuPopupStyle()}
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
-      backdropClass="bg-foreground/20"
+      backdropClass={SCRIM}
       onOpenChange={(e) => {
         shown.set(e.open);
         props.onOpenChange?.({ open: e.open });
       }}
       trigger={props.trigger}
     >
-      {props.children}
+      <If when={menuIsSheet()} else={props.children}>
+        <SheetCard>
+          <SheetHead title={props.title} />
+          {props.children}
+        </SheetCard>
+      </If>
     </BaseMenu>
   );
 }
@@ -114,16 +165,22 @@ export function ContextMenu(props: ContextMenuProps) {
       offset={scaled(2)}
       margin={scaled(8)}
       popupClass={menuPopupClass()}
+      popupStyle={menuPopupStyle()}
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
-      backdropClass="bg-foreground/20"
+      backdropClass={SCRIM}
       onOpenChange={(e) => {
         shown.set(e.open);
         props.onOpenChange?.({ open: e.open });
       }}
       trigger={<View class={props.class ?? "w-full"}>{props.children}</View>}
     >
-      <View>{props.menu}</View>
+      <If when={menuIsSheet()} else={<View>{props.menu}</View>}>
+        <SheetCard>
+          <SheetHead />
+          {props.menu}
+        </SheetCard>
+      </If>
     </BaseContextMenu>
   );
 }
@@ -135,10 +192,14 @@ export interface MenuItemProps {
   label: string;
   /** A glyph before the label, by its Lucide name (`"copy"`). */
   icon?: IconName | null;
+  /** A glyph before the label from ui's own set (`Icon`'s names), in place of `icon`. */
+  glyph?: IconKey | null;
   /** A shortcut at the row's end, as the keymap writes it: `"mod-s"` reads `cmd-s` on macOS. */
   shortcut?: string | null;
   /** A checkable row: an accent check at its end while `true`. Left out, the row is not checkable. */
   checked?: boolean | null;
+  /** Text at the row's end before any check: a count. */
+  trailing?: string | null;
   /** Destructive: danger text. */
   danger?: boolean;
   /** Not choosable; dimmed. */
@@ -171,8 +232,8 @@ export function MenuItem(props: MenuItemProps) {
       accessibilityLabel={props.label}
       onSelect={() => props.onSelect?.()}
       class={cx(
-        "group flex-row items-center gap-2 px-2",
-        sizedBox("h-[30px]", "h", 30),
+        "group flex-row items-center",
+        menuIsSheet() ? cx("gap-3 px-3", sizedBox("h-11", "h", 44)) : cx("gap-2 px-2", sizedBox("h-[30px]", "h", 30)),
         RADIUS,
         tone(),
         "transition-colors duration-[120ms] motion-reduce:transition-none",
@@ -182,18 +243,23 @@ export function MenuItem(props: MenuItemProps) {
         props.class ?? "",
       )}
     >
-      <If when={props.icon && lucide(props.icon)}>
-        <NshIcon icon={lucide(props.icon!)!} size={scaled(14)} />
+      <If when={props.glyph ? icons[props.glyph] : props.icon && lucide(props.icon)}>
+        <View class={menuIsSheet() && !props.danger ? "text-text-secondary" : ""}>
+          <NshIcon icon={props.glyph ? icons[props.glyph] : lucide(props.icon!)!} size={scaled(menuIsSheet() ? 18 : 14)} />
+        </View>
       </If>
-      <Text class={cx(TYPE.md, "flex-1 line-clamp-1")}>{props.label}</Text>
-      <If when={props.shortcut}>
+      <Text class={cx(menuIsSheet() ? TYPE.body : TYPE.md, "flex-1 line-clamp-1")}>{props.label}</Text>
+      <If when={props.trailing}>
+        <Text class={cx(menuIsSheet() ? TYPE.body : TYPE.md, "pl-3 text-text-secondary")}>{props.trailing}</Text>
+      </If>
+      <If when={props.shortcut && !menuIsSheet()}>
         <View class="pl-4">
           <KeyCaps shortcut={props.shortcut!} />
         </View>
       </If>
       <If when={checkable()}>
         <View class={cx("pl-4 items-center text-primary", props.checked ? "opacity-100" : "opacity-0")}>
-          <NshIcon icon={L.Check} size={scaled(12)} />
+          <NshIcon icon={L.Check} size={scaled(menuIsSheet() ? 16 : 12)} />
         </View>
       </If>
     </BaseMenuItem>
@@ -202,7 +268,7 @@ export function MenuItem(props: MenuItemProps) {
 
 /** A 1pt divider between groups of rows, 4pt above and below. */
 export function MenuSeparator(props: { testID?: string; class?: string }) {
-  return <BaseMenuSeparator testID={props.testID} class={cx("h-px my-1 bg-border", props.class ?? "")} />;
+  return <BaseMenuSeparator testID={props.testID} class={cx("h-px bg-border", menuIsSheet() ? "my-1.5 mx-3" : "my-1", props.class ?? "")} />;
 }
 
 /**
@@ -236,7 +302,7 @@ export function MenuLabel(props: { label: string; testID?: string; class?: strin
     <Text
       testID={props.testID}
       role="header"
-      class={cx(TEXT.section, "px-2 pt-2 pb-1", props.class ?? "")}
+      class={cx(TEXT.section, menuIsSheet() ? "px-3 pt-3 pb-1.5" : "px-2 pt-2 pb-1", props.class ?? "")}
     >
       {props.label}
     </Text>

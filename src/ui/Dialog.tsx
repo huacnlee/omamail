@@ -10,13 +10,15 @@
 // 16pt semibold bright, the description muted, the actions right-aligned)
 // that fades in; a sheet at an edge with a header (24 by 16), a scrolling
 // body and a footer over a hairline.
-import { Scroll, Text, View, signal, type JSX, type ViewRef } from "nsh";
+import { Scroll, Text, View, platform, signal, type JSX, type ViewRef } from "nsh";
 import { escapeMayClose, imeSafe, useEscapeToClose } from "./overlays-stack";
 import { Dialog as BaseDialog, Sheet as BaseSheet } from "nsh/base";
 import { ToolButton } from "./ActionBar";
 import { Button } from "./Controls";
 import { scaled } from "./font";
+import { GLASS, glassStyle, surfaceClass } from "./Glass";
 import { Titled } from "./Titled";
+import { touchUI } from "./touch";
 import { cx, LINE, RADIUS, TEXT, TYPE } from "./tokens";
 
 // The scrim takes the window toward `muted` (below the background on Ink and
@@ -105,8 +107,9 @@ export function Dialog(props: DialogProps) {
       </If>
       <If when={props.variant !== "finder"}>
       <View
-        class={cx("max-w-full gap-4 p-6 bg-popover shadow-lg", RADIUS, LINE.border, TEXT.body, CARD_MOTION)}
-        style={{ width: scaled(props.width ?? 420) }}
+        // On mobile the card is Liquid Glass, as iOS 26 draws an alert.
+        class={cx("max-w-full gap-4 p-6 shadow-lg", surfaceClass(cx("bg-popover", LINE.border)), RADIUS, TEXT.body, CARD_MOTION)}
+        style={{ width: scaled(props.width ?? 420), ...(GLASS ? glassStyle(26) : {}) }}
       >
         <View class="gap-1.5">
           <Text role="header" class={cx(TYPE.lg, "font-semibold text-bright")}>
@@ -201,12 +204,19 @@ export interface SheetProps {
   /** It asks to close (the close button, Escape, back, the scrim). */
   onOpenChange?: (event: { open: boolean }) => void;
   testID?: string;
+  /** It covers the whole window (a form on a phone) instead of 360pt of it. */
+  fill?: boolean;
 }
 
-/** A panel at an edge of the window, 360pt across (scaled). */
+/** A window-filling sheet on a phone keeps its title and actions clear of the notch and the home indicator. */
+const FILL_SAFE_AREA =
+  "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]";
+
+/** A panel at an edge of the window, 360pt across (scaled), or the whole window with `fill`. */
 export function Sheet(props: SheetProps) {
   const side = () => props.placement ?? "right";
-  const across = () => (side() === "left" || side() === "right" ? { width: scaled(360) } : { height: scaled(360) });
+  const across = () => props.fill ? { width: "100%" as const, height: "100%" as const }
+    : side() === "left" || side() === "right" ? { width: scaled(360) } : { height: scaled(360) };
   const edge = () =>
     ({ right: "border-l", left: "border-r", top: "border-b", bottom: "border-t" })[side()] + " border-border";
   // The close button holds no tooltip under the keyboard focus: the first
@@ -222,7 +232,7 @@ export function Sheet(props: SheetProps) {
       closeOnEscape={escapeMayClose()}
       onOpenChange={imeSafe((e) => props.onOpenChange?.({ open: e.open }))}
       backdropClass={SCRIM}
-      popupClass={cx("bg-popover shadow-lg", edge(), TEXT.body)}
+      popupClass={cx("bg-popover shadow-lg", edge(), TEXT.body, props.fill && touchUI() ? FILL_SAFE_AREA : "")}
       popupStyle={across()}
     >
       <View class={cx("flex-row items-start gap-2 px-6 py-4")}>

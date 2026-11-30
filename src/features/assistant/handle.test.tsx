@@ -25,7 +25,8 @@ async function drawn(app: App): Promise<boolean> {
 }
 
 test("the handle drags, steps by key and resets", async () => {
-  const { app, guard } = await openGuarded(PREVIEW, { width: 1100, height: 760 });
+  // A desktop window: the widths below are base 14's (mobile defaults to 16).
+  const { app, guard } = await openGuarded(PREVIEW, { width: 1100, height: 760, platform: "linux" });
   await app.waitFor("Send email");
   // 1100 points: default 420, min 280, max 715 (65%).
   expect(width(app)).toBe(420);

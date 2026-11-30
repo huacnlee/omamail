@@ -4,7 +4,8 @@
 import { expect, open, test } from "nsh/test";
 
 const APP = "./fixtures/OutlineApp.tsx";
-const SIZE = { width: 520, height: 260 };
+// A desktop window: base 14 and the desktop's radius (mobile draws at 16, in a capsule).
+const SIZE = { width: 520, height: 260, platform: "linux" as const };
 
 test("an outlined tool button is the ghost's size, icon and all", async () => {
   const app = await open(APP, SIZE);

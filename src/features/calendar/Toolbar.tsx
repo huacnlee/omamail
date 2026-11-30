@@ -1,12 +1,15 @@
 // The calendar's bar: the period (previous, the date picker, next, Today)
 // on the left, loading and the view switch on the right. The Qt client's
 // calendarToolbar; its view ComboBox is a segmented control here, since the
-// four views are few, exclusive and worth seeing at once.
+// four views are few, exclusive and worth seeing at once. On a narrow page
+// (a phone) the bar takes two rows: the period, Today and Create event, then
+// the view switch across the width.
 import { Text, View, signal } from "nsh";
 import * as Keys from "../../keys/keymap";
 import * as Calendar from "../../mail/calendar/calendar";
 import { formatDate, MONTHS } from "../../mail/calendar/format";
 import { ActionBar, ActionBarGroup, Calendar as DayPicker, Popover, SegmentedControl, Spinner, ToolButton, cx, TEXT } from "../../ui";
+import { narrow } from "./layout";
 import { composer, controller, view } from "./service";
 import type { ViewMode } from "./view";
 import type { CalendarDay } from "../../mail/calendar/types";
@@ -32,12 +35,22 @@ export function periodTitle(mode: ViewMode, weekMs: number, monthMs: number, wee
 }
 
 export function CalendarToolbar() {
+  return (
+    <If when={narrow()} else={<WideToolbar />}>
+      <NarrowToolbar />
+    </If>
+  );
+}
+
+/** Previous, the period's name opening a date picker, and next. `fill`
+ * lets the name take the room left and shorten rather than push. */
+function PeriodControls(props: { fill?: boolean }) {
   const pickerOpen = signal(false);
   return (
-    <ActionBar testID="calendar-toolbar" label="Calendar" edge="top">
-      <ActionBarGroup label="Period">
-        <ToolButton label="Previous period" icon="chevronLeft" iconOnly shortcut={shortcut("calendarPreviousPeriod")}
-          onPress={() => view.movePeriod(-1)} />
+    <>
+      <ToolButton testID="calendar-previous" label="Previous period" icon="chevronLeft" iconOnly
+        shortcut={shortcut("calendarPreviousPeriod")} onPress={() => view.movePeriod(-1)} />
+      <View class={props.fill ? "flex-1 min-w-0 flex-row" : "flex-row"}>
         <Popover
           open={pickerOpen()}
           placement="bottom"
@@ -62,10 +75,34 @@ export function CalendarToolbar() {
             }}
           />
         </Popover>
-        <ToolButton label="Next period" icon="chevronRight" iconOnly shortcut={shortcut("calendarNextPeriod")}
-          onPress={() => view.movePeriod(1)} />
+      </View>
+      <ToolButton testID="calendar-next" label="Next period" icon="chevronRight" iconOnly
+        shortcut={shortcut("calendarNextPeriod")} onPress={() => view.movePeriod(1)} />
+    </>
+  );
+}
+
+function ViewSwitch(props: { fill?: boolean }) {
+  return (
+    <SegmentedControl
+      testID="calendar-view-selector"
+      label="Calendar view"
+      size={props.fill ? "medium" : "small"}
+      width={props.fill ? "fill" : "hug"}
+      options={VIEW_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+      value={view.viewMode()}
+      onChange={(mode) => view.setView(mode)}
+    />
+  );
+}
+
+function WideToolbar() {
+  return (
+    <ActionBar testID="calendar-toolbar" label="Calendar" edge="top">
+      <ActionBarGroup label="Period">
+        <PeriodControls />
         <View class="w-2" />
-        <ToolButton label="Today" shortcut={shortcut("calendarToday")} onPress={() => view.goToday()} />
+        <ToolButton testID="calendar-today" label="Today" shortcut={shortcut("calendarToday")} onPress={() => view.goToday()} />
       </ActionBarGroup>
       <View class="flex-1" />
       <View class="flex-row items-center gap-2">
@@ -76,15 +113,32 @@ export function CalendarToolbar() {
             <Spinner size={14} label="Loading calendars" />
           </View>
         </If>
-        <SegmentedControl
-          testID="calendar-view-selector"
-          label="Calendar view"
-          options={VIEW_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
-          value={view.viewMode()}
-          onChange={(mode) => view.setView(mode)}
-        />
+        <ViewSwitch />
       </View>
     </ActionBar>
+  );
+}
+
+/** A phone's or a narrow window's bar: the period with Today and Create
+ * event (an icon) on one row, the view switch across the width under it. */
+function NarrowToolbar() {
+  return (
+    <View testID="calendar-toolbar" class="border-b border-divider bg-background">
+      <ActionBar label="Calendar" edge="none">
+        <ActionBarGroup label="Period">
+          <PeriodControls fill />
+        </ActionBarGroup>
+        <If when={controller.loading()}>
+          <Spinner size={14} label="Loading calendars" />
+        </If>
+        <ToolButton testID="calendar-today" label="Today" shortcut={shortcut("calendarToday")} onPress={() => view.goToday()} />
+        <ToolButton testID="calendar-new-event" label="Create event..." icon="addEvent" iconOnly shortcut={shortcut("createEvent")}
+          disabled={controller.noCalendars()} onPress={() => composer.begin()} />
+      </ActionBar>
+      <View class="px-3 pb-2">
+        <ViewSwitch fill />
+      </View>
+    </View>
   );
 }
 

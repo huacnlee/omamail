@@ -2,7 +2,8 @@
 import { expect, open, test } from "nsh/test";
 
 const APP = "./fixtures/FinderApp.tsx";
-const SIZE = { width: 820, height: 640 };
+// A desktop window: base 14 (mobile defaults to 16).
+const SIZE = { width: 820, height: 640, platform: "linux" as const };
 
 type Box = { x: number; y: number; width: number; height: number };
 const midY = (b: Box) => b.y + b.height / 2;

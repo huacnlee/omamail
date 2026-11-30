@@ -14,11 +14,11 @@ import { listStore } from "../../list/store";
 import { settings } from "../../settings/store";
 import { Reader } from "..";
 import { previewMessage } from "../store";
-import { cjkPreviewResource, ICS, previewResource, plainOnlyResource, shortPreviewResource, smallTypeResource } from "./sample";
+import { cjkPreviewResource, ICS, narrowPreviewResource, previewResource, plainOnlyResource, shortPreviewResource, smallTypeResource } from "./sample";
 
 const ACCOUNT = "jane@example.com";
 
-function Harness(props: { short: boolean; cjk?: boolean; small?: boolean; plain?: boolean }) {
+function Harness(props: { short: boolean; cjk?: boolean; small?: boolean; plain?: boolean; narrow?: boolean }) {
   app.setAccounts([{ id: ACCOUNT, email: ACCOUNT, provider: "gmail", label: "Jane" }]);
   app.openAccount(ACCOUNT);
   const view = (
@@ -26,7 +26,7 @@ function Harness(props: { short: boolean; cjk?: boolean; small?: boolean; plain?
       <Reader />
     </View>
   );
-  previewMessage("m1", props.plain ? plainOnlyResource() : props.small ? smallTypeResource() : props.cjk ? cjkPreviewResource() : props.short ? shortPreviewResource() : previewResource(Calendar.invitationFrom(ICS, "REQUEST")));
+  previewMessage("m1", props.narrow ? narrowPreviewResource() : props.plain ? plainOnlyResource() : props.small ? smallTypeResource() : props.cjk ? cjkPreviewResource() : props.short ? shortPreviewResource() : previewResource(Calendar.invitationFrom(ICS, "REQUEST")));
   return view;
 }
 
@@ -66,7 +66,8 @@ export function mountPreview(palette: PreviewPalette, baseSize = 14, short = fal
  * `preview.base`, `preview.short` ("1"), `preview.cjk` ("1", a Chinese message)
  * `preview.small` ("1", a notification with the sender's small sizes) and
  * `preview.plain` ("1", a text-only notification) and `preview.zoom` (the
- * body zoom, in memory). */
+ * body zoom, in memory) and `preview.narrow` ("1", a message that pushes a
+ * phone's width: long subject, many recipients, a wide body). */
 export function mountStoredPreview() {
   prepare();
   mount(() => {
@@ -75,7 +76,8 @@ export function mountStoredPreview() {
     const cjk = signal(false);
     const small = signal(false);
     const plain = signal(false);
-    void Promise.all([Storage.getItem("preview.palette"), Storage.getItem("preview.base"), Storage.getItem("preview.short"), Storage.getItem("preview.cjk"), Storage.getItem("preview.small"), Storage.getItem("preview.plain"), Storage.getItem("preview.zoom")]).then(([palette, base, isShort, isCjk, isSmall, isPlain, zoom]) => {
+    const narrow = signal(false);
+    void Promise.all([Storage.getItem("preview.palette"), Storage.getItem("preview.base"), Storage.getItem("preview.short"), Storage.getItem("preview.cjk"), Storage.getItem("preview.small"), Storage.getItem("preview.plain"), Storage.getItem("preview.zoom"), Storage.getItem("preview.narrow")]).then(([palette, base, isShort, isCjk, isSmall, isPlain, zoom, isNarrow]) => {
       if (zoom) prefs.setBodyZoom(Number(zoom));
       applyPalette((palette as PreviewPalette) || "ink");
       const size = Number(base || 14);
@@ -84,8 +86,9 @@ export function mountStoredPreview() {
       cjk.set(isCjk === "1");
       small.set(isSmall === "1");
       plain.set(isPlain === "1");
+      narrow.set(isNarrow === "1");
       ready.set(true);
     });
-    return <Window id="main" title="Omamail">{() => <If when={ready()}><Harness short={short()} cjk={cjk()} small={small()} plain={plain()} /></If>}</Window>;
+    return <Window id="main" title="Omamail">{() => <If when={ready()}><Harness short={short()} cjk={cjk()} small={small()} plain={plain()} narrow={narrow()} /></If>}</Window>;
   });
 }

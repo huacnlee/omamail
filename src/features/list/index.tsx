@@ -7,7 +7,7 @@ import { app } from "../../app/store";
 import * as M from "../../mail/listModel";
 import { registerCommand, reportKeyState } from "../../keys/commands";
 import {
-  ActionBar, ActionBarGroup, ActionBarSpacer, Button, EmptyPane, ListSkeleton, LoadingRow, Notice, TEXT, ToolButton, cx, scaled, sizedBox,
+  ActionBar, ActionBarGroup, ActionBarSpacer, Button, EmptyPane, ListSkeleton, LoadingRow, Notice, TEXT, ToolButton, cx, scaled, sizedBox, touchUI,
 } from "../../ui";
 import { hoveredId, listWidth, MessageRow, rowHeight, rowHeightOf } from "./Row";
 import { listStore } from "./store";
@@ -104,7 +104,8 @@ export function MessageList() {
 
   return (
     <View class="flex-1 bg-background" role="region" accessibilityLabel="Messages">
-      <If when={checkedCount() > 0}>
+      {/* A phone puts the selection's actions in its bottom toolbar and its count in the bar. */}
+      <If when={checkedCount() > 0 && !touchUI()}>
         <ActionBar label="Selected messages" edge="top">
           <Text class={cx(TEXT.captionStrong, "px-1")} accessibilityLiveRegion="polite">
             {M.selectionStatus(checkedCount())}

@@ -184,6 +184,15 @@ export function explanation(info: UnsubscribeInfo | null | undefined, canSend: b
   return "";
 }
 
+/** The same on a narrow pane (a phone), short enough to share a line with the button. */
+export function shortExplanation(info: UnsubscribeInfo | null | undefined, canSend: boolean): string {
+  const how = plan(info, canSend);
+  if (how === "post") return "One-click unsubscribe";
+  if (how === "mail") return "Unsubscribe by email";
+  if (how === "browser") return "Unsubscribe on the web";
+  return "";
+}
+
 export function postBody(): string {
   return "List-Unsubscribe=One-Click";
 }

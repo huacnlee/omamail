@@ -24,6 +24,8 @@ export interface RecipientFieldProps {
   autoFocus?: boolean;
   /** Its input, for moving the keyboard to it. */
   inputRef?: (ref: InputRef) => void;
+  /** No border or fill: a line of a form that draws its own rules (a phone's compose). */
+  plain?: boolean;
   testID?: string;
 }
 
@@ -69,6 +71,7 @@ export function RecipientField(props: RecipientFieldProps) {
         testID={props.testID}
         label={props.label}
         showLabel={false}
+        plain={props.plain}
         autoFocus={props.autoFocus}
         inputRef={(ref) => props.inputRef?.(ref)}
         tokens={chips()}

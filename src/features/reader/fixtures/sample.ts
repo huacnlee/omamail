@@ -226,3 +226,56 @@ export function plainOnlyResource(): Record<string, any> {
     nativeRender: null,
   };
 }
+
+/** A message that pushes a phone's width (synthetic): a long subject, many
+ * recipients, long file names, and a body with a picture wider than any
+ * phone, a data table of many columns, a long URL and a preformatted line. */
+export const NARROW_SUBJECT = "Re: Fwd: Winter release planning — final review of the offline drafts, unified inbox and calendar replies before Tuesday";
+export function narrowPreviewResource(): Record<string, any> {
+  const full = previewResource(null);
+  const people = ["Jane Doe", "Bob Ray", "Carol Chen", "Dan Fox", "Eve Moss", "Finn Hart", "Gail Park", "Hugo Lane"];
+  const to = people.map((name) => ({ name, display: name, email: name.toLowerCase().replace(" ", ".") + "@example.com" }));
+  const cell = (tag: string, value: string) => el(tag, {}, text(value));
+  const reading = root(
+    el("h2", {}, text("Release review")),
+    el("p", {}, text("Hi all, the numbers from this week's nightly builds are below, with the full chart.")),
+    el("p", {}, el("img", { src: CHART_PNG, alt: "Wide chart", width: "900", height: "450" })),
+    el("table", {},
+      el("thead", {}, el("tr", {}, ...["Feature", "Owner", "Status", "Builds", "Crashes", "Target"].map((v) => cell("th", v)))),
+      el("tbody", {},
+        el("tr", {}, ...["Offline drafts", "Carol", "Merged", "41", "0", "December"].map((v) => cell("td", v))),
+        el("tr", {}, ...["Unified inbox", "Dan", "Flagged", "38", "2", "December"].map((v) => cell("td", v))),
+      ),
+    ),
+    el("p", {}, text("Dashboard: https://builds.example.com/nightly/omamail/winter-release/dashboards/overview?range=7d&view=full")),
+    el("pre", {}, text("ERROR 2026-11-27T09:30:00Z drafts.sync: conflict on draft d-0000000000000000 (local revision 7, remote revision 9)")),
+    el("p", {}, text("Thanks, Ann")),
+  );
+  const plain = "Hi all, the numbers from this week's nightly builds are below.\n\nDashboard: https://builds.example.com/nightly/omamail/winter-release/dashboards/overview?range=7d&view=full\n\nThanks, Ann";
+  return {
+    ...full,
+    cachedInvite: null,
+    nativeSummary: {
+      ...full.nativeSummary,
+      subject: NARROW_SUBJECT,
+      from: { name: "Ann Lee-Montgomery", email: "ann.lee-montgomery@release-engineering.example.com", display: "Ann Lee-Montgomery" },
+      to,
+      cc: [{ email: "release-engineering-announcements@lists.example.com" }],
+    },
+    nativeContent: {
+      ...full.nativeContent,
+      body: { text: plain, source: "html", bodyDirection: "ltr" },
+      attachments: [
+        { filename: "winter-release-plan-final-review-2026-11-27.pdf", mimeType: "application/pdf", size: 482113, attachmentId: "a1" },
+        { filename: "burndown.png", mimeType: "image/png", size: 38211, attachmentId: "a2" },
+        { filename: "nightly-crash-report.csv", mimeType: "text/csv", size: 5120, attachmentId: "a3" },
+      ],
+    },
+    nativeRender: {
+      ...full.nativeRender,
+      document: reading,
+      plainText: { text: plain, images: [], bodyDirection: "ltr" },
+      reader: { empty: false, document: reading, blockedImages: 2, tooHeavy: false },
+    },
+  };
+}

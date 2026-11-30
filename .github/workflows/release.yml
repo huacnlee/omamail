@@ -1,9 +1,10 @@
 name: Release
 
 # `omarchy/scripts/publish.sh` pushes release/X.Y.Z and opens its PR. That push runs this
-# workflow: it packages the NSH app on each desktop it ships for, signs the
-# update manifest installed apps check (nsh/updater), then tags, publishes and
-# re-downloads the release. Run it by hand with dry_run (the default) to build
+# workflow: it packages the NSH app on each desktop it ships for and for iOS
+# and Android, signs the update manifest installed desktop apps check
+# (nsh/updater; the phones' packages are published but not in it), then
+# tags, publishes and re-downloads the release. Run it by hand with dry_run (the default) to build
 # and verify everything, with the real signing key, without a tag or release;
 # the assets are kept as the run's `release-dry-run` artifact.
 on:
@@ -24,8 +25,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The nsh CLI that packages the app; ci.yml pins the same release.
-  NSH_VERSION: v0.7.2
+  # The nsh CLI that packages the app: the rolling nightly build of nsh's
+  # main, as ci.yml uses. Its assets are replaced every night, so each is
+  # checked against the `.sha256` published beside it (integrity of the
+  # download, not a digest pinned here).
+  NSH_VERSION: nightly
 
 jobs:
   prepare:
@@ -80,28 +84,24 @@ jobs:
           - platform: macos-aarch64
             runner: macos-15
             nsh_asset: nsh-macos-arm64.tar.gz
-            nsh_sha256: cac434767b137f0ba98e4bf609bcffa3daaa87f858c0036235a4be4a36986a42
             target: --target macos --arch arm64
             archive: tar.gz
             runner_path: Omamail.app/Contents/MacOS/Omamail
           - platform: linux-x86_64
             runner: ubuntu-24.04
             nsh_asset: nsh-linux-x86_64.tar.gz
-            nsh_sha256: cb087e1e6afeb4ce4c2e70d8f803ccffe376b0a73d48605e492ec50fbbd45bec
             target: --target linux
             archive: tar.gz
             runner_path: Omamail/Omamail
           - platform: linux-aarch64
             runner: ubuntu-24.04-arm
             nsh_asset: nsh-linux-arm64.tar.gz
-            nsh_sha256: 8ac73c12fb0936707eb2216f66b63c2b359bcb9d4b553c2cca13e6add5af84b0
             target: --target linux
             archive: tar.gz
             runner_path: Omamail/Omamail
           - platform: windows-x86_64
             runner: windows-2022
             nsh_asset: nsh-windows-x86_64.zip
-            nsh_sha256: f22684757c75e744a3ede334ee0f3c395970f81e975349f33295d61734b7d640
             target: --target windows
             archive: zip
             runner_path: Omamail/Omamail.exe
@@ -136,15 +136,15 @@ jobs:
       - name: Install nsh ${{ env.NSH_VERSION }}
         env:
           NSH_ASSET: ${{ matrix.nsh_asset }}
-          NSH_SHA256: ${{ matrix.nsh_sha256 }}
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/nsh-download"
           mkdir -p "$work"
-          curl -fsSL -o "$work/$NSH_ASSET" \
-            "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/$NSH_ASSET"
+          base="https://github.com/longbridge/nsh/releases/download/$NSH_VERSION"
+          curl -fsSL -o "$work/$NSH_ASSET" "$base/$NSH_ASSET"
+          expected="$(curl -fsSL "$base/$NSH_ASSET.sha256" | awk '{print $1}')"
           actual="$(python -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$work/$NSH_ASSET")"
-          test "$actual" = "$NSH_SHA256" || { echo "nsh checksum mismatch: $actual" >&2; exit 1; }
+          test -n "$expected" && test "$actual" = "$expected" || { echo "nsh checksum mismatch: $actual (expected $expected)" >&2; exit 1; }
           python -c 'import shutil,sys; shutil.unpack_archive(sys.argv[1], sys.argv[2])' "$work/$NSH_ASSET" "$RUNNER_TEMP"
           chmod +x "$RUNNER_TEMP/nsh/bin/"* || true
           echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
@@ -251,8 +251,282 @@ jobs:
           path: .nsh/out/${{ env.ARCHIVE }}
           if-no-files-found: error
 
+  # The phones: a signed .ipa and a signed .apk, published beside the desktop
+  # archives but never in latest.json (the updater is desktop only). Signing
+  # comes from the release environment's secrets. A release without them
+  # fails before building; a dry run without them still builds (iOS unsigned,
+  # Android with the debug key) to prove the toolchain, uploads nothing, and
+  # publish verifies the dry run's assets without that package.
+  package-mobile:
+    name: Package (${{ matrix.platform }})
+    needs: prepare
+    environment: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Xcode 26: the iOS runtime nsh ships is built with the iOS 26 SDK.
+          - platform: ios-arm64
+            runner: macos-26
+            nsh_asset: nsh-macos-arm64.tar.gz
+            component: ios
+            rust_target: aarch64-apple-ios
+            package: ipa
+          - platform: android-arm64
+            runner: ubuntu-24.04
+            nsh_asset: nsh-linux-x86_64.tar.gz
+            component: android
+            rust_target: aarch64-linux-android
+            package: apk
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      PUBLISH: ${{ needs.prepare.outputs.publish }}
+      PACKAGE: Omamail.${{ matrix.package }}
+      ARCHIVE: omamail-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}.${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          toolchain: stable
+          targets: ${{ matrix.rust_target }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+      - name: Install nsh ${{ env.NSH_VERSION }} and its ${{ matrix.component }} runtime
+        env:
+          NSH_ASSET: ${{ matrix.nsh_asset }}
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/nsh-download"
+          mkdir -p "$work"
+          base="https://github.com/longbridge/nsh/releases/download/$NSH_VERSION"
+          curl -fsSL -o "$work/$NSH_ASSET" "$base/$NSH_ASSET"
+          expected="$(curl -fsSL "$base/$NSH_ASSET.sha256" | awk '{print $1}')"
+          actual="$(python -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$work/$NSH_ASSET")"
+          test -n "$expected" && test "$actual" = "$expected" || { echo "nsh checksum mismatch: $actual (expected $expected)" >&2; exit 1; }
+          python -c 'import shutil,sys; shutil.unpack_archive(sys.argv[1], sys.argv[2])' "$work/$NSH_ASSET" "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/nsh/bin/"* || true
+          echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
+          # The phone runtimes are components of the same nightly, which nsh
+          # downloads from its own release and checks against their
+          # `.sha256` as above; added here so a failure names them.
+          "$RUNNER_TEMP/nsh/bin/nsh" --version
+          "$RUNNER_TEMP/nsh/bin/nsh" component add "$COMPONENT"
+      - name: Check Xcode's iOS SDK
+        if: matrix.component == 'ios'
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iphoneos SDK $sdk"
+          test "${sdk%%.*}" -ge 26 || { echo "::error::the iOS 26 SDK or newer is needed (Xcode 26)"; exit 1; }
+      - name: Android SDK platform and NDK
+        if: matrix.component == 'android'
+        run: |
+          set -euo pipefail
+          # nsh compiles against platforms;android-35 and cross-compiles the
+          # app's Rust with the NDK; the image has the SDK, build-tools, a
+          # JDK and NDKs.
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" > /dev/null || true
+          fi
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -d "$ANDROID_NDK_LATEST_HOME"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          java -version
+      - name: Signing material (iOS)
+        id: ios-signing
+        if: matrix.component == 'ios'
+        env:
+          IOS_CERTIFICATE_P12: ${{ secrets.IOS_CERTIFICATE_P12 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+        run: |
+          set -euo pipefail
+          # Signing material lives only here; the last step removes it
+          # whatever happened.
+          SIGNING="$RUNNER_TEMP/signing"
+          missing=()
+          for name in IOS_CERTIFICATE_P12 IOS_CERTIFICATE_PASSWORD IOS_PROVISIONING_PROFILE; do
+            test -n "${!name}" || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            if [ "$PUBLISH" = true ]; then
+              echo "::error::A release needs the iOS signing secrets; not set: ${missing[*]}"
+              exit 1
+            fi
+            echo "::warning::Dry run without ${missing[*]}: building an unsigned app, publishing no .ipa"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          mkdir -p "$SIGNING"
+          printf '%s' "$IOS_CERTIFICATE_P12" | base64 --decode > "$SIGNING/certificate.p12"
+          printf '%s' "$IOS_PROVISIONING_PROFILE" | base64 --decode > "$SIGNING/profile.mobileprovision"
+          # A keychain of this run alone, behind a random password that
+          # exists only here; codesign finds the identity through the
+          # search list.
+          keychain="$SIGNING/omamail.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$keychain_password"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          # `security import` takes the passphrase only as an argument (or
+          # from a prompt CI cannot answer).
+          security import "$SIGNING/certificate.p12" -k "$keychain" -f pkcs12 \
+            -P "$IOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security > /dev/null
+          rm -f "$SIGNING/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          existing=()
+          while IFS= read -r line; do
+            line="${line#"${line%%[![:space:]]*}"}"; line="${line%\"}"; line="${line#\"}"
+            existing+=("$line")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$keychain" "${existing[@]}"
+          # One signing identity, named by its SHA-1 (public) so the
+          # certificate's name never has to be parsed.
+          identities="$(security find-identity -v -p codesigning "$keychain" | awk '/^ *[0-9]+\)/ {print $2}')"
+          test "$(printf '%s\n' "$identities" | grep -c .)" -eq 1 \
+            || { echo "::error::IOS_CERTIFICATE_P12 must hold exactly one code signing identity"; exit 1; }
+          {
+            echo "identity=$identities"
+            echo "signed=true"
+          } >> "$GITHUB_OUTPUT"
+      - name: Signing material (Android)
+        id: android-signing
+        if: matrix.component == 'android'
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          SIGNING="$RUNNER_TEMP/signing"
+          missing=()
+          for name in ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
+            test -n "${!name}" || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            if [ "$PUBLISH" = true ]; then
+              echo "::error::A release needs the Android signing secrets; not set: ${missing[*]}"
+              exit 1
+            fi
+            echo "::warning::Dry run without ${missing[*]}: signing with the debug key, publishing no .apk"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          mkdir -p "$SIGNING"
+          printf '%s' "$ANDROID_KEYSTORE" | base64 --decode > "$SIGNING/release.keystore"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Package with the shipped Google client
+        env:
+          # As the desktop packages: the shipped Google client is compiled in
+          # here and nowhere else.
+          OMAMAIL_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          OMAMAIL_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          COMPONENT: ${{ matrix.component }}
+          IOS_SIGNED: ${{ steps.ios-signing.outputs.signed }}
+          IOS_IDENTITY: ${{ steps.ios-signing.outputs.identity }}
+          ANDROID_SIGNED: ${{ steps.android-signing.outputs.signed }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # nsh reads the keystore password from the environment, never argv.
+          NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$OMAMAIL_GOOGLE_CLIENT_ID" || { echo 'GOOGLE_CLIENT_ID is not set' >&2; exit 1; }
+          SIGNING="$RUNNER_TEMP/signing"
+          rm -rf .nsh/out
+          if [ "$COMPONENT" = ios ]; then
+            if [ "$IOS_SIGNED" = true ]; then
+              nsh package --target ios --sign "$IOS_IDENTITY" --profile "$SIGNING/profile.mobileprovision"
+            else
+              nsh package --target ios
+            fi
+          else
+            if [ "$ANDROID_SIGNED" = true ]; then
+              nsh package --target android --abi arm64-v8a --keystore "$SIGNING/release.keystore" --key-alias "$ANDROID_KEY_ALIAS"
+            else
+              unset NSH_KEYSTORE_PASSWORD
+              nsh package --target android --abi arm64-v8a
+            fi
+          fi
+          ls -la .nsh/out
+          if [ "$COMPONENT" = ios ] && [ "$IOS_SIGNED" != true ]; then
+            test -d .nsh/out/Omamail.app || { echo 'nsh package wrote no Omamail.app' >&2; exit 1; }
+            exit 0
+          fi
+          test -f ".nsh/out/$PACKAGE" || { echo "nsh package wrote no $PACKAGE" >&2; exit 1; }
+          mv ".nsh/out/$PACKAGE" ".nsh/out/$ARCHIVE"
+      - name: Check the package's app, version, signature and Google client
+        if: matrix.component == 'android' || steps.ios-signing.outputs.signed == 'true'
+        env:
+          OMAMAIL_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          set -euo pipefail
+          # release.py's mobile check, which verify repeats after the upload.
+          python - ".nsh/out/$ARCHIVE" "$VERSION" <<'PY'
+          import os, pathlib, sys, zipfile
+          sys.path.insert(0, "omarchy/scripts")
+          import release
+          package, version = pathlib.Path(sys.argv[1]), sys.argv[2]
+          platform = package.name[len(f"omamail-{version}-"):].rsplit(".", 1)[0]
+          release.check_mobile(package, platform, version)
+          # The shipped Google client (core's option_env!) is in the app's
+          # code; only whether it is there is printed.
+          needle = os.environ["OMAMAIL_GOOGLE_CLIENT_ID"].encode()
+          with zipfile.ZipFile(package) as archive:
+              found = any(needle in archive.read(name) for name in archive.namelist()
+                          if not name.endswith("/"))
+          assert found, "the packaged app has no shipped Google client"
+          print(f"{package.name}: {release.APP_ID} {version}, Google client present")
+          PY
+          if [ "$COMPONENT" = ios ]; then
+            unpacked="$RUNNER_TEMP/ipa"
+            rm -rf "$unpacked" && mkdir -p "$unpacked"
+            ditto -x -k ".nsh/out/$ARCHIVE" "$unpacked"
+            codesign --verify --deep --strict "$unpacked/Payload/Omamail.app"
+            codesign -dv "$unpacked/Payload/Omamail.app" 2>&1 | grep -E '^(Identifier|TeamIdentifier|Authority)=' || true
+          else
+            tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+            "$tools/apksigner" verify --print-certs ".nsh/out/$ARCHIVE" | grep -E 'SHA-256 digest|DN:' || true
+            "$tools/apksigner" verify ".nsh/out/$ARCHIVE"
+            badging="$("$tools/aapt2" dump badging ".nsh/out/$ARCHIVE")"
+            badging="${badging%%$'\n'*}"
+            echo "$badging"
+            case "$badging" in
+              "package: name='dev.huacnlee.omamail' "*"versionName='$VERSION'"*) ;;
+              *) echo "the APK is not dev.huacnlee.omamail $VERSION" >&2; exit 1 ;;
+            esac
+          fi
+      - name: Upload the signed package
+        if: steps.ios-signing.outputs.signed == 'true' || steps.android-signing.outputs.signed == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: package-${{ matrix.platform }}
+          path: .nsh/out/${{ env.ARCHIVE }}
+          if-no-files-found: error
+      - name: Remove the signing material
+        if: always()
+        run: |
+          SIGNING="$RUNNER_TEMP/signing"
+          if [ -f "$SIGNING/omamail.keychain-db" ]; then
+            security delete-keychain "$SIGNING/omamail.keychain-db" || true
+          fi
+          rm -rf "$SIGNING" "$RUNNER_TEMP/ipa"
+
   publish:
-    needs: [prepare, package]
+    needs: [prepare, package, package-mobile]
     runs-on: ubuntu-24.04
     # NSH_UPDATE_KEY and RELEASE_TOKEN live in the release environment, which
     # only release/** branches may use (see CONTRIBUTING, "Releasing").
@@ -273,9 +547,9 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/nsh-download"
           mkdir -p "$work"
-          curl -fsSL -o "$work/nsh.tar.gz" \
-            "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/nsh-linux-x86_64.tar.gz"
-          echo "cb087e1e6afeb4ce4c2e70d8f803ccffe376b0a73d48605e492ec50fbbd45bec  $work/nsh.tar.gz" | sha256sum -c -
+          base="https://github.com/longbridge/nsh/releases/download/$NSH_VERSION"
+          curl -fsSL -o "$work/nsh.tar.gz" "$base/nsh-linux-x86_64.tar.gz"
+          echo "$(curl -fsSL "$base/nsh-linux-x86_64.tar.gz.sha256" | awk '{print $1}')  $work/nsh.tar.gz" | sha256sum -c -
           tar -xzf "$work/nsh.tar.gz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*  # unused here, and its outages fail apt-get update
@@ -297,8 +571,25 @@ jobs:
           test -n "$NSH_UPDATE_KEY" || { echo 'NSH_UPDATE_KEY is not set' >&2; exit 1; }
           test -n "$GH_TOKEN" || { echo 'RELEASE_TOKEN is not set' >&2; exit 1; }
           mkdir release-assets
+          desktop=()
           for platform in macos-aarch64.tar.gz linux-x86_64.tar.gz linux-aarch64.tar.gz windows-x86_64.zip; do
             cp "artifacts/omamail-$VERSION-$platform" release-assets/
+            desktop+=("release-assets/omamail-$VERSION-$platform")
+          done
+          # The phones' packages are published but kept out of latest.json.
+          # A release requires both; a dry run without a platform's signing
+          # secrets built it unsigned and uploaded nothing, so verify leaves
+          # it out.
+          skip=()
+          for package in ios-arm64.ipa android-arm64.apk; do
+            if [ -f "artifacts/omamail-$VERSION-$package" ]; then
+              cp "artifacts/omamail-$VERSION-$package" release-assets/
+            elif [ "$PUBLISH" = true ]; then
+              echo "no signed omamail-$VERSION-$package to publish" >&2; exit 1
+            else
+              echo "::warning::Dry run without omamail-$VERSION-$package (no signing secrets)"
+              skip+=(--skip-mobile "${package%.*}")
+            fi
           done
           cp install.sh install.ps1 release-assets/
           # Notes come from the merged PRs' "Release Notes" sections since the
@@ -316,11 +607,13 @@ jobs:
           ( umask 077; printf '%s\n' "$NSH_UPDATE_KEY" > "$key" )
           # Absolute URLs: an app that checked just before a newer release
           # still downloads the version its manifest names.
-          nsh update-manifest release-assets/omamail-"$VERSION"-* --key "$key" --notes release-notes.md --out release-assets \
+          # Only the desktop archives: the updater replaces desktop apps, and
+          # release.py verify refuses a manifest naming any other platform.
+          nsh update-manifest "${desktop[@]}" --key "$key" --notes release-notes.md --out release-assets \
             --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
           rm -f "$key"
           python3 omarchy/scripts/release.py checksums release-assets
-          python3 omarchy/scripts/release.py verify release-assets --version "$VERSION"
+          python3 omarchy/scripts/release.py verify release-assets --version "$VERSION" "${skip[@]}"
           ls -la release-assets
       - name: Keep the dry run's assets
         if: env.PUBLISH != 'true'

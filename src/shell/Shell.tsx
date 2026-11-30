@@ -1,8 +1,10 @@
 // The window: header, body (navigation, collection, content), status bar and
 // the overlay layer, in the regions docs/DESIGN.md fixes. Owner: the shell
 // agent. Features are slotted in by their exported components; the shell
-// decides only where each sits and when it shows.
-import { cleanup, effect, signal, untracked, View, windowSize, type KeyEvent } from "nsh";
+// decides only where each sits and when it shows. On a phone (compact mode
+// where `platform.desktop` is false) the header and the status line give way
+// to a navigation bar and a toolbar (MobileNav.tsx).
+import { AnimatedValue, Animated, cleanup, Easing, effect, platform, reduceMotion, signal, untracked, View, windowSize, type KeyEvent } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { loadAccounts } from "../app/bootstrap";
 import { rememberMailboxChoice } from "../features/mailbox/remember";
@@ -19,8 +21,9 @@ import { SettingsPage, settings } from "../features/settings";
 import { keyReport, registerCommand } from "../keys/commands";
 import { keyContext, mouseBack, useKeyRouter } from "../keys/router";
 import { isApple } from "../keys/labels";
-import { ConfirmHost, cx, FILL, SplitPane, SplitPanel, Toaster, uiScale } from "../ui";
+import { ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, touchUI, uiScale } from "../ui";
 import { Header } from "./Header";
+import { EdgeSwipeBack, MobileNavBar, MobileToolbar } from "./MobileNav";
 import { migrateLegacyMailClient, startLaunchLinks } from "./launch";
 import { bodyFor, LIST, listWidthFor, modeFor, SIDEBAR, sidebarVisible, sidebarWidthFor, type BodyState } from "./layout";
 import { animateNextLayout } from "./motion";
@@ -75,6 +78,30 @@ export function Shell(props: ShellProps) {
   });
   const body = () => bodyFor(state());
   const compact = () => mode() === "compact";
+  // A phone: one column and touch. A tablet or a desktop window this narrow
+  // keeps the desktop's chrome; a Linux phone opts in (ui/touch.ts).
+  const phone = () => touchUI() && compact();
+
+  // The phone's screens slide as a navigation stack does: a pushed screen
+  // (the reader, Settings) comes in from the trailing edge, and going back
+  // brings the screen underneath in from the leading side. The edge swipe
+  // moves the same value with the finger.
+  const slide = new AnimatedValue(0);
+  const depthOf = (b: string) => (b === "page" ? 2 : b === "reader" ? 1 : 0);
+  let shownDepth = untracked(() => depthOf(body()));
+  effect(() => {
+    const depth = depthOf(body());
+    const onPhone = phone();
+    untracked(() => {
+      const from = shownDepth;
+      shownDepth = depth;
+      if (!onPhone || depth === from || reduceMotion()) return;
+      const width = windowSize().width;
+      slide.set(depth > from ? width : -width * 0.3);
+      Animated.timing(slide, { toValue: 0, duration: DURATION.slow, easing: Easing.out(Easing.cubic) }).start();
+    });
+  });
+  const pushed = () => phone() && (body() === "reader" || (body() === "page" && app.nav().length > 1));
 
   // Back on a root closes the window, as the Qt client's requestClose did;
   // on macOS it hides it, as the close button does (the app stays in the Dock).
@@ -105,7 +132,7 @@ export function Shell(props: ShellProps) {
 
   return (
     <View
-      class="flex-1 bg-background"
+      class={cx("flex-1 bg-background", touchUI() && SAFE_AREA)}
       onKeyDown={(e) => onKey(e, true)}
       onKeyUp={(e) => onKey(e, false)}
       onMouseUp={(e) => {
@@ -114,10 +141,12 @@ export function Shell(props: ShellProps) {
       }}
     >
       <If when={!app.composing()}>
-        <Header mode={mode()} canQuit={props.canQuit === true} onQuit={() => props.onQuit?.()} />
+        <If when={phone()} else={<Header mode={mode()} canQuit={props.canQuit === true} onQuit={() => props.onQuit?.()} />}>
+          <MobileNavBar body={body()} canQuit={props.canQuit === true} onQuit={() => props.onQuit?.()} />
+        </If>
       </If>
       <View class="flex-1 flex-row">
-        <View class="flex-1">
+        <View class="flex-1" style={phone() ? { transform: [{ translateX: slide }] } : undefined}>
           <If when={body() === "page"}>
             <If when={app.navPage().kind === "settings"} else={<AccountSetup />}>
               <SettingsPage />
@@ -149,18 +178,23 @@ export function Shell(props: ShellProps) {
                 </View>
               </SplitPanel>
               <SplitPanel testID="main-pane">
-                <If when={body() === "calendar"} else={<MailPanes compact={compact()} />}>
+                <If when={body() === "calendar"} else={<MailPanes compact={compact()} phone={phone()} />}>
                   <CalendarView />
                 </If>
               </SplitPanel>
             </SplitPane>
+          </If>
+          <If when={pushed()}>
+            <EdgeSwipeBack slide={slide} width={windowSize().width} onBack={() => app.back()} />
           </If>
         </View>
         <View testID="assistant-slot" class="h-full">
           <AssistantDock />
         </View>
       </View>
-      <StatusBar mode={mode()} sidebarToggle={sidebarVisible(state())} />
+      <If when={phone()} else={<StatusBar mode={mode()} sidebarToggle={sidebarVisible(state())} />}>
+        <MobileToolbar actions={body() === "list" || body() === "calendar"} />
+      </If>
       <ShortcutHelp />
       {/* Reminders, the event composer and delete confirm, on every page. */}
       <CalendarService />
@@ -171,9 +205,18 @@ export function Shell(props: ShellProps) {
   );
 }
 
+/** Mobile (NSH's one definition: phones, tablets, Mac Catalyst): the
+ * surface reaches under the status bar, the notch and the home indicator, so
+ * the window's content keeps inside the safe area (the background still
+ * fills the edges). Desktops keep the edge: the TitleBar already reserves
+ * their title band, which they also report as safe area. */
+const SAFE_AREA =
+  "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]";
+
 /** The list and the reader: side by side with a stored split, or in compact
- * mode one at a time. */
-function MailPanes(props: { compact: boolean }) {
+ * mode one at a time. On a phone the navigation bar holds Back and the
+ * mailboxes sheet, so the list has no tabs and the reader no Back bar. */
+function MailPanes(props: { compact: boolean; phone: boolean }) {
   const width = signal(0);
   const listShown = () => !(props.compact && app.readerOpen());
   const readerShown = () => !props.compact || app.readerOpen();
@@ -195,7 +238,7 @@ function MailPanes(props: { compact: boolean }) {
         >
           <View class="flex-1">
             {/* No sidebar in compact mode: the mailboxes ride above the list. */}
-            <If when={props.compact}>
+            <If when={props.compact && !props.phone}>
               <MailboxTabs />
             </If>
             <MessageList />
@@ -205,7 +248,7 @@ function MailPanes(props: { compact: boolean }) {
           <View class="flex-1">
             {/* One column: the reader's Back bar does what Escape does here,
                 one step back off the reader to the list. */}
-            <Reader onBack={props.compact ? () => app.back() : undefined} />
+            <Reader onBack={props.compact && !props.phone ? () => app.back() : undefined} />
           </View>
         </SplitPanel>
       </SplitPane>

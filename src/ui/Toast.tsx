@@ -14,7 +14,9 @@
 import { Overlay, Text, View, cleanup, signal, untracked, type Signal } from "nsh";
 import { Button as BaseButton, Toast as BaseToast, ToastManager, ToastStack, type ToastEntry, type ToastMotion } from "nsh/base";
 import { scaled } from "./font";
+import { GLASS, glassStyle, surfaceClass } from "./Glass";
 import { Icon, type IconKey } from "./Icon";
+import { touchUI } from "./touch";
 import { cx } from "./tokens";
 
 /** Milliseconds a toast stays unless it sets its own `timeout` (an error stays until dismissed). */
@@ -43,6 +45,9 @@ export interface Toast {
 export type ToastOptions = Toast;
 
 const VISIBLE = 3;
+/** A phone's toast: 12pt from the screen's sides, clear of the 44pt bottom toolbar. */
+const PHONE_GUTTER = 12;
+const PHONE_TOOLBAR = 44;
 const WIDTH = 340;
 const TICK_MS = 50;
 const DURATION = 140; // nsh-omarchy DURATION_BASE
@@ -217,20 +222,29 @@ export function Toaster(props: ToasterProps) {
     }
     s.manager.dispose();
   });
+  // A phone's toasts span the screen less 12pt a side, above the bottom
+  // toolbar and the home indicator, as iOS places a banner over its toolbar.
+  const touch = touchUI();
   return (
     <Overlay
       testID={props.testID}
-      style={{ right: scaled(16), bottom: scaled(16), width: scaled(WIDTH), maxWidth: "100%" }}
+      class={touch ? "pb-[env(safe-area-inset-bottom)]" : undefined}
+      style={
+        touch
+          ? // Its safe-area padding lies over the toolbar: only the toasts take touches.
+            { left: PHONE_GUTTER, right: PHONE_GUTTER, bottom: PHONE_TOOLBAR + PHONE_GUTTER, pointerEvents: "box-none" }
+          : { right: scaled(16), bottom: scaled(16), width: scaled(WIDTH), maxWidth: "100%" }
+      }
     >
       <ToastStack
-        placement="bottomRight"
+        placement={touch ? "bottomCenter" : "bottomRight"}
         motion={motion()}
         class="w-full"
         onExpandedChange={(e) => (s.paused = e.expanded)}
         onCancel={() => dismissNewest(s)}
       >
         <Each of={s.shown()} key={(e) => e.id}>
-          {(entry) => <Notice entry={entry} />}
+          {(entry) => (touch ? <PhoneNotice entry={entry} /> : <Notice entry={entry} />)}
         </Each>
       </ToastStack>
     </Overlay>
@@ -250,7 +264,9 @@ function Notice(props: { entry: () => ToastEntry }) {
       transitionStatus={props.entry().status}
       accessibilityLabel={spoken()}
       onDismissRequest={() => dismissKey(key)}
-      class={cx("flex-row w-full border border-border rounded-(--radius) bg-surface shadow-md text-foreground transition-all duration-[140ms]")}
+      // On mobile a banner of Liquid Glass, as iOS 26 draws one.
+      class={cx("flex-row w-full shadow-md text-foreground transition-all duration-[140ms]", surfaceClass("border border-border rounded-(--radius) bg-surface"))}
+      style={GLASS ? glassStyle(20) : undefined}
       startingClass={cx("opacity-0 translate-y-2")}
       endingClass={cx("opacity-0 translate-x-4")}
       swipingClass="transition-none"
@@ -302,6 +318,66 @@ function Notice(props: { entry: () => ToastEntry }) {
           <Icon name="close" size={16} class="text-text-secondary" />
         </BaseButton>
       </View>
+    </BaseToast>
+  );
+}
+
+/** A phone's toast: one glass banner row, the kind's icon, the text, then the
+ * action as a 44pt text button at the end (iOS's "Undo"), no bordered box.
+ * A swipe or its timeout takes it away; only a toast that stays (an error)
+ * keeps a close button. */
+function PhoneNotice(props: { entry: () => ToastEntry }) {
+  const key = untracked(() => props.entry().id);
+  const notice = notices.get(key)!;
+  const id = untracked(() => notice().id);
+  const t = () => notice().toast;
+  const kind = () => KIND[t().kind ?? "info"];
+  const spoken = () => t().description ? `${t().title}. ${t().description}` : t().title;
+  const stays = () => timeoutOf(t()) === null;
+  return (
+    <BaseToast
+      testID={`toast-${id}`}
+      transitionStatus={props.entry().status}
+      accessibilityLabel={spoken()}
+      onDismissRequest={() => dismissKey(key)}
+      class={cx("flex-row items-center w-full shadow-md text-foreground transition-all duration-[140ms]", surfaceClass("border border-border rounded-(--radius) bg-surface"))}
+      style={{ ...(GLASS ? glassStyle(22) : {}), minHeight: 52, paddingLeft: 16, paddingRight: 6, gap: 10 }}
+      startingClass="opacity-0 translate-y-2"
+      endingClass="opacity-0 translate-y-2"
+      swipingClass="transition-none"
+    >
+      <Icon name={kind().icon} size={scaled(18)} class={kind().color} />
+      <View class="flex-1" style={{ minWidth: 0, gap: 2, paddingVertical: 10 }}>
+        <Text class={`text-[${scaled(14)}px] font-semibold text-bright line-clamp-2`}>{t().title}</Text>
+        <If when={t().description}>
+          <Text class={`text-[${scaled(13)}px] text-text-secondary line-clamp-2`}>{t().description}</Text>
+        </If>
+      </View>
+      <If when={t().action}>
+        <BaseButton
+          testID={`toast-${id}-action`}
+          accessibilityLabel={t().action!.label}
+          onPress={() => {
+            t().action!.onAction();
+            dismissKey(key);
+          }}
+          class={cx("items-center justify-center rounded-full", `transition-colors ${FAST} active:bg-selection`, "focus-visible:border-primary")}
+          style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 12 }}
+        >
+          <Text class={`text-[${scaled(15)}px] font-semibold text-primary`}>{t().action!.label}</Text>
+        </BaseButton>
+      </If>
+      <If when={stays()}>
+        <BaseButton
+          testID={`toast-${id}-close`}
+          accessibilityLabel="Dismiss notification"
+          onPress={() => dismissKey(key)}
+          class={cx("items-center justify-center rounded-full", `transition-colors ${FAST} active:bg-selection`)}
+          style={{ width: 44, height: 44 }}
+        >
+          <Icon name="close" size={scaled(16)} class="text-text-secondary" />
+        </BaseButton>
+      </If>
     </BaseToast>
   );
 }

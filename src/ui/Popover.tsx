@@ -8,6 +8,7 @@ import { HoverCard as BaseHoverCard, Popover as BasePopover } from "nsh/base";
 import { signal, type JSX } from "nsh";
 import { escapeMayClose, imeSafe, trackOverlay } from "./overlays-stack";
 import { scaled } from "./font";
+import { GLASS, glassStyle, surfaceClass } from "./Glass";
 import { Titled } from "./Titled";
 import { cx, LINE, RADIUS, TEXT } from "./tokens";
 
@@ -61,17 +62,18 @@ export function Popover(props: PopoverProps) {
       popupClass={cx(
         // Titled: the frame is the Titled panel's own (its title on the
         // border), so the popup draws no border or padding of its own.
-        props.title ? "" : cx(props.padded === false ? "" : "p-3", "gap-2", LINE.border),
-        "bg-popover shadow-md",
+        // On mobile an untitled popover is Liquid Glass (Glass.tsx).
+        props.title ? "" : cx(props.padded === false ? "" : "p-3", "gap-2", surfaceClass(LINE.border)),
+        props.title ? "bg-popover" : surfaceClass("bg-popover"),
+        "shadow-md",
         RADIUS,
         TEXT.body,
         MOTION,
       )}
-      popupStyle={
-        props.width != null
-          ? { width: scaled(props.width) }
-          : { minWidth: scaled(200), maxWidth: scaled(320) }
-      }
+      popupStyle={{
+        ...(props.width != null ? { width: scaled(props.width) } : { minWidth: scaled(200), maxWidth: scaled(320) }),
+        ...(GLASS && !props.title ? glassStyle(14) : {}),
+      }}
       popupStartingClass={HIDDEN}
       popupEndingClass="opacity-0"
     >

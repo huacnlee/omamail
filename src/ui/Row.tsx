@@ -331,6 +331,10 @@ export interface ListRowProps {
   /** A click, Enter or Space: `e.modifiers` carries Ctrl / Shift / Meta for toggle and range, `e.clickCount` 0 from the keyboard. */
   onPress?: (e: Parameters<NonNullable<ViewHostProps["onPress"]>>[0]) => void;
   onContextMenu?: () => void;
+  /** Keep `quickActions` for assistive technologies only, with no hover lane (touch screens). */
+  laneHidden?: boolean;
+  /** A touch held past the long-press delay (a phone's way into ticking rows). */
+  onLongPress?: () => void;
   onMouseEnter?: ViewHostProps["onMouseEnter"];
   onMouseLeave?: ViewHostProps["onMouseLeave"];
   onMouseMove?: ViewHostProps["onMouseMove"];
@@ -422,7 +426,7 @@ const DOT = 5;
 /** A message summary: overline and time, title, detail; the unread lane at the lead. */
 export function ListRow(props: ListRowProps) {
   const quick = () => props.quickActions ?? [];
-  const laneActions = () => quick().length > 0;
+  const laneActions = () => quick().length > 0 && !props.laneHidden;
   const a11y = () => quickActionsA11y(quick());
   const shown = () => !!props.selected || !!props.actionsShown;
   const reserve = () => `[${scaled(laneStrip(quick().length))}px]`;
@@ -444,6 +448,7 @@ export function ListRow(props: ListRowProps) {
       }}
       onPress={(e) => props.onPress?.(e)}
       onContextMenu={props.onContextMenu ? () => props.onContextMenu!() : undefined}
+      onLongPress={props.onLongPress ? () => props.onLongPress!() : undefined}
       onMouseEnter={(e) => props.onMouseEnter?.(e)}
       onMouseLeave={(e) => props.onMouseLeave?.(e)}
       onMouseMove={props.onMouseMove ? (e) => props.onMouseMove!(e) : undefined}

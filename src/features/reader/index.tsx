@@ -7,7 +7,8 @@
 import { computed, effect, reduceMotion, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
 import {
   ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, Button, Tooltip, confirmAction, EmptyPane, Icon, Kbd,
-  NoticeStack, ReaderSkeleton, SegmentedControl, ToolButton, TEXT, LINE, RADIUS, cx, scaled, sizedBox,
+  MenuButton, MenuItem, MenuLabel, MenuSeparator,
+  NoticeStack, ReaderSkeleton, SegmentedControl, ToolButton, TEXT, LINE, RADIUS, cx, scaled, sizedBox, uiScale,
   type NoticeItem, type SegmentOption,
 } from "../../ui";
 import { app } from "../../app/store";
@@ -35,6 +36,15 @@ export { readerPrefs } from "./prefs";
 /** The page's one inset at base 14: 24, and 12 when the pane is narrow. */
 export function pageInset(width: number): number {
   return width > 0 && width < 420 ? 12 : 24;
+}
+
+/** Under this width at base 14 the action bar is compact (a phone, a narrow
+ * pane): the whole bar needs about 470pt. */
+export const COMPACT_BAR_WIDTH = 520;
+
+/** Whether a reader `width` points wide, at a ui `scale`, takes the compact bar. */
+export function compactBar(width: number, scale = 1): boolean {
+  return width > 0 && width < COMPACT_BAR_WIDTH * scale;
 }
 
 const MODES: readonly SegmentOption<BodyMode>[] = [
@@ -70,7 +80,8 @@ const notices = computed<NoticeItem[]>(() => {
   if (reader.tooHeavy()) {
     out.push({
       id: "heavy", tone: "warning", text: "Showing the plain text: this message is heavy enough to stall the shell",
-      action: { label: "Show anyway", onPress: () => reader.forceRich() },
+      shortText: "Too large: plain text shown",
+      action: { label: "Show anyway", shortLabel: "Show", onPress: () => reader.forceRich() },
     });
   }
   if (reader.readingEmpty()) {
@@ -79,14 +90,17 @@ const notices = computed<NoticeItem[]>(() => {
   if (!reader.loading() && reader.painted() && reader.body().source === "" && !reader.hasHtml() && reader.attachments().length === 0) {
     out.push({
       id: "no-text", tone: "info", text: "This message has no text to show",
-      action: reader.canOpenOnWeb() ? { label: "Open on the web...", onPress: () => void listStore.openInBrowser(reader.id()) } : undefined,
+      shortText: "No text to show",
+      action: reader.canOpenOnWeb() ? { label: "Open on the web...", shortLabel: "Web...", onPress: () => void listStore.openInBrowser(reader.id()) } : undefined,
     });
   }
   if (reader.shownMode() !== "plain" && !reader.remoteAllowed() && reader.blockedCount() > 0) {
     out.push({
       id: "blocked-images", tone: "info", icon: "eyeOff", text: blockedText(reader.blockedCount()),
-      secondaryAction: { label: "Show images", onPress: () => reader.showMessageImages() },
-      action: { label: "Always show", onPress: () => reader.alwaysShowImages() },
+      // On a phone: the count, and the two answers in a word each; screen readers hear the whole.
+      shortText: reader.blockedCount() === 1 ? "1 blocked" : reader.blockedCount() + " blocked",
+      secondaryAction: { label: "Show images", shortLabel: "Show", onPress: () => reader.showMessageImages() },
+      action: { label: "Always show", shortLabel: "Always", onPress: () => reader.alwaysShowImages() },
     });
   }
   if (reader.remoteAllowed() && reader.remoteLoading()) {
@@ -100,6 +114,7 @@ const notices = computed<NoticeItem[]>(() => {
     const label = reader.unsubscribeLabel();
     out.push({
       id: "unsubscribe", tone: "info", icon: "unsubscribe", text: detail,
+      shortText: reader.unsubscribeShortDetail() || undefined,
       action: label !== "" ? {
         label, busy: reader.unsubscribing(), busyLabel: "Unsubscribing...",
         onPress: () => void reader.runUnsubscribe(confirmLink),
@@ -152,6 +167,8 @@ function Attachments(props: { onOpen: (attachment: Images.Attachment) => void })
                 {(file) => (
                   <View class={cx("flex-row items-center gap-2 px-2", sizedBox("h-7", "h", 28))}>
                     <Icon name={Images.viewable(file()) ? "image" : "file"} size={14} class={TEXT.secondary} />
+                    {/* A long name shrinks with the row and elides, so the size and
+                        Save stay in view on a phone. */}
                     <View class="flex-1 min-w-0 flex-row">
                       <Button
                         label={String(file().filename || "attachment")}
@@ -159,6 +176,7 @@ function Attachments(props: { onOpen: (attachment: Images.Attachment) => void })
                         size="small"
                         tooltip={<Tooltip label="Open attachment" />}
                         accessibilityLabel={"Open " + String(file().filename || "attachment")}
+                        class="shrink min-w-0"
                         onPress={() => props.onOpen(file())}
                       />
                     </View>
@@ -244,7 +262,7 @@ function BlankSlate() {
 
 // ------------------------------------------------------------------ footer
 
-function Footer() {
+function Footer(props: { compact: boolean }) {
   const id = () => reader.id();
   const summary = () => reader.summary();
   const archiveAction = computed(() => {
@@ -256,72 +274,149 @@ function Footer() {
     return listStore.keyAction("trash", [id()]) || "trash";
   });
   const caps = computed(() => listStore.capabilitiesFor(id()));
-  return (
+  const answering = () => summary()?.isDraft !== true;
+  // Each button once, placed by the wide and the compact bar alike.
+  const reply = () => <ToolButton label="Reply" icon="reply" iconOnly shortcut="r" onPress={() => reader.compose("reply")} />;
+  const replyAll = () => <ToolButton label="Reply all" icon="replyAll" iconOnly shortcut="a" onPress={() => reader.compose("replyAll")} />;
+  const forward = () => <ToolButton label="Forward" icon="forward" iconOnly shortcut="f" onPress={() => reader.compose("forward")} />;
+  const archive = () => (
+    <If when={caps().archive}>
+      <ToolButton
+        testID="reader-archive"
+        label={actionName(archiveAction())}
+        icon={archiveAction() === "unarchive" ? "inbox" : "archive"}
+        iconOnly
+        shortcut="e"
+        onPress={() => listStore.act(archiveAction(), [id()])}
+      />
+    </If>
+  );
+  const move = () => (
+    <If when={caps().move || caps().labels}>
+      <ToolButton
+        label="Move to..."
+        icon="label"
+        iconOnly
+        shortcut="v"
+        onPress={() => {
+          openMovePicker([id()], (labelId, ids) => listStore.act("label:" + labelId, ids));
+        }}
+      />
+    </If>
+  );
+  const trash = () => (
+    <ToolButton
+      testID="reader-trash"
+      label={actionName(trashAction())}
+      icon={trashAction() === "untrash" ? "undo" : "trash"}
+      iconOnly
+      shortcut="d"
+      onPress={() => listStore.act(trashAction(), [id()])}
+    />
+  );
+  // A phone, or a pane too narrow for the whole bar: the answers and the
+  // filing stay in view, spread over the width as a phone's toolbar is, and
+  // how to show the message, its zoom and the browser go to a menu at the
+  // end.
+  const compactBar = () => (
     <ActionBar label="Message actions" edge="bottom" testID="reader-actions">
-      <If when={summary()?.isDraft !== true}>
-        <ActionBarGroup label="Answer">
-          <ToolButton label="Reply" icon="reply" iconOnly shortcut="r" onPress={() => reader.compose("reply")} />
-          <ToolButton label="Reply all" icon="replyAll" iconOnly shortcut="a" onPress={() => reader.compose("replyAll")} />
-          <ToolButton label="Forward" icon="forward" iconOnly shortcut="f" onPress={() => reader.compose("forward")} />
-        </ActionBarGroup>
-        <ActionBarSeparator />
+      <If when={answering()}>
+        {reply()}
+        <ActionBarSpacer />
+        {replyAll()}
+        <ActionBarSpacer />
+        {forward()}
+        <ActionBarSpacer />
       </If>
-      <ActionBarGroup label="File">
-        <If when={caps().archive}>
-          <ToolButton
-            testID="reader-archive"
-            label={actionName(archiveAction())}
-            icon={archiveAction() === "unarchive" ? "inbox" : "archive"}
-            iconOnly
-            shortcut="e"
-            onPress={() => listStore.act(archiveAction(), [id()])}
-          />
-        </If>
-        <If when={caps().move || caps().labels}>
-          <ToolButton
-            label="Move to..."
-            icon="label"
-            iconOnly
-            shortcut="v"
-            onPress={() => {
-              openMovePicker([id()], (labelId, ids) => listStore.act("label:" + labelId, ids));
-            }}
-          />
-        </If>
-        <ToolButton
-          testID="reader-trash"
-          label={actionName(trashAction())}
-          icon={trashAction() === "untrash" ? "undo" : "trash"}
-          iconOnly
-          shortcut="d"
-          onPress={() => listStore.act(trashAction(), [id()])}
-        />
-      </ActionBarGroup>
-      <ActionBarSpacer />
-      {/* The body's zoom, shown only while it is not 100%: a zoom nobody can
-          see reads as a broken font size. Pressing it (or Ctrl+0) resets. */}
-      <If when={readerPrefs.zoom() !== 1}>
-        <ToolButton
-          testID="reader-zoom"
-          label={zoomLabel(readerPrefs.zoom())}
-          accessibilityLabel={"Message zoom " + zoomLabel(readerPrefs.zoom()) + ". Reset to 100%"}
-          shortcut="mod-0"
-          onPress={() => readerPrefs.resetZoom()}
-        />
+      <If when={caps().archive}>
+        {archive()}
+        <ActionBarSpacer />
       </If>
-      <If when={reader.hasHtml()}>
-        <SegmentedControl
-          testID="reader-mode"
-          label="How to show this message"
-          options={MODES}
-          value={readerPrefs.bodyMode()}
-          onChange={(mode) => readerPrefs.setBodyMode(mode)}
-        />
+      <If when={caps().move || caps().labels}>
+        {move()}
+        <ActionBarSpacer />
       </If>
-      <If when={caps().web}>
-        <ToolButton label="Open in browser" icon="browser" iconOnly shortcut="b" onPress={() => void listStore.openInBrowser(id())} />
+      {trash()}
+      <If when={reader.hasHtml() || readerPrefs.zoom() !== 1 || caps().web}>
+        <ActionBarSpacer />
+        <MenuButton testID="reader-more" label="More actions" icon="more" iconOnly placement="top" align="end">
+          <If when={reader.hasHtml()}>
+            <MenuLabel label="Show this message as" />
+            <Each of={MODES} key={(m) => m.value}>
+              {(mode) => (
+                <MenuItem
+                  testID={"reader-mode-" + mode().value}
+                  label={mode().label}
+                  checked={readerPrefs.bodyMode() === mode().value}
+                  closeOnSelect
+                  onSelect={() => readerPrefs.setBodyMode(mode().value)}
+                />
+              )}
+            </Each>
+          </If>
+          <If when={readerPrefs.zoom() !== 1}>
+            <If when={reader.hasHtml()}>
+              <MenuSeparator />
+            </If>
+            <MenuItem
+              testID="reader-zoom"
+              label={"Reset zoom to 100% (now " + zoomLabel(readerPrefs.zoom()) + ")"}
+              shortcut="mod-0"
+              onSelect={() => readerPrefs.resetZoom()}
+            />
+          </If>
+          <If when={caps().web}>
+            <If when={reader.hasHtml() || readerPrefs.zoom() !== 1}>
+              <MenuSeparator />
+            </If>
+            <MenuItem label="Open in browser..." icon="external-link" shortcut="b" onSelect={() => void listStore.openInBrowser(id())} />
+          </If>
+        </MenuButton>
       </If>
     </ActionBar>
+  );
+  return (
+    <If when={!props.compact} else={compactBar()}>
+      <ActionBar label="Message actions" edge="bottom" testID="reader-actions">
+        <If when={answering()}>
+          <ActionBarGroup label="Answer">
+            {reply()}
+            {replyAll()}
+            {forward()}
+          </ActionBarGroup>
+          <ActionBarSeparator />
+        </If>
+        <ActionBarGroup label="File">
+          {archive()}
+          {move()}
+          {trash()}
+        </ActionBarGroup>
+        <ActionBarSpacer />
+        {/* The body's zoom, shown only while it is not 100%: a zoom nobody can
+            see reads as a broken font size. Pressing it (or Ctrl+0) resets. */}
+        <If when={readerPrefs.zoom() !== 1}>
+          <ToolButton
+            testID="reader-zoom"
+            label={zoomLabel(readerPrefs.zoom())}
+            accessibilityLabel={"Message zoom " + zoomLabel(readerPrefs.zoom()) + ". Reset to 100%"}
+            shortcut="mod-0"
+            onPress={() => readerPrefs.resetZoom()}
+          />
+        </If>
+        <If when={reader.hasHtml()}>
+          <SegmentedControl
+            testID="reader-mode"
+            label="How to show this message"
+            options={MODES}
+            value={readerPrefs.bodyMode()}
+            onChange={(mode) => readerPrefs.setBodyMode(mode)}
+          />
+        </If>
+        <If when={caps().web}>
+          <ToolButton label="Open in browser" icon="browser" iconOnly shortcut="b" onPress={() => void listStore.openInBrowser(id())} />
+        </If>
+      </ActionBar>
+    </If>
   );
 }
 
@@ -334,6 +429,7 @@ function Message() {
   let offset = 0;
   let contentHeight = 0;
   const inset = () => scaled(pageInset(width()));
+  const compact = () => compactBar(width(), uiScale());
   effect(() => {
     reader.id();
     untracked(() => {
@@ -440,7 +536,7 @@ function Message() {
           <Attachments onOpen={openAttachment} />
         </View>
       </Scroll>
-      <Footer />
+      <Footer compact={compact()} />
     </View>
   );
 }

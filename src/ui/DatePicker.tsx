@@ -21,6 +21,7 @@ import { DatePicker as BaseDatePicker, type DatePickerValue } from "nsh/base";
 import { CALENDAR_PARTS, calendarText, type DateRange } from "./Calendar";
 import { FieldLabel } from "./Field";
 import { scaled } from "./font";
+import { GLASS, glassStyle, surfaceClass } from "./Glass";
 import { Icon } from "./Icon";
 import { cx, HEIGHT_PT, TYPE } from "./tokens";
 
@@ -112,7 +113,8 @@ export function DatePicker(props: DatePickerProps) {
       nextAccessibilityLabel="Next month"
       offset={scaled(4)}
       margin={scaled(8)}
-      popupClass={cx("p-3 border border-border bg-popover text-foreground", calendarText())}
+      popupClass={cx("p-3 text-foreground", surfaceClass("border border-border bg-popover"), calendarText())}
+      popupStyle={GLASS ? glassStyle(18) : undefined}
       calendarClass="gap-2"
       headerClass={CALENDAR_PARTS.headerClass()}
       rowClass={CALENDAR_PARTS.rowClass}

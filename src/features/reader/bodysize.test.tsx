@@ -19,13 +19,16 @@ async function shot(app: App, path: string) {
 /** Body.tsx's BODY_SIZE (body.test.ts holds it there): not imported, because
  * Body pulls in the ui layer, which a `--target` test runner cannot load. */
 const BODY_SIZE = 15;
+/** A desktop window: the fixture's stored base applies over a desktop's 14
+ * (mobile's default 16 would stand when the stored base is 14). */
+const WINDOW = { width: 1000, height: 820, platform: "linux" } as const;
 /** BODY_SIZE at a base size, as `scaled` makes it (14 is 1:1). */
 const bodyAt = (base: number) => Math.round((BODY_SIZE * base) / 14);
 
 for (const base of [14, 16]) {
   test(`the sender's small sizes and layout tables read at the body size, base ${base}`, async () => {
     const storage = { "preview.palette": "ink", "preview.base": String(base), "preview.small": "1" };
-    const { app, guard } = await openGuarded("./fixtures/Preview.tsx", { width: 1000, height: 820, storage });
+    const { app, guard } = await openGuarded("./fixtures/Preview.tsx", { ...WINDOW, storage });
     await app.waitFor("text:A new key was added");
     await app.waitFor("id:message-body-text");
     const body = bodyAt(base);
@@ -48,7 +51,7 @@ for (const base of [14, 16]) {
 
   test(`a text-only message reads at the body size, base ${base}`, async () => {
     const storage = { "preview.palette": "paper", "preview.base": String(base), "preview.plain": "1" };
-    const { app, guard } = await openGuarded("./fixtures/Preview.tsx", { width: 1000, height: 820, storage });
+    const { app, guard } = await openGuarded("./fixtures/Preview.tsx", { ...WINDOW, storage });
     await app.waitFor("text:A new key was added");
     await app.waitFor("text:https://example.com/widgets/settings/keys");
     expect(app.spanStyle("text:https://example.com/widgets/settings/keys").fontSize).toBe(bodyAt(base));
@@ -61,7 +64,7 @@ for (const base of [14, 16]) {
 
 test("a zoomed body shows its zoom in the bar, which resets it", async () => {
   const storage = { "preview.palette": "ink", "preview.base": "14", "preview.plain": "1", "preview.zoom": "0.8" };
-  const { app, guard } = await openGuarded("./fixtures/Preview.tsx", { width: 1000, height: 820, storage });
+  const { app, guard } = await openGuarded("./fixtures/Preview.tsx", { ...WINDOW, storage });
   await app.waitFor("id:reader-zoom");
   expect(app.shows("text:80%")).toBe(true);
   expect(app.spanStyle("text:https://example.com/widgets/settings/keys").fontSize).toBe(12);

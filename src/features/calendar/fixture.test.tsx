@@ -250,7 +250,7 @@ test("a card's elided time is whole in its tooltip and accessible label", async 
 const WEDNESDAY = new Date(2026, 10, 25, 11, 30);
 
 test("the top hour in view keeps its label, and every column ends before the scrollbar", async () => {
-  const { app, guard } = await openGuarded("./testing/LightHarness.tsx", { width: 1100, height: 800, clock: { time: WEDNESDAY } });
+  const { app, guard } = await openGuarded("./testing/LightHarness.tsx", { platform: "linux", width: 1100, height: 800, clock: { time: WEDNESDAY } });
   await app.waitFor("id:calendar-view");
   await app.press("text:Week");
   await app.waitFor("text:Conference");

@@ -29,6 +29,8 @@ export interface TextEditorProps {
   size?: "body" | "message" | "compact";
   readonly?: boolean;
   invalid?: boolean;
+  /** No border or fill: the page is the editor (a phone's compose). */
+  plain?: boolean;
   /** An input method's composition started, changed or ended (`imeComposing()` reports it app-wide). */
   onCompositionChange?: (e: CompositionEvent) => void;
   /** It took the keyboard focus. */
@@ -72,12 +74,11 @@ export function TextEditor(props: TextEditorProps) {
       onContentSizeChange={(e) => content.set(Math.ceil(e.size.height) + 16)}
       style={{ height: height() }}
       class={cx(
-        "px-3 py-2 bg-background text-foreground placeholder:text-text-secondary",
+        "px-3 py-2 text-foreground placeholder:text-text-secondary",
         props.size === "compact" ? TYPE.md : props.size === "message" ? TYPE.message : TYPE.lg,
-        RADIUS,
-        props.invalid ? LINE.danger : LINE.control,
-        "hover:border-rule-strong", LINE.inputFocus,
-        CLASS.wash,
+        props.plain
+          ? cx("bg-transparent", props.invalid ? cx(RADIUS, LINE.danger) : "")
+          : cx("bg-background", RADIUS, props.invalid ? LINE.danger : LINE.control, "hover:border-rule-strong", LINE.inputFocus, CLASS.wash),
       )}
     />
   );

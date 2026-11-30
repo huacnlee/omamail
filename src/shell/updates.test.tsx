@@ -38,9 +38,11 @@ test("the app looks for an update once at launch, quietly", async () => {
 test("the app menu's Check for Updates... asks with every outcome shown", async () => {
   const prompts: Prompt[] = [];
   const guard = guardNative();
+  // The menu offers Check for Updates... on desktops only (AppMenu.tsx).
   const app = await open("./fixtures/MenuApp.tsx", {
     width: 800,
     height: 600,
+    platform: "linux",
     modules: { ...guard.modules, ...updater(prompts) },
   });
   await app.press("label:Menu");
@@ -55,6 +57,7 @@ test("a failed check from the menu says so in the status bar", async () => {
   const app = await open("../../App.tsx", {
     width: 1280,
     height: 820,
+    platform: "linux",
     modules: {
       ...backend(),
       "nsh/updater": {

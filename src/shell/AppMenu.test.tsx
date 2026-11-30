@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { openGuarded } from "../testing/previewGuard";
 
 test("j and k walk the menu from nowhere, Return runs the row", async () => {
-  const { app, guard } = await openGuarded("./fixtures/MenuApp.tsx", { width: 800, height: 600 });
+  const { app, guard } = await openGuarded("./fixtures/MenuApp.tsx", { width: 800, height: 600, platform: "linux" });
   await app.press("label:Menu");
   await app.waitFor("id:app-menu-inbox");
   // Nothing is lit on opening: no row reads as "where you are".
@@ -22,7 +22,7 @@ test("j and k walk the menu from nowhere, Return runs the row", async () => {
 });
 
 test("the last row quits", async () => {
-  const { app, guard } = await openGuarded("./fixtures/MenuApp.tsx", { width: 800, height: 600 });
+  const { app, guard } = await openGuarded("./fixtures/MenuApp.tsx", { width: 800, height: 600, platform: "linux" });
   await app.press("label:Menu");
   await app.waitFor("id:app-menu-quit");
   await app.keyboard.press("k");

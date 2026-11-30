@@ -23,7 +23,9 @@ async function shot(app: App, path: string) {
 function preview(palette: Palette, base: "14" | "16", blank = false) {
   const storage: Record<string, string> = { "preview.palette": palette, "preview.base": base };
   if (blank) storage["preview.blank"] = "1";
-  return openGuarded("./fixtures/Preview.tsx", { width: 900, height: 700, storage });
+  // A desktop window: the stored base applies over a desktop's 14 (mobile's
+  // default 16 would stand when the stored base is 14).
+  return openGuarded("./fixtures/Preview.tsx", { width: 900, height: 700, platform: "linux", storage });
 }
 
 const PALETTES: Palette[] = ["ink", "paper", "omarchy-dark", "omarchy-light"];

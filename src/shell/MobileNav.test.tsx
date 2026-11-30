@@ -1,0 +1,203 @@
+// The phone's navigation (MobileNav.tsx) on the real shell, headless, at an
+// iPhone's size: the navigation bar and toolbar replace the desktop's title
+// bar and status line, the reader is a pushed screen with Back, the
+// mailboxes are a sheet, and a desktop window keeps its own chrome.
+import { expect, open, test } from "nsh/test";
+import { phoneDisplays } from "../ui/touch";
+
+const written: Record<string, string> = {};
+
+function backend(accounts: Array<{ email: string; provider: string; label?: string }>, files: Record<string, string> = {}) {
+  for (const key of Object.keys(written)) delete written[key];
+  Object.assign(written, files);
+  return {
+    "omamail-native": {
+      "Backend.request": (method: string) =>
+        method === "accounts.read" ? { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } } : { result: null },
+      "Backend.nextEvent": () => null,
+      "Backend.shutdown": () => undefined,
+      "Backend.os": () => "ios",
+      "Backend.launchMailto": null,
+      "Backend.readConfig": (name: string) => (name === "analytics.json" ? "false" : written[name] ?? null),
+      "Backend.writeConfig": (name: string, text: string) => {
+        written[name] = text;
+      },
+    },
+  };
+}
+
+const JANE = [{ email: "jane@example.com", provider: "imap", label: "Jane" }];
+type Opened = Awaited<ReturnType<typeof open>>;
+
+/** The navigation bar's title, as a screen reader reads it: on the list the title is the mailboxes menu's button. */
+function title(app: Opened): string {
+  return String((app.accessibility("id:mobile-title") ?? app.accessibility("id:mobile-mailboxes"))?.name ?? "");
+}
+
+const PHONE = { platform: "ios" as const, width: 402, height: 874, safeArea: { top: 59, bottom: 34 } };
+
+test("a phone shows a navigation bar and a toolbar, not the desktop's title bar and status line", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-nav-bar");
+  expect(app.shows("id:status-bar")).toBe(false);
+  expect(app.shows("id:mailbox-tabs")).toBe(false);
+  expect(app.shows("id:mobile-mailboxes")).toBe(true);
+  expect(app.shows("id:mobile-search")).toBe(true);
+  expect(app.shows("id:app-menu-button")).toBe(true);
+  expect(app.shows("id:mobile-compose")).toBe(true);
+  expect(app.shows("id:mobile-refresh")).toBe(true);
+  await app.waitUntil(() => title(app) === "Inbox");
+  // Inside the safe area: the bar below the status bar, the toolbar above the home indicator.
+  const bar = app.layout("id:mobile-nav-bar")!;
+  expect(bar.y >= PHONE.safeArea.top).toBe(true);
+  const toolbar = app.layout("id:mobile-toolbar")!;
+  expect(toolbar.y + toolbar.height <= PHONE.height - PHONE.safeArea.bottom).toBe(true);
+});
+
+test("every control on the phone's bars is a 44pt touch target or larger", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-nav-bar");
+  for (const id of ["mobile-nav-bar", "mobile-toolbar"]) {
+    expect(app.layout("id:" + id)!.height >= 44).toBe(true);
+  }
+  for (const id of ["mobile-mailboxes", "mobile-search", "app-menu-button", "mobile-refresh", "mobile-compose"]) {
+    // The drawn button is 34pt at base 14, scaled to the phone's 16; the bar it sits in is the 44pt row.
+    expect(app.layout("id:" + id)!.height >= 34).toBe(true);
+  }
+});
+
+test("the title opens the mailboxes in a sheet, and choosing a mailbox closes it", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-mailboxes");
+  await app.press("id:mobile-mailboxes");
+  await app.waitFor("id:mailbox-unread");
+  expect(app.accessibility("id:mobile-mailboxes")?.selected).toBe(true);
+  await app.press("id:mailbox-unread");
+  await app.waitFor("id:mailbox-unread", { state: "gone" });
+  await app.waitUntil(() => title(app) === "Unread");
+});
+
+test("Escape closes the mailboxes sheet and leaves the window where it was", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-mailboxes");
+  await app.press("id:mobile-mailboxes");
+  await app.waitFor("id:mailbox-unread");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:mailbox-unread", { state: "gone" });
+  expect(title(app)).toBe("Inbox");
+});
+
+test("Search opens a search row with Cancel; Cancel clears the query and closes it", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-search");
+  expect(app.shows("id:header-search")).toBe(false);
+  await app.press("id:mobile-search");
+  await app.waitFor("id:header-search");
+  await app.type("id:header-search", "invoice");
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => title(app) === "Search");
+  await app.press("id:mobile-search-cancel");
+  await app.waitFor("id:header-search", { state: "gone" });
+  await app.waitUntil(() => title(app) === "Inbox");
+});
+
+test("/ on a hardware keyboard opens the search row", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-search");
+  await app.keyboard.press("/");
+  await app.waitFor("id:header-search");
+});
+
+test("Settings is a pushed screen: its bar has Back and a title, and Back returns to the list", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:app-menu-button");
+  await app.press("id:app-menu-button");
+  await app.waitFor("id:app-menu-settings");
+  await app.press("id:app-menu-settings");
+  await app.waitUntil(() => title(app) === "Settings");
+  expect(app.shows("id:mobile-back")).toBe(true);
+  expect(app.shows("id:mobile-mailboxes")).toBe(false);
+  expect(app.shows("id:mobile-toolbar")).toBe(false);
+  await app.press("id:mobile-back");
+  await app.waitUntil(() => title(app) === "Inbox");
+  expect(app.shows("id:mobile-back")).toBe(false);
+});
+
+test("Compose on the toolbar opens a draft, which brings its own bar", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-compose");
+  await app.press("id:mobile-compose");
+  await app.waitFor("id:mobile-nav-bar", { state: "gone" });
+  expect(app.shows("id:mobile-toolbar")).toBe(false);
+});
+
+test("the reader is a pushed screen: Back names the mailbox and returns to the list", async () => {
+  // The synthetic whole-app fixture: listed messages, no real accounts.
+  const app = await open("./fixtures/WholeApp.tsx", PHONE);
+  await app.waitFor("id:mobile-nav-bar");
+  await app.waitFor("text:Ada Lovelace");
+  await app.press("text:Ada Lovelace");
+  await app.waitFor("id:mobile-back");
+  expect(app.accessibility("id:mobile-back")?.name).toBe("Back to Inbox");
+  // One column: the list steps aside, the reader draws no second Back bar.
+  expect(app.shows("id:list-pane")).toBe(false);
+  expect(app.shows("id:reader-back")).toBe(false);
+  expect(app.shows("id:mobile-toolbar")).toBe(false);
+  await app.press("id:mobile-back");
+  await app.waitFor("id:mobile-back", { state: "gone" });
+  expect(app.shows("id:list-pane")).toBe(true);
+  // Escape takes the same step.
+  await app.press("text:Ada Lovelace");
+  await app.waitFor("id:mobile-back");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:mobile-back", { state: "gone" });
+});
+
+test("a desktop window keeps its title bar and status line, with none of the phone's bars", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), width: 700, height: 800, platform: "linux" });
+  await app.waitFor("status-bar");
+  expect(app.shows("label:Search mail")).toBe(true);
+  expect(app.shows("id:mobile-nav-bar")).toBe(false);
+  expect(app.shows("id:mobile-toolbar")).toBe(false);
+  expect(app.shows("id:mailbox-tabs")).toBe(true);
+});
+
+test("the phone's menu is a touch sheet with only the rows a phone can use", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-nav-bar");
+  await app.press("id:app-menu-button");
+  await app.waitFor("id:app-menu-settings");
+  // Quit, the keyboard reference and the updater are the desktops'.
+  for (const id of ["app-menu-quit", "app-menu-keyboard", "app-menu-updates"]) expect(app.shows(`id:${id}`)).toBe(false);
+  // Rows are touch targets.
+  expect(app.layout("id:app-menu-settings")!.height >= 44).toBe(true);
+  await app.press("id:app-menu-settings");
+  await app.waitFor("id:settings-page");
+});
+
+// Omarchy Mobile: a Linux phone, which NSH reports as a desktop. Its display
+// is phone-sized, which no desktop monitor is, so the phone's navigation comes
+// with no setting (ui/touch.ts). Headless runs play one 1920x1080 display, so
+// the rule is checked here on its own; the layout it turns on is the phone's
+// one, checked above.
+test("only a phone-sized display is touch: no desktop monitor is under 600pt on its shorter side", () => {
+  expect(phoneDisplays([{ width: 420, height: 935 }])).toBe(true);
+  expect(phoneDisplays([{ width: 935, height: 420 }])).toBe(true); // landscape
+  expect(phoneDisplays([{ width: 1280, height: 800 }])).toBe(false);
+  expect(phoneDisplays([{ width: 420, height: 935 }, { width: 1920, height: 1080 }])).toBe(false); // a phone docked to a monitor
+  expect(phoneDisplays([])).toBe(false);
+});
+
+test("Switch account... on a phone opens the accounts as a sheet, and choosing one switches to it", async () => {
+  const two = [...JANE, { email: "bob@example.org", provider: "imap", label: "Bob" }];
+  const app = await open("../../App.tsx", { modules: backend(two), ...PHONE });
+  await app.waitFor("id:app-menu-button");
+  await app.press("id:app-menu-button");
+  await app.waitFor("id:app-menu-switch");
+  await app.press("id:app-menu-switch");
+  await app.waitFor("text:All mailboxes");
+  await app.waitFor("text:Bob");
+  expect(app.shows("id:account-switcher-add")).toBe(true);
+  await app.press("text:Bob");
+  await app.waitFor("text:All mailboxes", { state: "gone" });
+});

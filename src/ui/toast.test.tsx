@@ -101,6 +101,26 @@ test("a persistent countdown keeps keyboard Undo focused on update", async () =>
   await app.waitFor("text:Actions: 10");
 });
 
+test("a phone's toast spans the screen less its gutters, clear of the toolbar, with a 44pt action and no box", async () => {
+  const app = await open(APP, { platform: "ios", width: 402, height: 874, safeArea: { top: 59, bottom: 34 }, clock: {} });
+  await app.press("id:show-action");
+  await app.waitFor("text:Message sent");
+  const card = app.layout("id:toast-undo")!;
+  expect(card.x).toBe(12);
+  expect(card.width).toBe(402 - 24);
+  // Above the 44pt toolbar and the home indicator.
+  expect(card.y + card.height <= 874 - 34 - 44).toBe(true);
+  const action = app.layout("id:toast-undo-action")!;
+  expect(action.height >= 44 && action.width >= 44).toBe(true);
+  // A timed toast has no close button; the swipe and its timeout take it away.
+  await app.press("id:show-info");
+  await app.waitFor("text:Settings saved");
+  expect(app.shows("id:toast-info-close")).toBe(false);
+  // One that stays keeps one.
+  await app.press("id:show-error");
+  await app.waitFor("id:toast-error-close");
+});
+
 // A detached compose window mounts its own Toaster; closing it must leave the
 // main window's Toaster working for the rest of the session (#558).
 test("toasts still show after a second Toaster unmounts", async () => {

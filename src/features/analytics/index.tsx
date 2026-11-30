@@ -59,6 +59,7 @@ export function Analytics() {
 export function AnalyticsSetting() {
   return (
     <SettingRow
+      compact
       title="Anonymous usage statistics"
       description="Share feature usage, app and operating system versions, and country. Omamail uses a random installation ID for statistics."
     >

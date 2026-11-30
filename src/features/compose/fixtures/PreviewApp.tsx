@@ -3,7 +3,7 @@
 // without a backend on a real platform. Synthetic mailbox only.
 // First: compose starts when its module loads, and must start on the synthetic backend.
 import "./syntheticBackend";
-import { mount, signal, Storage, View } from "nsh";
+import { mount, platform, signal, Storage, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { app } from "../../../app/store";
 import { setComposeHost, defaultHost } from "../../../mail/compose/host";
@@ -12,6 +12,9 @@ import { startTheme } from "../../../ui/theme";
 import { ComposeSurface, openCompose } from "..";
 
 const ACCOUNT = "jane@example.com";
+/** As the shell's root pads on mobile (Shell.tsx). */
+const SAFE_AREA =
+  "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]";
 
 setComposeHost({
   ...defaultHost,
@@ -55,8 +58,9 @@ function Harness(props: { blank: boolean }) {
       subject: "Quarterly review",
       body: "Hi Ann,\n\nThe slides are attached. Thursday at 10 works for me.\n\nJane",
     });
+  // On a phone the shell's root keeps inside the safe area; so does this host.
   return (
-    <View class="flex-1 bg-background">
+    <View class={platform.desktop ? "flex-1 bg-background" : `flex-1 bg-background ${SAFE_AREA}`}>
       <ComposeSurface />
       <Toaster />
     </View>

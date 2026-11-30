@@ -50,7 +50,7 @@ function backend(log: { method: string; params: any }[], resource: Record<string
 
 async function openReader(storage: Record<string, string> = {}, resource: Record<string, unknown> = RESOURCE, answers: Answers = {}, windowJson?: string) {
   const log: { method: string; params: any }[] = [];
-  const app = await open("./testing/ReaderHarness.tsx", { modules: backend(log, resource, answers, windowJson), width: 900, height: 760, storage });
+  const app = await open("./testing/ReaderHarness.tsx", { modules: backend(log, resource, answers, windowJson), width: 900, height: 760, platform: "linux", storage });
   await app.waitFor("text:Quarterly report");
   return { app, log };
 }

@@ -14,8 +14,9 @@ import { signal, Text, View } from "nsh";
 import { trackOverlay } from "./overlays-stack";
 import { Select as BaseSelect } from "nsh/base";
 import { controlHeight } from "./Controls";
-import { FieldLabel, PopupAlign } from "./Field";
+import { ControlFill, FieldLabel, PopupAlign } from "./Field";
 import { scaled } from "./font";
+import { GLASS, glassStyle, surfaceClass } from "./Glass";
 import { Icon } from "./Icon";
 import { cx, HEIGHT, RADIUS, TYPE, type Size } from "./tokens";
 
@@ -45,6 +46,8 @@ export interface SelectProps {
   disabled?: boolean;
   /** Draws the danger border. */
   invalid?: boolean;
+  /** No border or fill: a line of a form that draws its own rules (a phone's compose). */
+  plain?: boolean;
   /** What the choice is about, for screen readers (`"Theme"`); else the label of the Field around it. */
   accessibilityLabel?: string | null;
   /** The user chose an item: its `value`. */
@@ -65,6 +68,8 @@ const TEXT_OF: Record<Size, () => string> = {
 export function Select(props: SelectProps) {
   const field = FieldLabel();
   const rowAlign = PopupAlign();
+  // Under a settings row's words on a narrow page, the trigger takes the row's width.
+  const fill = ControlFill();
   // The select's own choice while the app does not hold `value`.
   const own = signal<string | null>(null);
   const chosen = () => (props.value !== undefined ? props.value : own());
@@ -87,7 +92,7 @@ export function Select(props: SelectProps) {
     <BaseSelect
       onOpenChange={(e) => listOpen.set(e.open)}
       testID={props.testID}
-      class={cx("self-start", props.class ?? "")}
+      class={cx(fill() ? "self-stretch" : "self-start", props.class ?? "")}
       items={props.items.map((item) => ({
         value: item.value,
         title: item.label,
@@ -103,8 +108,8 @@ export function Select(props: SelectProps) {
       cover={false}
       align={props.align ?? rowAlign}
       offset={scaled(4)}
-      popupClass={cx("p-1 border border-border bg-popover text-foreground shadow-md", RADIUS)}
-      popupStyle={{ width: popupWidth() }}
+      popupClass={cx("p-1 text-foreground shadow-md", surfaceClass("border border-border bg-popover"), RADIUS)}
+      popupStyle={{ width: popupWidth(), ...(GLASS ? glassStyle(14) : {}) }}
       listStyle={{ maxHeight: scaled(240) }}
       renderItem={(item) => (
         // One line: the label, then the check's lane at the row's end.
@@ -142,14 +147,15 @@ export function Select(props: SelectProps) {
         <View
           onLayout={(e) => triggerWidth.set(e.bounds.size.width)}
           class={cx(
-            "flex-row items-center gap-2 px-3 min-w-[160px] border bg-background",
-            props.invalid ? "border-danger" : "border-border hover:border-rule-strong",
+            "flex-row items-center gap-2 px-3 min-w-[160px] border",
+            props.plain ? "bg-transparent border-transparent" : "bg-background",
+            props.invalid ? "border-danger" : props.plain ? "" : "border-border hover:border-rule-strong",
             controlHeight(size()),
             RADIUS,
             "transition-colors duration-[120ms] motion-reduce:transition-none",
             "active:bg-surface-raised",
-            props.invalid ? "" : "focus-visible:border-primary aria-expanded:border-primary",
-            "disabled:border-border disabled:opacity-50",
+            props.invalid || props.plain ? "" : "focus-visible:border-primary aria-expanded:border-primary",
+            props.plain ? "disabled:opacity-50" : "disabled:border-border disabled:opacity-50",
           )}
         >
           <Text

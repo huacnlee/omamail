@@ -3,11 +3,12 @@
 // conditions are the Qt menu's. Rows that open another surface end in "...".
 // While it is open, j / k and Up / Down walk a cursor that starts nowhere (no
 // row reads as "where you are"), and Return or o runs the row under it.
-import { batch, openUrl, signal, View } from "nsh";
+import { batch, openUrl, platform, signal, View } from "nsh";
 import { app } from "../app/store";
 import { hasCommand, keyReport, pushKeyLayer, registerEscape, runCommand } from "../keys/commands";
 import { chordLabel } from "../keys/labels";
-import { Kbd, NavRow, Popover, Separator, sizedBox, ToolButton, type IconKey, cx } from "../ui";
+import type { IconName } from "nsh-omarchy";
+import { Kbd, Menu, MenuItem, MenuSeparator, NavRow, Popover, Separator, sizedBox, ToolButton, touchUI, type IconKey, cx } from "../ui";
 import { nextSelectable } from "./menuCursor";
 import { checkForUpdates } from "./updates";
 
@@ -27,12 +28,16 @@ export interface AppMenuProps {
   /** Quit is offered where the window is the app's own (standalone). */
   canQuit: boolean;
   onQuit: () => void;
+  /** The phone's navigation bar: the trigger at its larger touch size. */
+  touch?: boolean;
 }
 
 interface Row {
   id: string;
   label: string;
   icon?: IconKey;
+  /** The same glyph by its Lucide name, for the touch menu's rows. */
+  glyph?: IconName;
   /** The key that does the same from anywhere, as the keymap writes it. */
   keys?: string;
   visible: boolean;
@@ -47,35 +52,35 @@ export function AppMenu(props: AppMenuProps) {
   const cursor = signal(-1);
   const signedIn = () => app.accounts().length > 0;
   const rows = (): Row[] => [
-    { id: "inbox", label: "Inbox", icon: "inbox", visible: true, enabled: true, run: () => app.openMailbox("inbox") },
+    { id: "inbox", label: "Inbox", icon: "inbox", glyph: "inbox", visible: !props.touch, enabled: true, run: () => app.openMailbox("inbox") },
     {
-      id: "calendar", label: "Calendar", icon: "calendar", visible: keyReport().calendarAvailable !== false,
+      id: "calendar", label: "Calendar", icon: "calendar", glyph: "calendar", visible: keyReport().calendarAvailable !== false,
       enabled: true, run: () => app.openPage("calendar"),
     },
     {
-      id: "markRead", label: "Mark these read", icon: "read", visible: true, separated: true,
+      id: "markRead", label: "Mark these read", icon: "read", glyph: "check", visible: true, separated: true,
       enabled: signedIn() && hasCommand("markAllRead"), run: () => runCommand("markAllRead"),
     },
     {
-      id: "web", label: "Open web inbox...", icon: "browser", visible: keyReport().canOpenWebInbox === true,
+      id: "web", label: "Open web inbox...", icon: "browser", glyph: "external-link", visible: keyReport().canOpenWebInbox === true,
       enabled: signedIn(), run: () => runCommand("openWebInbox"),
     },
     {
-      id: "switch", label: "Switch account...", icon: "people", keys: "Alt+A", visible: app.accounts().length > 1,
+      id: "switch", label: "Switch account...", icon: "people", glyph: "user", keys: "Alt+A", visible: app.accounts().length > 1,
       enabled: true, run: () => runCommand("switchAccount"),
     },
-    { id: "settings", label: "Settings...", icon: "settings", keys: "Ctrl+,", visible: true, enabled: true, run: () => app.openPage("settings") },
+    { id: "settings", label: "Settings...", icon: "settings", glyph: "settings", keys: "Ctrl+,", visible: true, enabled: true, run: () => app.openPage("settings") },
     {
-      id: "keyboard", label: "Keyboard...", icon: "keyboard", keys: "?", visible: true, enabled: true, separated: true,
+      id: "keyboard", label: "Keyboard...", icon: "keyboard", keys: "?", visible: !touchUI(), enabled: true, separated: true,
       run: () => app.openOverlay("shortcuts"),
     },
-    { id: "github", label: "GitHub...", icon: "code", visible: true, enabled: true, run: () => void openExternal(PROJECT_URL) },
-    { id: "twitter", label: "Twitter...", icon: "browser", visible: true, enabled: true, run: () => void openExternal(AUTHOR_URL) },
+    { id: "github", label: "GitHub...", icon: "code", glyph: "external-link", visible: true, enabled: true, run: () => void openExternal(PROJECT_URL) },
+    { id: "twitter", label: "Twitter...", icon: "browser", glyph: "external-link", visible: true, enabled: true, run: () => void openExternal(AUTHOR_URL) },
     {
-      id: "updates", label: "Check for Updates...", icon: "refresh", visible: true, enabled: true, separated: true,
+      id: "updates", label: "Check for Updates...", icon: "refresh", visible: platform.desktop, enabled: true, separated: true,
       run: () => checkForUpdates(),
     },
-    { id: "quit", label: "Quit", icon: "logout", visible: props.canQuit, enabled: true, separated: true, run: () => props.onQuit() },
+    { id: "quit", label: "Quit", icon: "logout", visible: props.canQuit && platform.desktop, enabled: true, separated: true, run: () => props.onQuit() },
   ];
   const setOpen = (value: boolean) =>
     batch(() => {
@@ -87,15 +92,48 @@ export function AppMenu(props: AppMenuProps) {
     setOpen(false);
     row.run();
   };
+  if (props.touch) {
+    // The phone's bar: nsh/base's menu, a sheet at the bottom of the screen
+    // drawn for touch (ui Menu), with the rows a phone can use. Its own
+    // focus and Escape handling stand in for the desktop menu's keys.
+    return (
+      <Menu
+        testID="app-menu"
+        open={open()}
+        align="end"
+        onOpenChange={(e) => setOpen(e.open)}
+        title={app.account()?.email ?? null}
+        trigger={<ToolButton icon="menu" iconOnly label="Menu" size="large" selected={open()} popupOpen={open()} testID="app-menu-button" />}
+      >
+        <Each of={touchRows(rows())} key={(row: Row) => row.id}>
+          {(row: () => Row) => (
+            <>
+              <If when={row().separated}>
+                <MenuSeparator />
+              </If>
+              <MenuItem
+                testID={"app-menu-" + row().id}
+                label={row().label}
+                icon={row().glyph ?? null}
+                disabled={!row().enabled}
+                onSelect={() => choose(row())}
+              />
+            </>
+          )}
+        </Each>
+      </Menu>
+    );
+  }
   return (
     <Popover
       testID="app-menu"
       open={open()}
       placement="bottom"
-      align="start"
+      // On the phone's bar the trigger is at the trailing edge: the menu lines up with it.
+      align={props.touch ? "end" : "start"}
       padded={false}
       onOpenChange={(e) => setOpen(e.open)}
-      trigger={<ToolButton icon="menu" iconOnly label="Menu" selected={open()} popupOpen={open()} testID="app-menu-button" />}
+      trigger={<ToolButton icon="menu" iconOnly label="Menu" size={props.touch ? "large" : "small"} selected={open()} popupOpen={open()} testID="app-menu-button" />}
     >
       <If when={open()}>
         <MenuKeys
@@ -128,6 +166,19 @@ export function AppMenu(props: AppMenuProps) {
       </If>
     </Popover>
   );
+}
+
+/** The visible rows; a hidden row's rule above it moves to the next visible one, so a group keeps its rule. */
+export function touchRows(rows: Row[]): Row[] {
+  const out: Row[] = [];
+  let rule = false;
+  for (const row of rows) {
+    rule ||= !!row.separated;
+    if (!row.visible) continue;
+    out.push({ ...row, separated: rule && out.length > 0 });
+    rule = false;
+  }
+  return out;
 }
 
 /** The menu's keys, taken from the router while it is open. */

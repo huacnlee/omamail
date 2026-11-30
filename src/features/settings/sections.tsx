@@ -31,10 +31,13 @@ export function GeneralSection() {
   return (
     <View>
       <SettingRow title="Version" description="Omamail checks for a new version at launch and asks before it updates.">
-        <Text testID="settings-version-label" class={cx(TEXT.caption, TEXT.mono)}>
-          {appInfo().version ?? "unknown"}
-        </Text>
-        <Button testID="settings-check-updates" size="small" label="Check for Updates..." onPress={() => checkForUpdates()} />
+        {/* One control group: under the words on a narrow page, the number stays beside its button. */}
+        <View class="flex-row items-center gap-6">
+          <Text testID="settings-version-label" class={cx(TEXT.caption, TEXT.mono)}>
+            {appInfo().version ?? "unknown"}
+          </Text>
+          <Button testID="settings-check-updates" size="small" label="Check for Updates..." onPress={() => checkForUpdates()} />
+        </View>
       </SettingRow>
       <SettingRow
         title="Diagnose"
@@ -87,7 +90,7 @@ function CheckRow(props: {
   onChange: (event: { checked: boolean }) => void;
 }) {
   return (
-    <SettingRow title={props.title} description={props.description} testID={props.testID + "-row"}>
+    <SettingRow title={props.title} description={props.description} testID={props.testID + "-row"} compact>
       <Switch
         testID={props.testID}
         label=""

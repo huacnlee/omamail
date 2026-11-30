@@ -9,6 +9,7 @@
 // Every option has a word. An icon may stand beside it, not for it.
 import { Text } from "nsh";
 import { Tab, Tabs } from "nsh/base";
+import { ControlFill } from "./Field";
 import { Tooltip as OmTooltip } from "./Tooltip";
 import { Icon, type IconKey } from "./Icon";
 import { CLASS } from "./motion";
@@ -34,13 +35,17 @@ export interface SegmentedControlProps<T extends string = string> {
   onChange: (value: T) => void;
   /** `small` (26pt, default) or `medium` (30pt). */
   size?: Extract<Size, "small" | "medium">;
-  /** Options share the width (`fill`), or each takes its label's (`hug`, default). */
+  /** Options share the width (`fill`), or each takes its label's (`hug`); unset, `fill` in a `ControlFill` column, else `hug`. */
   width?: "hug" | "fill";
   testID?: string;
 }
 
 export function SegmentedControl<T extends string = string>(props: SegmentedControlProps<T>) {
   const size = () => props.size ?? "small";
+  // Unset, it fills where its column asks for that (`ControlFill`: a settings
+  // row with its control under the words) and hugs elsewhere.
+  const fillColumn = ControlFill();
+  const width = () => props.width ?? (fillColumn() ? "fill" : "hug");
   return (
     <Tabs
       testID={props.testID}
@@ -57,7 +62,7 @@ export function SegmentedControl<T extends string = string>(props: SegmentedCont
         "flex-row items-stretch overflow-hidden",
         HEIGHT[size()],
         RADIUS,
-        props.width === "fill" ? "w-full" : "",
+        width() === "fill" ? "w-full" : "",
       )}
     >
       <Each of={props.options} key={(o) => o.value}>
@@ -77,7 +82,7 @@ export function SegmentedControl<T extends string = string>(props: SegmentedCont
             }}
             class={cx(
               "group flex-row items-center justify-center gap-1.5 px-3 h-full",
-              props.width === "fill" ? "flex-1" : "",
+              width() === "fill" ? "flex-1" : "",
               "border-y border-l border-border selected:border-primary",
               index() === props.options.length - 1 ? "border-r" : "",
               "text-text-secondary hover:bg-surface-raised hover:text-foreground",

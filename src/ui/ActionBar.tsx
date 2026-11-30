@@ -4,14 +4,31 @@
 // controls (Visual language v2): clear at rest, `surface-raised` on hover,
 // the selection on press, the selection fill and a stronger border while
 // selected (the state is also said to screen readers).
-import { context, signal, Text, View, type JSX } from "nsh";
+import { context, platform, signal, Text, View, type JSX } from "nsh";
 import { TitleBandContext } from "./titleBand";
+import { touchUI } from "./touch";
 import { Button as BaseButton, Toolbar, ToolbarGroup, ToolbarSeparator } from "nsh/base";
 import { Tooltip as OmTooltip } from "./Tooltip";
 import { Icon, type IconKey } from "./Icon";
 import { CLASS } from "./motion";
+import { scaled } from "./font";
 import { Spinner } from "./Spinner";
-import { cx, FILL, HEIGHT, ICON_SIZE, LINE, PAD_X, RADIUS, SQUARE, TEXT_SIZE, sizedBox, type Size } from "./tokens";
+import { cx, FILL, HEIGHT, HEIGHT_PT, ICON_SIZE, LINE, PAD_X, RADIUS, SQUARE, TEXT_SIZE, TYPE, sizedBox, type Size } from "./tokens";
+
+/** A touch target's least side on mobile (iOS's 44pt). */
+export const TOUCH_TARGET = 44;
+
+/**
+ * How far past a tool button's drawn box presses count on mobile, so the
+ * target reaches `TOUCH_TARGET` with no change to its look; none on the
+ * desktops. A labelled button is wide enough already: only its height grows.
+ */
+export function toolButtonHitSlop(size: Size, iconOnly: boolean, desktop = !touchUI()): number | { top: number; bottom: number } | undefined {
+  if (desktop) return undefined;
+  const slop = Math.max(0, Math.ceil((TOUCH_TARGET - scaled(HEIGHT_PT[size])) / 2));
+  if (slop === 0) return undefined;
+  return iconOnly ? slop : { top: slop, bottom: slop };
+}
 
 export interface ActionBarProps {
   /** What screen readers call the bar ("Message actions"). */
@@ -93,6 +110,10 @@ export interface ToolButtonProps {
   /** The action ("Archive"). Shown unless `iconOnly`; always what screen readers say. */
   label: string;
   icon?: IconKey;
+  /** A small glyph after the label: a chevron for a button that opens a menu of choices (a phone's title). */
+  trailingIcon?: IconKey;
+  /** The label as a heading: semibold and bright (a phone's title that opens a menu). */
+  strong?: boolean;
   /** Only the icon shows; the label becomes the tooltip. */
   iconOnly?: boolean;
   /** `default` or `danger` (destructive: danger text, with an accurate label). Composes with `outline`. */
@@ -141,13 +162,15 @@ export function ToolButton(props: ToolButtonProps) {
       busy={!!props.loading}
       disabled={!!props.disabled || !!props.loading || !!plainBar?.disabled()}
       onPress={() => props.onPress?.()}
+      hitSlop={toolButtonHitSlop(size(), !!props.iconOnly)}
       onMouseUp={() => pressedSinceEnter.set(true)}
       onMouseLeave={() => pressedSinceEnter.set(false)}
       tooltip={showTip() ? <OmTooltip label={props.label} shortcut={props.shortcut ?? null} /> : undefined}
       class={cx(
         "group flex-row items-center justify-center gap-1.5",
         props.iconOnly ? SQUARE[size()] : cx(HEIGHT[size()], PAD_X[size()]),
-        RADIUS,
+        // On mobile a capsule, as it sits on a Liquid Glass bar (Glass.tsx).
+        platform.desktop ? RADIUS : "rounded-full",
         props.outline ? LINE.control : LINE.clear,
         LINE.focus,
         FILL.hover,
@@ -165,9 +188,17 @@ export function ToolButton(props: ToolButtonProps) {
         <Icon name={props.icon!} size={ICON_SIZE[size()]} />
       </If>
       <If when={!props.iconOnly}>
-        <Text class={cx(TEXT_SIZE[size()], props.variant === "danger" ? "text-danger" : "text-foreground group-hover:text-bright")}>
+        <Text
+          class={cx(
+            props.strong ? cx(TYPE.lg, "font-semibold text-bright line-clamp-1 shrink") : TEXT_SIZE[size()],
+            props.strong ? "" : props.variant === "danger" ? "text-danger" : "text-foreground group-hover:text-bright",
+          )}
+        >
           {props.label}
         </Text>
+      </If>
+      <If when={props.trailingIcon && !props.iconOnly}>
+        <Icon name={props.trailingIcon!} size={ICON_SIZE.small} class="text-text-secondary" />
       </If>
     </BaseButton>
   );
