@@ -13,8 +13,8 @@
       `nsh package` makes, the signed update manifest (whose archive URLs
       name this version's release), the iOS and Android packages, the
       installers and SHA256SUMS, each matching the others. `--skip-mobile`
-      (a dry run without a platform's signing secrets) leaves one mobile
-      package out; a published release never passes it.
+      leaves one mobile package out (a local check of a partial set); the
+      release workflow never passes it.
 
 `verify` checks the manifest's signature against nsh.json's
 `updater.publicKey` with the `cryptography` package; it is what the app does
@@ -48,8 +48,8 @@ PLATFORMS = {
     "windows-x86_64": "zip",
 }
 # Mobile packages, published beside the archives but never in the update
-# manifest: `nsh package --target ios` (a signed .ipa) and `--target android
-# --abi arm64-v8a` (a signed .apk).
+# manifest: `nsh package --target ios` (an .ipa, signed or not) and
+# `--target android --abi arm64-v8a` (an .apk, release- or debug-signed).
 MOBILE = {
     "ios-arm64": "ipa",
     "android-arm64": "apk",
@@ -284,10 +284,16 @@ def check_mobile(package, platform, version):
             executable = info.get("CFBundleExecutable")
             if not isinstance(executable, str) or "/" in executable or executable in ("", ".", ".."):
                 fail(f"{package.name}'s Info.plist names no executable")
-            for required in (f"{app}/{executable}", f"{app}/embedded.mobileprovision",
-                             f"{app}/_CodeSignature/CodeResources"):
-                if required not in names:
-                    fail(f"{package.name} has no {required} (an unsigned or foreign .ipa)")
+            if f"{app}/{executable}" not in names:
+                fail(f"{package.name} has no {app}/{executable}")
+            # Signed with the release's profile, or not at all (a release
+            # without the iOS signing secrets ships the app unsigned): a
+            # profile without a signature, or the reverse, is a broken .ipa.
+            signature = [f"{app}/embedded.mobileprovision", f"{app}/_CodeSignature/CodeResources"]
+            present = [name for name in signature if name in names]
+            if present and len(present) != len(signature):
+                fail(f"{package.name} is partly signed: it has {present[0]} but not "
+                     f"{next(name for name in signature if name not in names)}")
             if info.get("CFBundleIdentifier") != APP_ID or info.get("CFBundleShortVersionString") != version:
                 fail(f"{package.name} holds {info.get('CFBundleIdentifier')} "
                      f"{info.get('CFBundleShortVersionString')}, not {APP_ID} {version}")
@@ -381,7 +387,7 @@ def main(argv=None):
     verify_parser.add_argument("directory", type=pathlib.Path)
     verify_parser.add_argument("--version", required=True)
     verify_parser.add_argument("--skip-mobile", action="append", default=[], metavar="PLATFORM",
-                               help="leave out a mobile package (dry runs without its signing secrets)")
+                               help="leave out a mobile package (a local check of a partial set)")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
