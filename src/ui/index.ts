@@ -51,6 +51,7 @@ export { ControlledContextMenu, ChoiceDialog, type ControlledContextMenuProps, t
 export type { TextareaRef, IconName, ControlSize, ButtonVariant } from "nsh-omarchy";
 export { SplitHandle, resizedSize, SPLIT_STEP, type SplitHandleProps } from "./SplitHandle";
 export { PickerRow, type PickerRowProps } from "./PickerRow";
+export { SwipeRow, swipeOutcome, SWIPE_COMMIT, type SwipeRowProps, type SwipeAction } from "./SwipeRow";
 export { TextEditor, type TextEditorProps } from "./TextEditor";
 // Content renderers and refs features need without reaching past ui.
 export { TextView, type TextViewImage, type TextViewRef, type TextViewStyles } from "nsh/base";

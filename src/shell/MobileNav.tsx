@@ -16,6 +16,8 @@ import { Animated, batch, cleanup, Easing, effect, PanResponder, reduceMotion, s
 import { app } from "../app/store";
 import { accountDetail, chosenName, mailboxStore, labelIdOfMailbox, switcherOpen, UNIFIED_LABEL } from "../features/mailbox";
 import { chooseMailbox } from "../app/bootstrap";
+import { listStore } from "../features/list";
+import { actionName } from "../mail/listModel";
 import { badgeText, type Label } from "../mail/labels";
 import type { MailboxEntry } from "../mail/mailboxes";
 import { hasCommand, keyReport, registerCommand, registerEscape, runCommand } from "../keys/commands";
@@ -85,6 +87,8 @@ export function MobileNavBar(props: MobileNavBarProps) {
   const canBack = () => props.body === "reader" || (props.body === "page" && app.nav().length > 1);
   const roots = () => props.body === "list" || props.body === "calendar";
   const listTools = () => props.body === "list" && ready();
+  // Ticking rows (a long press on one): the bar counts them and offers Done, as iOS Mail.
+  const selecting = () => props.body === "list" && app.checked().length > 0;
   const searchShown = () => searchOpen() && props.body === "list";
   const cancelSearch = () =>
     batch(() => {
@@ -122,10 +126,10 @@ export function MobileNavBar(props: MobileNavBarProps) {
               view that switches what it shows ("Inbox ⌄"); it opens a sheet,
               which a sidebar glyph would not say. */}
           <If
-            when={roots() && ready() && props.body === "list"}
+            when={!selecting() && roots() && ready() && props.body === "list"}
             else={
               <Text testID="mobile-title" role="header" class={cx(TYPE.lg, "font-semibold text-bright line-clamp-1")}>
-                {titleFor(props.body)}
+                {selecting() ? selectionStatus(app.checked().length) : titleFor(props.body)}
               </Text>
             }
           >
@@ -133,7 +137,12 @@ export function MobileNavBar(props: MobileNavBarProps) {
           </If>
         </View>
         <View class={cx("flex-row items-center justify-end", sizedBox("w-[96px]", "w", 96))}>
-          <GlassGroup>
+          <If when={selecting()}>
+            <GlassGroup>
+              <ToolButton testID="mobile-selection-done" label="Done" size="large" onPress={() => listStore.clearChecks()} />
+            </GlassGroup>
+          </If>
+          <GlassGroup class={selecting() ? "hidden" : ""}>
           <If when={listTools()}>
             <ToolButton
               testID="mobile-search"
@@ -315,10 +324,13 @@ export function MobileToolbar(props: MobileToolbarProps) {
   const shown = () => props.actions || notice() !== "";
   return (
     <If when={shown()}>
+      <If when={props.actions && selecting()}>
+        <SelectionToolbar />
+      </If>
       <View
         testID="mobile-toolbar"
         // No rule over it: Check mail and Compose float on Liquid Glass, as iOS 26 draws a toolbar.
-        class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-2 px-2")}
+        class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-2 px-2", props.actions && selecting() ? "hidden" : "")}
       >
         <View class={cx(sizedBox("w-[48px]", "w", 48), "flex-row")}>
           <If when={props.actions}>
@@ -367,6 +379,31 @@ export function MobileToolbar(props: MobileToolbarProps) {
         </View>
       </View>
     </If>
+  );
+}
+
+/** The bottom toolbar while rows are ticked: the selection's actions as
+ * 44pt glass buttons, replacing Check mail and Compose (iOS Mail's edit
+ * toolbar). Each is also a key and in each row's swipe or menu. */
+function SelectionToolbar() {
+  const tool = (testID: string, icon: IconKey, label: string, run: () => void) => (
+    <ToolButton testID={testID} icon={icon} iconOnly label={label} size="large" onPress={run} />
+  );
+  return (
+    <View
+      testID="mobile-selection-toolbar"
+      role="toolbar"
+      accessibilityLabel="Actions on the selection"
+      class={cx(sizedBox("h-11", "h", 44), "flex-row items-center justify-center px-2")}
+    >
+      <GlassGroup>
+        {tool("mobile-selection-archive", "archive", actionName(listStore.keyAction("archive")) || "Archive", () => listStore.actSlot("archive"))}
+        {tool("mobile-selection-trash", "trash", actionName(listStore.keyAction("trash")) || "Trash", () => listStore.actSlot("trash"))}
+        {tool("mobile-selection-read", "read", "Mark read", () => listStore.act("markRead"))}
+        {tool("mobile-selection-unread", "unread", "Mark unread", () => listStore.act("markUnread"))}
+        {tool("mobile-selection-star", "star", listStore.keyAction("star") === "unstar" ? "Unstar" : "Star", () => listStore.actSlot("star"))}
+      </GlassGroup>
+    </View>
   );
 }
 

@@ -6,12 +6,13 @@
 // the row's id, so a cell reused for another message shows that message's
 // state. Every row has the same height; quick actions overlay the trailing
 // metadata in place, so text never moves when they appear.
-import { signal, Text, untracked, View } from "nsh";
+import { platform, signal, Text, untracked, View } from "nsh";
+import { Haptics } from "nsh/mobile";
 import { app } from "../../app/store";
 import type { Summary } from "../../mail/listModel";
 import * as M from "../../mail/listModel";
 import { rowIsConversation } from "../../mail/unified";
-import { Checkbox, Icon, ControlledContextMenu, ListRow, listRowHeight, cx, scaled, ShortcutTooltip, type RowQuickAction, TEXT } from "../../ui";
+import { Checkbox, Icon, ControlledContextMenu, ListRow, listRowHeight, cx, scaled, ShortcutTooltip, SwipeRow, touchUI, type RowQuickAction, type SwipeAction, TEXT } from "../../ui";
 import { messageDrag } from "../mailbox/drag";
 import { RowMenu } from "./RowMenu";
 import { listStore } from "./store";
@@ -90,6 +91,35 @@ export function MessageRow(props: MessageRowProps) {
     return actions;
   };
 
+  // A phone's row: swipes for the common actions (as Mail), a long press to
+  // start ticking rows, and a tap that ticks while ticking. The pointer's
+  // drag to the sidebar, middle click and right-click menu are the desktop's.
+  const touch = touchUI();
+  const readSwipe = (): SwipeAction => {
+    const unread = row().unread;
+    return {
+      name: "read",
+      label: unread ? "Read" : "Unread",
+      icon: unread ? "read" : "unread",
+      tone: "primary",
+      onPerform: () => listStore.act(unread ? "markRead" : "markUnread", [untracked(id)]),
+    };
+  };
+  const trashSwipe = (): SwipeAction => ({
+    name: "trash",
+    // Short under the glyph: "Trash", or "Restore" in the trash.
+    label: trashVerb() === "untrash" ? "Restore" : "Trash",
+    icon: trashVerb() === "untrash" ? "undo" : "trash",
+    tone: trashVerb() === "untrash" ? "primary" : "danger",
+    removes: true,
+    onPerform: () => listStore.act(untracked(trashVerb), [untracked(id)]),
+  });
+  function longPress() {
+    if (untracked(selectionMode)) return;
+    if (!platform.desktop) Haptics.selection();
+    listStore.toggleCheck(untracked(id));
+  }
+
   const label = () => {
     const parts = [row().unread ? "Unread" : "", M.senderText(row()), row().subject || "(no subject)", row().time];
     if (row().starred) parts.push("starred");
@@ -99,6 +129,10 @@ export function MessageRow(props: MessageRowProps) {
   };
 
   function press(e: { modifiers: { control: boolean; platform: boolean; shift: boolean } }) {
+    if (touch && untracked(selectionMode)) {
+      listStore.toggleCheck(untracked(id));
+      return;
+    }
     if (e.modifiers.control || e.modifiers.platform) {
       listStore.toggleCheck(id());
       return;
@@ -116,6 +150,98 @@ export function MessageRow(props: MessageRowProps) {
       .map((r) => ({ id: r.id, unread: r.unread, starred: r.starred, labelIds: r.labelIds }));
   }
 
+  const rowView = (
+    <ListRow
+      testID={"message-row-" + props.index()}
+      role="row"
+      fixedHeight
+      flush
+      // Ticking rows (Qt's selection mode): the checkbox ends the title line on
+      // every row, always shown; otherwise `quickActions` overlay the metadata.
+      accessibilityLabel={label()}
+      overline={M.senderText(row())}
+      meta={
+        <>
+          <If when={app.unified() && !!row().sourceLabel}>
+            <View
+              testID={"message-row-" + props.index() + "-source"}
+              tooltip={<ShortcutTooltip label={String(row().sourceLabel ?? "")} />}
+              style={{ maxWidth: sourceLabelCap(listWidth()) }}
+              class="shrink-0 min-w-0 self-center"
+            >
+              <Text class={cx(TEXT.caption, "line-clamp-1")}>{String(row().sourceLabel ?? "")}</Text>
+            </View>
+          </If>
+          {/* A starred row keeps a quiet mark on the trailing spine, named for screen
+              readers (as Qt, not while ticking rows). */}
+          <If when={caps().star && row().starred && !selectionMode()}>
+            <Icon name="star" filled size={scaled(12)} label="Starred" class="text-primary" />
+          </If>
+        </>
+      }
+      threadCount={rowIsConversation(row()) ? count() : 0}
+      time={row().time}
+      timeTooltip={<ShortcutTooltip label={M.fullTime(row().date)} />}
+      title={row().subject || "(no subject)"}
+      detail={row().snippet}
+      unread={row().unread}
+      // As Qt's MessageRow: one fill for the reader's row, the cursor, checked
+      // rows and the menu's row (so ListRow's cursor bar stays off; hover is its own wash).
+      selected={filled()}
+      checked={checked()}
+      onPress={press}
+      onLongPress={touch ? longPress : undefined}
+      onMouseUp={(e) => {
+        if (e.button === "middle" && caps().archive) listStore.actSlot("archive", [id()]);
+      }}
+      onMouseEnter={() => hoveredId.set(id())}
+      onMouseLeave={() => {
+        if (untracked(hoveredId) === id()) hoveredId.set("");
+      }}
+      onMouseMove={(e) => {
+        if (messageDrag.active()) messageDrag.move(e.pagePosition);
+      }}
+      panActivation={touch ? undefined : { activeOffsetX: 12, failOffsetY: 10 }}
+      onPanStart={touch ? undefined : () => messageDrag.begin(dragRows())}
+      onPanEnd={touch ? undefined : (e) => {
+        if (e.cancelled) {
+          messageDrag.cancel();
+          return;
+        }
+        messageDrag.move({ x: e.origin.x + e.translation.x, y: e.origin.y + e.translation.y });
+        const target = messageDrag.end();
+        if (!target) return;
+        const ids = M.reachedIds(untracked(() => app.checked()), untracked(id));
+        listStore.act(target.kind === "label" ? M.MOVE_PREFIX + target.key : target.verb, ids);
+      }}
+      // Quick actions over the trailing metadata: ListRow shows them while the row
+      // is hovered, selected or focused, for the pointer (no Tab stops); screen
+      // readers get them as the row's actions. Each is also in the row menu and
+      // the keymap (e, d, s). Ticking rows show the checkbox instead.
+      quickActions={selectionMode() ? undefined : quickActions()}
+      // A phone has no hover: the swipes and the selection bar replace the lane;
+      // screen readers keep the row's actions.
+      laneHidden={touch}
+      actions={
+        <If when={selectionMode()}>
+          {/* A zero-height box centred on the title's line: the checkbox is taller
+              than the line and must not push the row's three lines apart. */}
+          <View
+            class="h-0 justify-center"
+            tooltip={<ShortcutTooltip label="Select · ctrl+click toggles; shift+click selects or clears a range" shortcut="x" />}
+          >
+            <Checkbox
+              label=""
+              accessibilityLabel={"Select " + (row().subject || "message")}
+              checked={checked()}
+              onChange={() => listStore.toggleCheck(untracked(id))}
+            />
+          </View>
+        </If>
+      }
+    />
+  );
+
   return (
     // Controlled by the message's identity: a recycled cell showing another
     // message is closed, since its id is no longer the menu's target.
@@ -127,92 +253,20 @@ export function MessageRow(props: MessageRowProps) {
         else if (untracked(() => listStore.menuTarget()) === own) listStore.setMenuTarget("");
       }}
       menu={<RowMenu />}
+      // A phone's long press ticks the row instead (the selection bar has the actions).
+      disabled={touch}
     >
-        <ListRow
-          testID={"message-row-" + props.index()}
-          role="row"
-          fixedHeight
-          flush
-          // Ticking rows (Qt's selection mode): the checkbox ends the title line on
-          // every row, always shown; otherwise `quickActions` overlay the metadata.
-          accessibilityLabel={label()}
-          overline={M.senderText(row())}
-          meta={
-            <>
-              <If when={app.unified() && !!row().sourceLabel}>
-                <View
-                  testID={"message-row-" + props.index() + "-source"}
-                  tooltip={<ShortcutTooltip label={String(row().sourceLabel ?? "")} />}
-                  style={{ maxWidth: sourceLabelCap(listWidth()) }}
-                  class="shrink-0 min-w-0 self-center"
-                >
-                  <Text class={cx(TEXT.caption, "line-clamp-1")}>{String(row().sourceLabel ?? "")}</Text>
-                </View>
-              </If>
-              {/* A starred row keeps a quiet mark on the trailing spine, named for screen
-                  readers (as Qt, not while ticking rows). */}
-              <If when={caps().star && row().starred && !selectionMode()}>
-                <Icon name="star" filled size={scaled(12)} label="Starred" class="text-primary" />
-              </If>
-            </>
-          }
-          threadCount={rowIsConversation(row()) ? count() : 0}
-          time={row().time}
-          timeTooltip={<ShortcutTooltip label={M.fullTime(row().date)} />}
-          title={row().subject || "(no subject)"}
-          detail={row().snippet}
-          unread={row().unread}
-          // As Qt's MessageRow: one fill for the reader's row, the cursor, checked
-          // rows and the menu's row (so ListRow's cursor bar stays off; hover is its own wash).
-          selected={filled()}
-          checked={checked()}
-          onPress={press}
-          onMouseUp={(e) => {
-            if (e.button === "middle" && caps().archive) listStore.actSlot("archive", [id()]);
-          }}
-          onMouseEnter={() => hoveredId.set(id())}
-          onMouseLeave={() => {
-            if (untracked(hoveredId) === id()) hoveredId.set("");
-          }}
-          onMouseMove={(e) => {
-            if (messageDrag.active()) messageDrag.move(e.pagePosition);
-          }}
-          panActivation={{ activeOffsetX: 12, failOffsetY: 10 }}
-          onPanStart={() => messageDrag.begin(dragRows())}
-          onPanEnd={(e) => {
-            if (e.cancelled) {
-              messageDrag.cancel();
-              return;
-            }
-            messageDrag.move({ x: e.origin.x + e.translation.x, y: e.origin.y + e.translation.y });
-            const target = messageDrag.end();
-            if (!target) return;
-            const ids = M.reachedIds(untracked(() => app.checked()), untracked(id));
-            listStore.act(target.kind === "label" ? M.MOVE_PREFIX + target.key : target.verb, ids);
-          }}
-          // Quick actions over the trailing metadata: ListRow shows them while the row
-          // is hovered, selected or focused, for the pointer (no Tab stops); screen
-          // readers get them as the row's actions. Each is also in the row menu and
-          // the keymap (e, d, s). Ticking rows show the checkbox instead.
-          quickActions={selectionMode() ? undefined : quickActions()}
-          actions={
-            <If when={selectionMode()}>
-              {/* A zero-height box centred on the title's line: the checkbox is taller
-                  than the line and must not push the row's three lines apart. */}
-              <View
-                class="h-0 justify-center"
-                tooltip={<ShortcutTooltip label="Select · ctrl+click toggles; shift+click selects or clears a range" shortcut="x" />}
-              >
-                <Checkbox
-                  label=""
-                  accessibilityLabel={"Select " + (row().subject || "message")}
-                  checked={checked()}
-                  onChange={() => listStore.toggleCheck(untracked(id))}
-                />
-              </View>
-            </If>
-          }
-        />
+      {touch ? (
+        <SwipeRow
+          testID={"message-row-" + props.index() + "-swipe"}
+          resetKey={id()}
+          disabled={selectionMode()}
+          leading={readSwipe()}
+          trailing={trashSwipe()}
+        >
+          {rowView}
+        </SwipeRow>
+      ) : rowView}
     </ControlledContextMenu>
   );
 }
