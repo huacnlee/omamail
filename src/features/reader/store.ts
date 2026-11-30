@@ -815,6 +815,7 @@ async function runUnsubscribe(confirm: (target: string) => Promise<boolean>) {
 
 /** What the button says, and the sentence beside it (Unsubscribe.js). */
 const unsubscribeLabel = computed(() => (unsubscribeDone() !== "" ? "" : String(Unsub.label(unsubscribe(), canSend()) || "")));
+const unsubscribeShortDetail = computed(() => (unsubscribeDone() !== "" ? "" : String(Unsub.shortExplanation(unsubscribe(), canSend()) || "")));
 const unsubscribeDetail = computed(() => (unsubscribeDone() !== "" ? unsubscribeDone() : String(Unsub.explanation(unsubscribe(), canSend()) || "")));
 
 // ------------------------------------------------------------------ invitations
@@ -1219,6 +1220,7 @@ export const reader = {
   // Unsubscribe
   unsubscribeLabel,
   unsubscribeDetail,
+  unsubscribeShortDetail,
   unsubscribing: () => unsubscribing(),
   runUnsubscribe,
   // Invitation

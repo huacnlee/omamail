@@ -80,7 +80,8 @@ const notices = computed<NoticeItem[]>(() => {
   if (reader.tooHeavy()) {
     out.push({
       id: "heavy", tone: "warning", text: "Showing the plain text: this message is heavy enough to stall the shell",
-      action: { label: "Show anyway", onPress: () => reader.forceRich() },
+      shortText: "Too large: plain text shown",
+      action: { label: "Show anyway", shortLabel: "Show", onPress: () => reader.forceRich() },
     });
   }
   if (reader.readingEmpty()) {
@@ -89,14 +90,17 @@ const notices = computed<NoticeItem[]>(() => {
   if (!reader.loading() && reader.painted() && reader.body().source === "" && !reader.hasHtml() && reader.attachments().length === 0) {
     out.push({
       id: "no-text", tone: "info", text: "This message has no text to show",
-      action: reader.canOpenOnWeb() ? { label: "Open on the web...", onPress: () => void listStore.openInBrowser(reader.id()) } : undefined,
+      shortText: "No text to show",
+      action: reader.canOpenOnWeb() ? { label: "Open on the web...", shortLabel: "Web...", onPress: () => void listStore.openInBrowser(reader.id()) } : undefined,
     });
   }
   if (reader.shownMode() !== "plain" && !reader.remoteAllowed() && reader.blockedCount() > 0) {
     out.push({
       id: "blocked-images", tone: "info", icon: "eyeOff", text: blockedText(reader.blockedCount()),
-      secondaryAction: { label: "Show images", onPress: () => reader.showMessageImages() },
-      action: { label: "Always show", onPress: () => reader.alwaysShowImages() },
+      // On a phone: the count, and the two answers in a word each; screen readers hear the whole.
+      shortText: reader.blockedCount() === 1 ? "1 blocked" : reader.blockedCount() + " blocked",
+      secondaryAction: { label: "Show images", shortLabel: "Show", onPress: () => reader.showMessageImages() },
+      action: { label: "Always show", shortLabel: "Always", onPress: () => reader.alwaysShowImages() },
     });
   }
   if (reader.remoteAllowed() && reader.remoteLoading()) {
@@ -110,6 +114,7 @@ const notices = computed<NoticeItem[]>(() => {
     const label = reader.unsubscribeLabel();
     out.push({
       id: "unsubscribe", tone: "info", icon: "unsubscribe", text: detail,
+      shortText: reader.unsubscribeShortDetail() || undefined,
       action: label !== "" ? {
         label, busy: reader.unsubscribing(), busyLabel: "Unsubscribing...",
         onPress: () => void reader.runUnsubscribe(confirmLink),
