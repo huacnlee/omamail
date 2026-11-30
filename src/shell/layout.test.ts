@@ -15,6 +15,15 @@ test("the mode follows the mail area's width", () => {
   expect(layout.modeFor(1100, 400)).toBe("compact");
 });
 
+test("a phone's window is compact on its side too; a tablet's and a desktop's follow the width", () => {
+  expect(layout.phoneWindow(874, 402, true)).toBe(true);
+  expect(layout.phoneWindow(402, 874, true)).toBe(true);
+  expect(layout.phoneWindow(1194, 834, true)).toBe(false); // an iPad on its side
+  expect(layout.phoneWindow(874, 402, false)).toBe(false); // a short desktop window
+  expect(layout.modeFor(956, 0, 16 / 14, true)).toBe("compact");
+  expect(layout.modeFor(956, 0, 16 / 14, false)).toBe("medium");
+});
+
 test("pane widths clamp and default", () => {
   expect(layout.sidebarWidthFor(0, false)).toBe(184);
   expect(layout.sidebarWidthFor(50, false)).toBe(140);

@@ -25,7 +25,7 @@ import { ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, touchU
 import { Header } from "./Header";
 import { EdgeSwipeBack, MobileNavBar, MobileToolbar } from "./MobileNav";
 import { migrateLegacyMailClient, startLaunchLinks } from "./launch";
-import { bodyFor, LIST, listWidthFor, modeFor, SIDEBAR, sidebarVisible, sidebarWidthFor, type BodyState } from "./layout";
+import { bodyFor, LIST, listWidthFor, modeFor, phoneWindow, SIDEBAR, sidebarVisible, sidebarWidthFor, type BodyState } from "./layout";
 import { animateNextLayout } from "./motion";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { hidesOnClose } from "./windowFocus";
@@ -68,7 +68,15 @@ export function Shell(props: ShellProps) {
     app.toggleSidebar();
   });
 
-  const mode = () => modeFor(windowSize().width, keyReport().assistantWidth ?? 0, uiScale());
+  // A phone keeps its one column on its side too: three columns at a
+  // landscape phone's width leave no pane room to read.
+  const mode = () =>
+    modeFor(
+      windowSize().width,
+      keyReport().assistantWidth ?? 0,
+      uiScale(),
+      phoneWindow(windowSize().width, windowSize().height, touchUI()),
+    );
   const state = (): BodyState => ({
     mode: mode(),
     showPage: app.showPage(),

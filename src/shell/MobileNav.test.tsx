@@ -123,6 +123,37 @@ test("Settings is a pushed screen: its bar has Back and a title, and Back return
   expect(app.shows("id:mobile-back")).toBe(false);
 });
 
+test("the calendar's bar has Back to the mailbox, which returns to the list", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:app-menu-button");
+  await app.press("id:app-menu-button");
+  await app.waitFor("id:app-menu-calendar");
+  await app.press("id:app-menu-calendar");
+  await app.waitUntil(() => title(app) === "Calendar");
+  await app.waitFor("id:mobile-back");
+  expect(app.accessibility("id:mobile-back")?.name).toBe("Back to Inbox");
+  await app.press("id:mobile-back");
+  await app.waitUntil(() => title(app) === "Inbox");
+  expect(app.shows("id:mobile-back")).toBe(false);
+  expect(app.shows("id:list-pane")).toBe(true);
+});
+
+test("a phone on its side keeps the one-column layout instead of three panes", async () => {
+  // An iPhone 17 Pro in landscape: wider than the compact line (760 x 16/14), but phone-sized.
+  const app = await open("../../App.tsx", {
+    modules: backend(JANE),
+    platform: "ios",
+    width: 874,
+    height: 402,
+    safeArea: { left: 59, right: 59, bottom: 21 },
+  });
+  await app.waitFor("id:mobile-nav-bar");
+  expect(app.shows("id:sidebar-pane")).toBe(false);
+  expect(app.shows("id:reader-pane")).toBe(false);
+  expect(app.shows("id:list-pane")).toBe(true);
+  expect(app.shows("id:mobile-toolbar")).toBe(true);
+});
+
 test("Compose on the toolbar opens a draft, which brings its own bar", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
   await app.waitFor("id:mobile-compose");
