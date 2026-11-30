@@ -120,3 +120,15 @@ test("a phone's toast spans the screen less its gutters, clear of the toolbar, w
   await app.press("id:show-error");
   await app.waitFor("id:toast-error-close");
 });
+
+// A detached compose window mounts its own Toaster; closing it must leave the
+// main window's Toaster working for the rest of the session (#558).
+test("toasts still show after a second Toaster unmounts", async () => {
+  const app = await open(APP, OPTIONS);
+  await app.press("id:mount-second");
+  await app.press("id:unmount-second");
+  await app.clock!.runFor(100);
+  await app.press("id:show-info");
+  await app.waitFor("text:Settings saved");
+  expect(app.count("text:Settings saved")).toBe(1);
+});

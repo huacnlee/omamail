@@ -10,6 +10,8 @@ import { setThemeMode, startTheme } from "../theme";
 import { dismissToast, toast, Toaster } from "../Toast";
 
 const actions = signal(0);
+/** A second Toaster, as a detached compose window mounts (toast.test.tsx). */
+const second = signal(false);
 
 function Act(props: { id: string; label: string; onPress: () => void }) {
   return (
@@ -31,6 +33,8 @@ function Controls() {
       <Act id="dismiss-error" label="Dismiss error" onPress={() => dismissToast("error")} />
       <Act id="show-action" label="Action" onPress={() => toast({ id: "undo", title: "Message sent", action: { label: "Undo", onAction: () => actions.set(actions() + 1) }, timeout: null })} />
       <Act id="show-omarchy" label="Omarchy" onPress={() => omToast({ id: "om", title: "Omarchy saved", description: "Omarchy restart", timeout: null })} />
+      <Act id="mount-second" label="Second Toaster" onPress={() => second.set(true)} />
+      <Act id="unmount-second" label="No second Toaster" onPress={() => second.set(false)} />
       <Text testID="actions" class="text-xs text-foreground">{`Actions: ${actions()}`}</Text>
     </View>
   );
@@ -47,6 +51,9 @@ mount(() => {
             <Controls />
           </View>
           <Toaster />
+          <If when={second()}>
+            <Toaster />
+          </If>
           <OmToaster />
         </>
       )}

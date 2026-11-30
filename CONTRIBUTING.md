@@ -302,7 +302,7 @@ The branch push triggers **Release** (`.github/workflows/release.yml`):
 4. `omarchy/scripts/release.py verify` checks the exact asset set (the mobile packages included), `SHA256SUMS`, the manifest (exactly the desktop platforms) and its signature. CI then tags `v0.13.0`, creates a draft release, downloads and verifies it, publishes it, and verifies the public downloads again.
 5. CI starts **Pages**, which serves the website's installers. Pages redeploys only once the latest release has the NSH archives, so merging installer changes never leaves the site's install commands pointing at a release they cannot install.
 
-Merge the release PR once it has published and its checks pass.
+Merge the release PR once it has published and its checks pass. If it is merged earlier, the run still publishes when the merged PR's head is the run's revision; a release branch that moved, or was deleted without that merge, refuses to publish and names the revision to push it back at before re-running the failed jobs.
 
 - Keep main's ruleset active without an always-on bypass. Every update, including a release, goes through a PR.
 - Never tag by hand or delete an existing release tag to reuse its version. If publication fails after the tag was pushed, inspect the tag, draft or release, then publish a new version.

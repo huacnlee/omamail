@@ -404,6 +404,25 @@ async fn serve_lease(
     Ok(())
 }
 
+/// Binds the lease socket readable and writable by its owner only (0600),
+/// whatever the umask: a connection receives the OpenCode password.
+fn bind_private(socket: &std::path::Path) -> Result<UnixListener> {
+    use std::os::unix::fs::PermissionsExt;
+    let listener = UnixListener::bind(socket).map_err(|_| "agent_server_unavailable")?;
+    if std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600)).is_err() {
+        let _ = std::fs::remove_file(socket);
+        return Err("agent_unsafe_storage");
+    }
+    Ok(listener)
+}
+
+/// Whether the peer runs as `uid`. The socket's directory and mode already
+/// keep other users out; this refuses one that reaches it anyway before the
+/// password is written.
+fn same_user(stream: &UnixStream, uid: u32) -> bool {
+    stream.peer_cred().is_ok_and(|cred| cred.uid() == uid)
+}
+
 pub async fn serve() -> Result<()> {
     let directory = directory()?;
     let root = crate::cache::directories(&directory, &[], false)?.ok_or("agent_unsafe_storage")?;
@@ -483,7 +502,7 @@ pub async fn serve() -> Result<()> {
         .as_str()
         .ok_or("agent_server_invalid")?
         .to_owned();
-    let listener = UnixListener::bind(&socket).map_err(|_| "agent_server_unavailable")?;
+    let listener = bind_private(&socket)?;
     let active = Arc::new(AtomicUsize::new(0));
     let reply = json!({"version":1,"url":url,"password":password}).to_string() + "\n";
     let mut idle = std::time::Instant::now();
@@ -496,6 +515,9 @@ pub async fn serve() -> Result<()> {
             _ = stopped.recv() => break,
             connection = listener.accept() => {
                 let (stream, _) = connection.map_err(|_| "agent_server_unavailable")?;
+                if !same_user(&stream, unsafe { libc::geteuid() }) {
+                    continue;
+                }
                 let active = active.clone();
                 let reply = reply.clone();
                 let stop = stop.clone();
@@ -522,4 +544,40 @@ pub async fn serve() -> Result<()> {
     // Group's destructor kills and reaps while its PID identity is reserved.
     drop(group);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Temp(PathBuf);
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// The lease socket hands out the OpenCode password: other users must not
+    /// be able to open it, nor be served if they reach it anyway (#558).
+    #[tokio::test]
+    async fn lease_socket_is_owner_only_and_refuses_other_users() {
+        let dir = std::env::temp_dir().join(format!("omamail-sock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).unwrap();
+        let temp = Temp(dir);
+        let socket = temp.0.join("server.sock");
+        let previous = unsafe { libc::umask(0o022) };
+        let listener = bind_private(&socket);
+        unsafe { libc::umask(previous) };
+        let listener = listener.unwrap();
+        let metadata = std::fs::symlink_metadata(&socket).unwrap();
+        assert!(metadata.file_type().is_socket());
+        assert_eq!(metadata.mode() & 0o777, 0o600, "mode {:o}", metadata.mode());
+
+        let _client = UnixStream::connect(&socket).await.unwrap();
+        let (server, _) = listener.accept().await.unwrap();
+        let uid = unsafe { libc::geteuid() };
+        assert!(same_user(&server, uid));
+        assert!(!same_user(&server, uid.wrapping_add(1)));
+    }
 }
