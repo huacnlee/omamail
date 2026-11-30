@@ -8,15 +8,18 @@
       two Cargo.lock files and the plugin's manifest.json.
   release.py checksums DIR
       Writes DIR/SHA256SUMS over the release assets.
-  release.py verify DIR --version VERSION [--root DIR]
-      Checks DIR holds exactly the release's assets: the three archives
+  release.py verify DIR --version VERSION [--skip-mobile PLATFORM]... [--root DIR]
+      Checks DIR holds exactly the release's assets: the desktop archives
       `nsh package` makes, the signed update manifest (whose archive URLs
-      name this version's release), the installers and SHA256SUMS, each
-      matching the others.
+      name this version's release), the iOS and Android packages, the
+      installers and SHA256SUMS, each matching the others. `--skip-mobile`
+      (a dry run without a platform's signing secrets) leaves one mobile
+      package out; a published release never passes it.
 
 `verify` checks the manifest's signature against nsh.json's
 `updater.publicKey` with the `cryptography` package; it is what the app does
-before it trusts an update.
+before it trusts an update. The updater is desktop only: the manifest must
+name exactly the desktop platforms, never the mobile packages.
 """
 import argparse
 import base64
@@ -24,7 +27,9 @@ import hashlib
 import io
 import json
 import pathlib
+import plistlib
 import re
+import struct
 import sys
 import tarfile
 import zipfile
@@ -41,6 +46,13 @@ PLATFORMS = {
     "linux-x86_64": "tar.gz",
     "linux-aarch64": "tar.gz",
     "windows-x86_64": "zip",
+}
+# Mobile packages, published beside the archives but never in the update
+# manifest: `nsh package --target ios` (a signed .ipa) and `--target android
+# --abi arm64-v8a` (a signed .apk).
+MOBILE = {
+    "ios-arm64": "ipa",
+    "android-arm64": "apk",
 }
 INSTALLERS = ("install.sh", "install.ps1")
 # nsh-updater's signature framing (crates/nsh-updater/src/lib.rs, CONTEXT).
@@ -61,8 +73,14 @@ def archives(version):
     return {f"{NAME.lower()}-{version}-{platform}.{ext}": platform for platform, ext in PLATFORMS.items()}
 
 
-def release_assets(version):
-    return sorted([*archives(version), "latest.json", "latest.json.sig", *INSTALLERS, "SHA256SUMS"])
+def mobile_packages(version, skip=()):
+    return {f"{NAME.lower()}-{version}-{platform}.{ext}": platform
+            for platform, ext in MOBILE.items() if platform not in skip}
+
+
+def release_assets(version, skip_mobile=()):
+    return sorted([*archives(version), *mobile_packages(version, skip_mobile),
+                   "latest.json", "latest.json.sig", *INSTALLERS, "SHA256SUMS"])
 
 
 # Versioned files: (path, pattern whose group 2 is the version).
@@ -201,6 +219,91 @@ def app_json_in(archive, platform):
     return json.loads(contents[inner])
 
 
+def zip_names(package):
+    """A mobile package's entries, after checking none leaves the archive."""
+    try:
+        archive = zipfile.ZipFile(package)
+    except zipfile.BadZipFile:
+        fail(f"{package.name} is not a zip archive")
+    names = archive.namelist()
+    for name in names:
+        parts = pathlib.PurePosixPath(name).parts
+        if not parts or ".." in parts or name.startswith("/") or "\\" in name:
+            fail(f"{package.name} has an unsafe entry: {name!r}")
+    return archive, set(names)
+
+
+def manifest_strings(data):
+    """The string pool of a compiled AndroidManifest.xml (binary XML)."""
+    try:
+        kind, header, _ = struct.unpack_from("<HHI", data, 0)
+        if kind != 0x0003:
+            fail("AndroidManifest.xml is not compiled XML")
+        offset = header
+        kind, header, size, count, _, flags, start, _ = struct.unpack_from("<HHIIIIII", data, offset)
+        if kind != 0x0001:
+            fail("AndroidManifest.xml has no string pool")
+        offsets = struct.unpack_from(f"<{count}I", data, offset + header)
+        strings = set()
+        for item in offsets:
+            at = offset + start + item
+            if flags & 0x100:  # UTF-8: character count, byte count, bytes
+                at += 2 if data[at] & 0x80 else 1
+                length = data[at]
+                if length & 0x80:
+                    length = ((length & 0x7F) << 8) | data[at + 1]
+                    at += 1
+                at += 1
+                strings.add(data[at:at + length].decode("utf-8"))
+            else:  # UTF-16: unit count, then units
+                (length,) = struct.unpack_from("<H", data, at)
+                at += 2
+                if length & 0x8000:
+                    (low,) = struct.unpack_from("<H", data, at)
+                    length = ((length & 0x7FFF) << 16) | low
+                    at += 2
+                strings.add(data[at:at + 2 * length].decode("utf-16-le"))
+        return strings
+    except (struct.error, IndexError, UnicodeDecodeError):
+        fail("AndroidManifest.xml is malformed")
+
+
+def check_mobile(package, platform, version):
+    archive, names = zip_names(package)
+    with archive:
+        if platform.startswith("ios"):
+            app = f"Payload/{NAME}.app"
+            if any(not name.startswith("Payload/") for name in names):
+                fail(f"{package.name} has entries outside Payload/")
+            if f"{app}/Info.plist" not in names:
+                fail(f"{package.name} has no {app}/Info.plist")
+            try:
+                info = plistlib.loads(archive.read(f"{app}/Info.plist"))
+            except (plistlib.InvalidFileException, ValueError) as error:
+                fail(f"{package.name}'s Info.plist is unreadable ({error})")
+            executable = info.get("CFBundleExecutable")
+            if not isinstance(executable, str) or "/" in executable or executable in ("", ".", ".."):
+                fail(f"{package.name}'s Info.plist names no executable")
+            for required in (f"{app}/{executable}", f"{app}/embedded.mobileprovision",
+                             f"{app}/_CodeSignature/CodeResources"):
+                if required not in names:
+                    fail(f"{package.name} has no {required} (an unsigned or foreign .ipa)")
+            if info.get("CFBundleIdentifier") != APP_ID or info.get("CFBundleShortVersionString") != version:
+                fail(f"{package.name} holds {info.get('CFBundleIdentifier')} "
+                     f"{info.get('CFBundleShortVersionString')}, not {APP_ID} {version}")
+        else:
+            for required in ("AndroidManifest.xml", "classes.dex"):
+                if required not in names:
+                    fail(f"{package.name} has no {required}")
+            if not any(name.startswith("lib/arm64-v8a/") and name.endswith(".so") for name in names):
+                fail(f"{package.name} has no arm64-v8a libraries")
+            # The pool holds the package name and versionName; the release
+            # job reads them as attributes with aapt2 before uploading.
+            strings = manifest_strings(archive.read("AndroidManifest.xml"))
+            if APP_ID not in strings or version not in strings:
+                fail(f"{package.name}'s manifest does not name {APP_ID} {version}")
+
+
 def verify_signature(manifest, signature, public_key):
     try:
         from cryptography.exceptions import InvalidSignature
@@ -214,10 +317,13 @@ def verify_signature(manifest, signature, public_key):
         fail(f"latest.json.sig does not match nsh.json's updater.publicKey ({error or 'invalid'})")
 
 
-def verify(directory, version, root):
+def verify(directory, version, root, skip_mobile=()):
     parse(version)
+    for platform in skip_mobile:
+        if platform not in MOBILE:
+            fail(f"{platform!r} is not a mobile platform ({', '.join(MOBILE)})")
     files = regular_files(directory)
-    expected = release_assets(version)
+    expected = release_assets(version, skip_mobile)
     if sorted(files) != expected:
         fail(f"release assets differ: missing {sorted(set(expected) - set(files))}, "
              f"unexpected {sorted(set(files) - set(expected))}")
@@ -231,6 +337,8 @@ def verify(directory, version, root):
         app = app_json_in(files[name], platform)
         if app.get("id") != APP_ID or app.get("version") != version:
             fail(f"{name} holds {app.get('id')} {app.get('version')}, not {APP_ID} {version}")
+    for name, platform in mobile_packages(version, skip_mobile).items():
+        check_mobile(files[name], platform, version)
     raw = files["latest.json"].read_bytes()
     if len(raw) > MAX_MANIFEST:
         fail("latest.json is too large")
@@ -272,6 +380,8 @@ def main(argv=None):
     verify_parser = commands.add_parser("verify")
     verify_parser.add_argument("directory", type=pathlib.Path)
     verify_parser.add_argument("--version", required=True)
+    verify_parser.add_argument("--skip-mobile", action="append", default=[], metavar="PLATFORM",
+                               help="leave out a mobile package (dry runs without its signing secrets)")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
@@ -283,8 +393,8 @@ def main(argv=None):
         elif args.command == "checksums":
             write_checksums(args.directory)
         elif args.command == "verify":
-            verify(args.directory, args.version, root)
-            print(f"verified {len(release_assets(args.version))} assets of {NAME} {args.version}")
+            verify(args.directory, args.version, root, args.skip_mobile)
+            print(f"verified {len(release_assets(args.version, args.skip_mobile))} assets of {NAME} {args.version}")
     except ReleaseError as error:
         print(f"release: {error}", file=sys.stderr)
         return 1
