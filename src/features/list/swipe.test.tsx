@@ -97,3 +97,34 @@ test("a desktop window keeps the hover lane and its own selection bar", async ()
   await app.hover("id:message-row-0");
   await app.waitFor("id:message-row-0-actions");
 });
+
+test("Back from a tapped message leaves the phone's list without a filled row; a key shows the cursor again", async () => {
+  const app = await open(FIXTURE, PHONE);
+  await app.waitFor("text:Ada Lovelace");
+  await app.press("id:message-row-0");
+  await app.waitFor("id:mobile-back");
+  await app.press("id:mobile-back");
+  await app.waitFor("id:mobile-back", { state: "gone" });
+  await app.waitFor("id:message-row-0");
+  // The cursor stays on the message just read, but after a tap a phone does
+  // not draw it: the row is not drawn as selected.
+  expect(app.accessibility("id:message-row-0")?.selected).toBe(false);
+  // A hardware keyboard's key draws it again: x ticks the cursor's row and x
+  // again unticks it, leaving the cursor's fill alone.
+  await app.keyboard.press("x");
+  await app.waitFor("id:mobile-selection-toolbar");
+  await app.keyboard.press("x");
+  await app.waitFor("id:mobile-selection-toolbar", { state: "gone" });
+  await app.waitUntil(() => app.accessibility("id:message-row-0")?.selected === true);
+});
+
+test("a desktop window still fills the cursor's row after the reader closes", async () => {
+  const app = await open(FIXTURE, { platform: "linux", width: 1280, height: 800 });
+  await app.waitFor("text:Ada Lovelace");
+  await app.press("id:message-row-0");
+  await app.waitFor("id:reader-subject");
+  await app.keyboard.press("escape");
+  // The reader closed: only the cursor keeps the row's fill.
+  await app.waitFor("id:reader-subject", { state: "gone" });
+  expect(app.accessibility("id:message-row-0")?.selected).toBe(true);
+});

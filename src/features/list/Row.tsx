@@ -46,9 +46,14 @@ export interface MessageRowProps {
 
 export function MessageRow(props: MessageRowProps) {
   const id = () => props.item().id;
+  const touch = touchUI();
   const row = () => props.item();
   const selected = () => app.selectedId() === id() && app.readerOpen();
-  const cursor = () => app.cursorId() === id();
+  // A touch layout draws the cursor only while a hardware keyboard drives the
+  // list: after a tap, Back from the reader leaves the cursor on the message
+  // just read, and its fill would stay on that row as if it were still open
+  // (as Mail, the list comes back plain). The next key shows it again.
+  const cursor = () => app.cursorId() === id() && (!touch || app.keyboardDriven());
   const checked = () => app.checked().includes(id());
   const menuOpen = () => listStore.menuTarget() === id();
   const selectionMode = () => app.checked().length > 0;
@@ -94,7 +99,6 @@ export function MessageRow(props: MessageRowProps) {
   // A phone's row: swipes for the common actions (as Mail), a long press to
   // start ticking rows, and a tap that ticks while ticking. The pointer's
   // drag to the sidebar, middle click and right-click menu are the desktop's.
-  const touch = touchUI();
   const readSwipe = (): SwipeAction => {
     const unread = row().unread;
     return {
@@ -129,6 +133,7 @@ export function MessageRow(props: MessageRowProps) {
   };
 
   function press(e: { modifiers: { control: boolean; platform: boolean; shift: boolean } }) {
+    app.setKeyboardDriven(false);
     if (touch && untracked(selectionMode)) {
       listStore.toggleCheck(untracked(id));
       return;
