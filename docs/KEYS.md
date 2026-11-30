@@ -185,7 +185,7 @@ Held Ctrl is read in `src/shell/Shell.tsx` off the window's raw key-down and key
 `Escape` is the only bare key bound everywhere, because it is the way out of
 everywhere. With rows ticked and the list on screen — alone, or beside the
 reader in a wide window — it unticks them first and goes nowhere; the next
-press goes back. Where it goes is not decided by the key: the window keeps a history of the places it has been — a stack ruled by `src/app/navigation.ts` and kept in `src/app/store.ts` — and `Escape` (`goBack` in `src/keys/router.ts`), like every Back bar, ends in `back()`, which pops one entry. A draft, the event form and the shortcut sheet are
+press goes back. Where it goes is not decided by the key: the window keeps a history of the places it has been — a stack ruled by `src/app/navigation.ts` and kept in `src/app/store.ts` — and `Escape` (`goBack` in `src/keys/router.ts`), like every Back bar, ends in `back()`, which pops one entry. The one Back that is not a history step is the phone's calendar bar: the calendar is a root beside the list, so its Back opens the mail, as a mailbox row in the sidebar does. A draft, the event form and the shortcut sheet are
 entries too, so the sheet closes before the message under it, and a reply
 raised from the list returns to the list, not to the message it opened on the
 way. On the root, `back()` clears a search if there is one and otherwise closes

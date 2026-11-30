@@ -14,18 +14,9 @@ export const COMPACT_BELOW = 760;
 export const SIDEBAR = { min: 140, max: 360, default: 184, rail: 44 } as const;
 export const LIST = { min: 100, max: 460, share: 0.34, readerMin: 200 } as const;
 
-/** A window whose shorter side is under this (points) is a phone's, upright
- * or on its side (the same line as ui/touch.ts's PHONE_DISPLAY). */
-export const PHONE_WINDOW = 600;
-
-/** Whether a touch window is a phone's: its shorter side is phone-sized, so
- * it keeps one column even on its side, where the width alone would pass
- * for a desktop's (an iPhone Pro Max is 956pt wide in landscape, and the
- * notch's safe area takes about 120 of them). */
-export function phoneWindow(width: number, height: number, touch: boolean): boolean {
-  return touch && Math.min(width, height) > 0 && Math.min(width, height) < PHONE_WINDOW;
-}
-
+/** The mode for the window's width; `phone` (a touch window with compact
+ * height: a phone on its side) is always compact, where the width alone
+ * would pass for a desktop's and draw three panes in a phone's height. */
 export function modeFor(windowWidth: number, assistantWidth = 0, scale = 1, phone = false): Mode {
   if (phone) return "compact";
   const mail = Math.max(0, windowWidth - Math.max(0, assistantWidth));

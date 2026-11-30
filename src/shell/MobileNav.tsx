@@ -85,14 +85,14 @@ export function MobileNavBar(props: MobileNavBarProps) {
   });
   const ready = () => app.accounts().length > 0;
   // The calendar is a root beside the list, not a screen pushed over it, so
-  // its Back leaves for the mail (`openPage("mail")`); over an event's detail
-  // it is the history's own Back.
-  const onCalendar = () => props.body === "calendar";
-  const inDetail = () => onCalendar() && app.navPage().kind === "calendarDetail";
+  // its Back is no history step: it switches to the mail, as the sidebar's
+  // mailbox rows do on a desktop (Escape keeps the root's rule). An open
+  // event draws its own Back, which this bar leaves alone.
+  const calendarRoot = () => props.body === "calendar" && app.navPage().kind === "calendar";
   const canBack = () =>
-    props.body === "reader" || (props.body === "page" && app.nav().length > 1) || (onCalendar() && ready());
-  const backLabel = () => (props.body === "reader" || (onCalendar() && !inDetail()) ? mailboxTitle() : "Back");
-  const goBack = () => (onCalendar() && !inDetail() ? app.openPage("mail") : app.back());
+    props.body === "reader" || (props.body === "page" && app.nav().length > 1) || (calendarRoot() && ready());
+  const backLabel = () => (props.body === "reader" || calendarRoot() ? mailboxTitle() : "Back");
+  const goBack = () => (calendarRoot() ? app.openPage("mail") : app.back());
   const roots = () => props.body === "list" || props.body === "calendar";
   const listTools = () => props.body === "list" && ready();
   // Ticking rows (a long press on one): the bar counts them and offers Done, as iOS Mail.
