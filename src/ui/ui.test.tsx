@@ -1,5 +1,6 @@
 // The ui layer: its pure rules, and its controls' behavior in the gallery.
 // Behavior only: the look is checked on screenshots of the gallery.
+import { platform } from "nsh";
 import { expect, open, test } from "nsh/test";
 import { chordLabel, isApple, keyCaps } from "./Kbd";
 import { restingIndex, rovingMove } from "./roving";
@@ -10,12 +11,16 @@ import { isResetPress } from "./SplitPane";
 import { cx } from "./tokens";
 import { iconKeyFor } from "./Icon";
 import { quickActionsA11y } from "./Row";
-import { parseOmarchyFont } from "./font";
+import { DEFAULT_BASE_SIZE, parseOmarchyFont } from "./font";
 import { completeOmarchy, INK, MONO_FALLBACK, OMARCHY_FALLBACK, ownTheme, PAPER, ROLES } from "./theme";
 import themeFile from "../../theme.json";
 
 const GALLERY = "./GalleryApp.tsx";
-const SIZE = { width: 900, height: 2600 };
+// The gallery as a desktop draws it: base 14 (mobile defaults to 16).
+const SIZE = { width: 900, height: 2600, platform: "linux" as const };
+// A desktop window as tall as a screen: a dialog centres in what is shown,
+// and a 2600pt desktop window is clipped well above its middle.
+const DIALOG_SIZE = { ...SIZE, height: 700 };
 
 test("badgeText writes nothing for none and caps large counts", () => {
   expect(badgeText(0)).toBe("");
@@ -292,7 +297,7 @@ test("a controlled context menu opens and closes from the app", async () => {
 });
 
 test("a choice dialog reports the answer or a cancel", async () => {
-  const app = await open(GALLERY, SIZE);
+  const app = await open(GALLERY, DIALOG_SIZE);
   await app.waitFor("id:close-draft");
   await app.press("id:close-draft");
   await app.waitFor("Save this draft?");
@@ -324,10 +329,12 @@ test("Omarchy's font settings are read leniently", () => {
     family: "JetBrainsMono Nerd Font",
     baseSize: 16,
   });
-  // Off Omarchy the native side returns {}; junk is the default too.
-  expect(parseOmarchyFont({})).toEqual({ family: null, baseSize: 14 });
-  expect(parseOmarchyFont({ family: "", baseSize: 400 })).toEqual({ family: null, baseSize: 14 });
-  expect(parseOmarchyFont(null)).toEqual({ family: null, baseSize: 14 });
+  // Off Omarchy the native side returns {}; junk is the default too: 14 on
+  // desktops, 16 on mobile (this process's own platform decides which).
+  expect(DEFAULT_BASE_SIZE).toBe(platform.desktop ? 14 : 16);
+  expect(parseOmarchyFont({})).toEqual({ family: null, baseSize: DEFAULT_BASE_SIZE });
+  expect(parseOmarchyFont({ family: "", baseSize: 400 })).toEqual({ family: null, baseSize: DEFAULT_BASE_SIZE });
+  expect(parseOmarchyFont(null)).toEqual({ family: null, baseSize: DEFAULT_BASE_SIZE });
 });
 
 /** The gallery heading's size (a 16pt pane title) at base `base`. */
@@ -418,13 +425,13 @@ test("a nav row is activated by Return and Space from the keyboard", async () =>
 });
 
 test("siblings of a folded nav row line up their icons; a key cap is named", async () => {
-  const app = await open(GALLERY, SIZE);
+  const app = await open(GALLERY, { ...SIZE, platform: "macos" });
   await app.waitFor("id:nav-long");
   const iconX = (id: string) => app.layout(`id:${id} >> text:${id === "nav-long" ? "Clients and their long project names" : id === "nav-clients" ? "Clients" : "Projects (folder)"}`)!.x;
   expect(Math.abs(iconX("nav-clients") - iconX("nav-long"))).toBeLessThan(1);
   expect(Math.abs(iconX("nav-projects") - iconX("nav-long"))).toBeLessThan(1);
   // The slot's key is the whole chord, never a bare digit.
-  const chord = isApple() ? "⌘3" : "Ctrl+3";
+  const chord = "⌘3";
   expect(app.accessibility("id:nav-archive")?.label).toBe(`Archive, ${chord}`);
   expect(app.accessibility("id:nav-archive-key")?.label).toBe(chord);
 });
@@ -613,7 +620,7 @@ test("a selected row keeps its fill under the pointer", async () => {
 
 
 test("menus, fields, selects and dialogs follow the base size", async () => {
-  const app = await open(GALLERY, SIZE);
+  const app = await open(GALLERY, DIALOG_SIZE);
   await app.waitFor("id:theme-select");
   const at = async (base: "14" | "16") => {
     await app.press("text:" + base);
