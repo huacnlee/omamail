@@ -251,7 +251,7 @@ jobs:
           path: .nsh/out/${{ env.ARCHIVE }}
           if-no-files-found: error
 
-  # The phones: a signed .ipa and a signed .apk, published beside the desktop
+  # The phones: an .ipa and an .apk, published beside the desktop
   # archives but never in latest.json (the updater is desktop only). Signing
   # comes from the release environment's secrets when they are set; without
   # them the package is still built and published: the iOS app unsigned in its
@@ -357,8 +357,14 @@ jobs:
           for name in IOS_CERTIFICATE_P12 IOS_CERTIFICATE_PASSWORD IOS_PROVISIONING_PROFILE; do
             test -n "${!name}" || missing+=("$name")
           done
+          # All three or none: a partial set is a mistake, never a reason to
+          # ship unsigned.
+          if [ "${#missing[@]}" -gt 0 ] && [ "${#missing[@]}" -lt 3 ]; then
+            echo "::error::Set all three iOS signing secrets or none; not set: ${missing[*]}"
+            exit 1
+          fi
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::warning::No ${missing[*]}: packaging the app unsigned in its .ipa"
+            echo "::warning::No iOS signing secrets: packaging the app unsigned in its .ipa"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -410,8 +416,13 @@ jobs:
           for name in ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
             test -n "${!name}" || missing+=("$name")
           done
+          # All three or none, as for iOS.
+          if [ "${#missing[@]}" -gt 0 ] && [ "${#missing[@]}" -lt 3 ]; then
+            echo "::error::Set all three Android signing secrets or none; not set: ${missing[*]}"
+            exit 1
+          fi
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::warning::No ${missing[*]}: signing the APK with the debug key"
+            echo "::warning::No Android signing secrets: signing the APK with the debug key"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
