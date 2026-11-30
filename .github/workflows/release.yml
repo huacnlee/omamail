@@ -24,8 +24,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The nsh CLI that packages the app; ci.yml pins the same release.
-  NSH_VERSION: v0.7.2
+  # The nsh CLI that packages the app: the rolling nightly build of nsh's
+  # main, as ci.yml uses. Its assets are replaced every night, so each is
+  # checked against the `.sha256` published beside it (integrity of the
+  # download, not a digest pinned here).
+  NSH_VERSION: nightly
 
 jobs:
   prepare:
@@ -80,28 +83,24 @@ jobs:
           - platform: macos-aarch64
             runner: macos-15
             nsh_asset: nsh-macos-arm64.tar.gz
-            nsh_sha256: cac434767b137f0ba98e4bf609bcffa3daaa87f858c0036235a4be4a36986a42
             target: --target macos --arch arm64
             archive: tar.gz
             runner_path: Omamail.app/Contents/MacOS/Omamail
           - platform: linux-x86_64
             runner: ubuntu-24.04
             nsh_asset: nsh-linux-x86_64.tar.gz
-            nsh_sha256: cb087e1e6afeb4ce4c2e70d8f803ccffe376b0a73d48605e492ec50fbbd45bec
             target: --target linux
             archive: tar.gz
             runner_path: Omamail/Omamail
           - platform: linux-aarch64
             runner: ubuntu-24.04-arm
             nsh_asset: nsh-linux-arm64.tar.gz
-            nsh_sha256: 8ac73c12fb0936707eb2216f66b63c2b359bcb9d4b553c2cca13e6add5af84b0
             target: --target linux
             archive: tar.gz
             runner_path: Omamail/Omamail
           - platform: windows-x86_64
             runner: windows-2022
             nsh_asset: nsh-windows-x86_64.zip
-            nsh_sha256: f22684757c75e744a3ede334ee0f3c395970f81e975349f33295d61734b7d640
             target: --target windows
             archive: zip
             runner_path: Omamail/Omamail.exe
@@ -136,15 +135,15 @@ jobs:
       - name: Install nsh ${{ env.NSH_VERSION }}
         env:
           NSH_ASSET: ${{ matrix.nsh_asset }}
-          NSH_SHA256: ${{ matrix.nsh_sha256 }}
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/nsh-download"
           mkdir -p "$work"
-          curl -fsSL -o "$work/$NSH_ASSET" \
-            "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/$NSH_ASSET"
+          base="https://github.com/longbridge/nsh/releases/download/$NSH_VERSION"
+          curl -fsSL -o "$work/$NSH_ASSET" "$base/$NSH_ASSET"
+          expected="$(curl -fsSL "$base/$NSH_ASSET.sha256" | awk '{print $1}')"
           actual="$(python -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$work/$NSH_ASSET")"
-          test "$actual" = "$NSH_SHA256" || { echo "nsh checksum mismatch: $actual" >&2; exit 1; }
+          test -n "$expected" && test "$actual" = "$expected" || { echo "nsh checksum mismatch: $actual (expected $expected)" >&2; exit 1; }
           python -c 'import shutil,sys; shutil.unpack_archive(sys.argv[1], sys.argv[2])' "$work/$NSH_ASSET" "$RUNNER_TEMP"
           chmod +x "$RUNNER_TEMP/nsh/bin/"* || true
           echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
@@ -273,9 +272,9 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/nsh-download"
           mkdir -p "$work"
-          curl -fsSL -o "$work/nsh.tar.gz" \
-            "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/nsh-linux-x86_64.tar.gz"
-          echo "cb087e1e6afeb4ce4c2e70d8f803ccffe376b0a73d48605e492ec50fbbd45bec  $work/nsh.tar.gz" | sha256sum -c -
+          base="https://github.com/longbridge/nsh/releases/download/$NSH_VERSION"
+          curl -fsSL -o "$work/nsh.tar.gz" "$base/nsh-linux-x86_64.tar.gz"
+          echo "$(curl -fsSL "$base/nsh-linux-x86_64.tar.gz.sha256" | awk '{print $1}')  $work/nsh.tar.gz" | sha256sum -c -
           tar -xzf "$work/nsh.tar.gz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*  # unused here, and its outages fail apt-get update
