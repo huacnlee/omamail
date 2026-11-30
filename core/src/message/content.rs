@@ -490,10 +490,9 @@ pub(crate) fn attachment_bytes(message: &Value, attachment_id: &str) -> Option<V
 /// RFC 2392 percent-encodes the URL form; the header has angle brackets.
 pub(crate) fn content_id(value: &str) -> String {
     let value = value.trim();
-    let value = if value.len() >= 4 && value[..4].eq_ignore_ascii_case("cid:") {
-        &value[4..]
-    } else {
-        value
+    let value = match value.get(..4) {
+        Some(scheme) if scheme.eq_ignore_ascii_case("cid:") => &value[4..],
+        _ => value,
     };
     let value = value
         .trim()
@@ -761,5 +760,21 @@ mod date_tests {
             let date = Local.with_ymd_and_hms(year, month, day, 15, 0, 0).unwrap();
             assert_eq!(relative(Some(&date), now.timestamp_millis()), expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod content_id_tests {
+    use super::content_id;
+
+    // Content-ID is sender text: a non-ASCII value must not panic the reader
+    // when its fourth byte falls inside a character (#558).
+    #[test]
+    fn content_id_accepts_non_ascii_values() {
+        assert_eq!(content_id("日本語@example"), "日本語@example");
+        assert_eq!(content_id("<é1@example>"), "é1@example");
+        assert_eq!(content_id("ab日"), "ab日");
+        assert_eq!(content_id("cid:日本語"), "日本語");
+        assert_eq!(content_id(" CID:<Logo%40Example> "), "logo@example");
     }
 }
