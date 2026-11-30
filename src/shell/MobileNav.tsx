@@ -14,9 +14,12 @@
 // least a 44pt touch target: the 44pt bars, and the ui layer's touch hit slop.
 import { Animated, batch, cleanup, Easing, effect, PanResponder, reduceMotion, signal, Text, untracked, View, type AnimatedValue } from "nsh";
 import { app } from "../app/store";
-import { MailboxSidebar, mailboxStore, labelIdOfMailbox, UNIFIED_LABEL } from "../features/mailbox";
+import { mailboxStore, labelIdOfMailbox, UNIFIED_LABEL } from "../features/mailbox";
+import { badgeText, type Label } from "../mail/labels";
+import type { MailboxEntry } from "../mail/mailboxes";
 import { hasCommand, keyReport, registerEscape, runCommand } from "../keys/commands";
-import { Button, cx, DURATION, FILL, LINE, scaled, Sheet, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
+import { Button, cx, DURATION, FILL, LINE, Menu, MenuItem, MenuLabel, MenuSeparator, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
+import { icons, type IconKey } from "../ui/Icon";
 import { accountTitle } from "./AccountMenu";
 import { AppMenu } from "./AppMenu";
 import { selectionStatus } from "./StatusBar";
@@ -51,16 +54,11 @@ function titleFor(body: Body): string {
   return mailboxTitle();
 }
 
-// The sheet of mailboxes: open from the bar's leading button, closed by
-// choosing a place (a mailbox, a label, Calendar, an account), Escape, the
-// scrim or its Close.
+// The mailboxes menu: the bar's leading button opens the open view's
+// mailboxes and labels as ui's Menu, a sheet at the bottom of the screen on a
+// phone. Choosing a row opens it; Escape, the scrim and the sheet's own
+// gesture close it.
 const mailboxesOpen = signal(false);
-
-export function openMailboxes(): void {
-  // The desktop's folded rail means nothing on a phone: the sheet shows names.
-  if (app.sidebarCollapsed()) app.setSidebarCollapsed(false);
-  mailboxesOpen.set(true);
-}
 
 export interface MobileNavBarProps {
   body: Body;
@@ -114,16 +112,7 @@ export function MobileNavBar(props: MobileNavBarProps) {
             />
           </If>
           <If when={roots() && ready()}>
-            <ToolButton
-              testID="mobile-mailboxes"
-              icon="sidebar"
-              iconOnly
-              label="Mailboxes..."
-              size="large"
-              selected={mailboxesOpen()}
-              popupOpen={mailboxesOpen()}
-              onPress={() => openMailboxes()}
-            />
+            <MailboxMenu />
           </If>
         </View>
         <View class="flex-1 items-center min-w-0">
@@ -164,41 +153,73 @@ export function MobileNavBar(props: MobileNavBarProps) {
           </View>
         </View>
       </If>
-      <MailboxSheet />
     </View>
   );
 }
 
-/** The sidebar in a sheet from the leading edge. Choosing a place closes it. */
-function MailboxSheet() {
-  // Escape closes the sheet before it goes back (docs/KEYS.md).
-  registerEscape(() => {
-    if (!mailboxesOpen()) return false;
-    mailboxesOpen.set(false);
-    return true;
-  });
-  // Where the window is: a change of any of it is the user's choice made in the sheet.
-  const place = () => [app.accountId(), app.mailbox(), app.query(), app.calendarVisible(), app.showPage()].join("\u0000");
-  let last = untracked(place);
-  effect(() => {
-    const now = place();
-    if (now === last) return;
-    last = now;
-    untracked(() => mailboxesOpen.set(false));
-  });
-  cleanup(() => mailboxesOpen.set(false));
+/** The open view's mailboxes, then its labels, as a menu; the place the list shows is checked. */
+function MailboxMenu() {
+  const unread = () => {
+    if (app.unified()) return app.accounts().reduce((n, a) => n + mailboxStore.inboxUnread(a.id), 0);
+    return app.account() ? mailboxStore.inboxUnread(app.account()!.id) : 0;
+  };
+  const currentLabel = () => labelIdOfMailbox(app.mailbox());
+  const atMailbox = (key: string) => currentLabel() === "" && app.query() === "" && app.mailbox() === key;
+  const labelName = (label: Label) => label.name || label.rawName || label.id;
   return (
-    <Sheet
-      testID="mobile-mailboxes-sheet"
-      title="Mailboxes"
-      placement="left"
+    <Menu
+      testID="mobile-mailboxes-menu"
       open={mailboxesOpen()}
       onOpenChange={(e) => mailboxesOpen.set(e.open)}
+      title={app.unified() ? "All accounts" : (app.account()?.email ?? null)}
+      trigger={
+        <ToolButton
+          testID="mobile-mailboxes"
+          icon="sidebar"
+          iconOnly
+          label="Mailboxes..."
+          size="large"
+          selected={mailboxesOpen()}
+          popupOpen={mailboxesOpen()}
+        />
+      }
     >
-      <View class={cx("flex-1", FILL.inset)} style={{ minHeight: scaled(360) }}>
-        <MailboxSidebar switcher />
-      </View>
-    </Sheet>
+      <Each of={mailboxStore.mailboxes()} key={(box: MailboxEntry) => box.key}>
+        {(box: () => MailboxEntry) => (
+          <MenuItem
+            testID={"mailbox-" + box().key}
+            label={box().label}
+            glyph={(box().icon in icons ? box().icon : "folder") as IconKey}
+            trailing={box().key === "unread" && unread() > 0 ? badgeText(unread()) : null}
+            checked={atMailbox(box().key)}
+            closeOnSelect
+            onSelect={() =>
+              batch(() => {
+                app.search("");
+                app.openMailbox(box().key);
+              })
+            }
+          />
+        )}
+      </Each>
+      <If when={mailboxStore.visibleLabels().length > 0}>
+        <MenuSeparator />
+        <MenuLabel label="Labels" />
+        <Each of={mailboxStore.visibleLabels()} key={(label: Label) => label.id}>
+          {(label: () => Label) => (
+            <MenuItem
+              testID={"label-" + label().id}
+              label={labelName(label())}
+              glyph="label"
+              trailing={(label().unread ?? 0) > 0 ? badgeText(label().unread ?? 0) : null}
+              checked={currentLabel() === label().id}
+              closeOnSelect
+              onSelect={() => mailboxStore.selectLabel(label().id)}
+            />
+          )}
+        </Each>
+      </If>
+    </Menu>
   );
 }
 

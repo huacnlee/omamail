@@ -31,6 +31,7 @@ import { Icon as NshIcon } from "nsh-icon";
 import * as L from "nsh-icon-lucide";
 import { Omarchy, type IconName } from "nsh-omarchy";
 import { scaled } from "./font";
+import { icons, type IconKey } from "./Icon";
 import { cx, FILL, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
 
 type Placement = "top" | "bottom" | "left" | "right";
@@ -173,10 +174,14 @@ export interface MenuItemProps {
   label: string;
   /** A glyph before the label, by its Lucide name (`"copy"`). */
   icon?: IconName | null;
+  /** A glyph before the label from ui's own set (`Icon`'s names), in place of `icon`. */
+  glyph?: IconKey | null;
   /** A shortcut at the row's end, as the keymap writes it: `"mod-s"` reads `cmd-s` on macOS. */
   shortcut?: string | null;
   /** A checkable row: an accent check at its end while `true`. Left out, the row is not checkable. */
   checked?: boolean | null;
+  /** Text at the row's end before any check: a count. */
+  trailing?: string | null;
   /** Destructive: danger text. */
   danger?: boolean;
   /** Not choosable; dimmed. */
@@ -220,12 +225,15 @@ export function MenuItem(props: MenuItemProps) {
         props.class ?? "",
       )}
     >
-      <If when={props.icon && lucide(props.icon)}>
+      <If when={props.glyph ? icons[props.glyph] : props.icon && lucide(props.icon)}>
         <View class={menuIsSheet() && !props.danger ? "text-text-secondary" : ""}>
-          <NshIcon icon={lucide(props.icon!)!} size={scaled(menuIsSheet() ? 18 : 14)} />
+          <NshIcon icon={props.glyph ? icons[props.glyph] : lucide(props.icon!)!} size={scaled(menuIsSheet() ? 18 : 14)} />
         </View>
       </If>
       <Text class={cx(menuIsSheet() ? TYPE.body : TYPE.md, "flex-1 line-clamp-1")}>{props.label}</Text>
+      <If when={props.trailing}>
+        <Text class={cx(menuIsSheet() ? TYPE.body : TYPE.md, "pl-3 text-text-secondary")}>{props.trailing}</Text>
+      </If>
       <If when={props.shortcut && !menuIsSheet()}>
         <View class="pl-4">
           <KeyCaps shortcut={props.shortcut!} />
