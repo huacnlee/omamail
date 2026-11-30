@@ -7,7 +7,7 @@
 //   list      [Mailboxes]   Inbox    [Search] [Menu]   / toolbar: [Check mail] status [Compose]
 //   reader    [< Inbox]                                 (the reader's own action bar below)
 //   settings  [< Inbox]   Settings
-//   calendar  [Mailboxes]  Calendar           [Menu]
+//   calendar  [< Inbox]    Calendar           [Menu]
 //
 // The mailboxes, the labels, Calendar and the account switcher are the
 // desktop's sidebar, in a sheet from the leading edge. Every control is at
@@ -84,7 +84,15 @@ export function MobileNavBar(props: MobileNavBarProps) {
     }
   });
   const ready = () => app.accounts().length > 0;
-  const canBack = () => props.body === "reader" || (props.body === "page" && app.nav().length > 1);
+  // The calendar is a root beside the list, not a screen pushed over it, so
+  // its Back is no history step: it switches to the mail, as the sidebar's
+  // mailbox rows do on a desktop (Escape keeps the root's rule). An open
+  // event draws its own Back, which this bar leaves alone.
+  const calendarRoot = () => props.body === "calendar" && app.navPage().kind === "calendar";
+  const canBack = () =>
+    props.body === "reader" || (props.body === "page" && app.nav().length > 1) || (calendarRoot() && ready());
+  const backLabel = () => (props.body === "reader" || calendarRoot() ? mailboxTitle() : "Back");
+  const goBack = () => (calendarRoot() ? app.openPage("mail") : app.back());
   const roots = () => props.body === "list" || props.body === "calendar";
   const listTools = () => props.body === "list" && ready();
   // Ticking rows (a long press on one): the bar counts them and offers Done, as iOS Mail.
@@ -113,10 +121,10 @@ export function MobileNavBar(props: MobileNavBarProps) {
               <ToolButton
                 testID="mobile-back"
                 icon="chevronLeft"
-                label={props.body === "reader" ? mailboxTitle() : "Back"}
-                accessibilityLabel={"Back to " + (props.body === "reader" ? mailboxTitle() : "the previous screen")}
+                label={backLabel()}
+                accessibilityLabel={"Back to " + (backLabel() === "Back" ? "the previous screen" : backLabel())}
                 size="large"
-                onPress={() => app.back()}
+                onPress={goBack}
               />
             </GlassGroup>
           </If>

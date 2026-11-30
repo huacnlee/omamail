@@ -15,6 +15,11 @@ test("the mode follows the mail area's width", () => {
   expect(layout.modeFor(1100, 400)).toBe("compact");
 });
 
+test("a phone on its side is compact whatever its width", () => {
+  expect(layout.modeFor(956, 0, 16 / 14, true)).toBe("compact");
+  expect(layout.modeFor(956, 0, 16 / 14, false)).toBe("medium");
+});
+
 test("pane widths clamp and default", () => {
   expect(layout.sidebarWidthFor(0, false)).toBe(184);
   expect(layout.sidebarWidthFor(50, false)).toBe(140);

@@ -14,7 +14,11 @@ export const COMPACT_BELOW = 760;
 export const SIDEBAR = { min: 140, max: 360, default: 184, rail: 44 } as const;
 export const LIST = { min: 100, max: 460, share: 0.34, readerMin: 200 } as const;
 
-export function modeFor(windowWidth: number, assistantWidth = 0, scale = 1): Mode {
+/** The mode for the window's width; `phone` (a touch window with compact
+ * height: a phone on its side) is always compact, where the width alone
+ * would pass for a desktop's and draw three panes in a phone's height. */
+export function modeFor(windowWidth: number, assistantWidth = 0, scale = 1, phone = false): Mode {
+  if (phone) return "compact";
   const mail = Math.max(0, windowWidth - Math.max(0, assistantWidth));
   // Qt's Style.space(1000) / Style.space(760): they grow with the base size.
   if (mail >= WIDE_FROM * scale) return "wide";

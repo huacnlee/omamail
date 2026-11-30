@@ -4,7 +4,7 @@
 // decides only where each sits and when it shows. On a phone (compact mode
 // where `platform.desktop` is false) the header and the status line give way
 // to a navigation bar and a toolbar (MobileNav.tsx).
-import { AnimatedValue, Animated, cleanup, Easing, effect, platform, reduceMotion, signal, untracked, View, windowSize, type KeyEvent } from "nsh";
+import { AnimatedValue, Animated, cleanup, Easing, effect, platform, reduceMotion, signal, untracked, verticalSizeClass, View, windowSize, type KeyEvent } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { loadAccounts } from "../app/bootstrap";
 import { rememberMailboxChoice } from "../features/mailbox/remember";
@@ -68,7 +68,11 @@ export function Shell(props: ShellProps) {
     app.toggleSidebar();
   });
 
-  const mode = () => modeFor(windowSize().width, keyReport().assistantWidth ?? 0, uiScale());
+  // A phone keeps its one column on its side too (compact height: UIKit's
+  // trait on iOS, so an iPad is never one): three panes at a landscape
+  // phone's width leave none of them room to read.
+  const mode = () =>
+    modeFor(windowSize().width, keyReport().assistantWidth ?? 0, uiScale(), touchUI() && verticalSizeClass() === "compact");
   const state = (): BodyState => ({
     mode: mode(),
     showPage: app.showPage(),
