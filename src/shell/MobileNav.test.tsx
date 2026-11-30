@@ -159,3 +159,16 @@ test("a desktop window keeps its title bar and status line, with none of the pho
   expect(app.shows("id:mobile-toolbar")).toBe(false);
   expect(app.shows("id:mailbox-tabs")).toBe(true);
 });
+
+test("the phone's menu is a touch sheet with only the rows a phone can use", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-nav-bar");
+  await app.press("id:app-menu-button");
+  await app.waitFor("id:app-menu-settings");
+  // Quit, the keyboard reference and the updater are the desktops'.
+  for (const id of ["app-menu-quit", "app-menu-keyboard", "app-menu-updates"]) expect(app.shows(`id:${id}`)).toBe(false);
+  // Rows are touch targets.
+  expect(app.layout("id:app-menu-settings")!.height >= 44).toBe(true);
+  await app.press("id:app-menu-settings");
+  await app.waitFor("id:settings-page");
+});

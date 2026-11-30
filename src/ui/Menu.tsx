@@ -12,8 +12,14 @@
 // when disabled), the shortcut at the row's end, an accent check on a
 // checked row (kept invisible while unchecked so labels do not shift),
 // a 1pt divider and a group heading.
+//
+// Where nsh/base shows a menu as a sheet at the bottom of the screen (phones,
+// and tablets in a compact width), the sheet is drawn for touch instead: the
+// full width with rounded top corners clear of the home indicator, 44pt rows
+// (scaled) with larger glyphs and text, and no key caps (there is no keyboard
+// to press them on).
 import { keyCapLabel, keyCapParts } from "./Kbd";
-import { signal, Text, View, type JSX } from "nsh";
+import { horizontalSizeClass, platform, signal, Text, View, type JSX } from "nsh";
 import { trackOverlay } from "./overlays-stack";
 import {
   ContextMenu as BaseContextMenu,
@@ -32,8 +38,20 @@ type Align = "start" | "center" | "end";
 
 // ---- The popup ---------------------------------------------------------------
 
-/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding. */
+/** Whether nsh/base shows menus as a sheet at the bottom of the screen: mobile in a compact width (reactive). */
+export function menuIsSheet(): boolean {
+  return !platform.desktop && horizontalSizeClass() === "compact";
+}
+
+/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding; as a sheet, the full width with rounded top corners. */
 export function menuPopupClass(): string {
+  if (menuIsSheet()) {
+    return cx(
+      "w-full px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+8px)] bg-popover rounded-t-2xl border-t",
+      LINE.divider,
+      TEXT.body,
+    );
+  }
   return cx("min-w-[200px] p-1 bg-popover shadow-md", RADIUS, LINE.border, TEXT.body, MOTION);
 }
 const MOTION = "transition duration-[180ms] ease-out motion-reduce:transition-none";
@@ -171,8 +189,8 @@ export function MenuItem(props: MenuItemProps) {
       accessibilityLabel={props.label}
       onSelect={() => props.onSelect?.()}
       class={cx(
-        "group flex-row items-center gap-2 px-2",
-        sizedBox("h-[30px]", "h", 30),
+        "group flex-row items-center",
+        menuIsSheet() ? cx("gap-3 px-3", sizedBox("h-11", "h", 44)) : cx("gap-2 px-2", sizedBox("h-[30px]", "h", 30)),
         RADIUS,
         tone(),
         "transition-colors duration-[120ms] motion-reduce:transition-none",
@@ -183,17 +201,17 @@ export function MenuItem(props: MenuItemProps) {
       )}
     >
       <If when={props.icon && lucide(props.icon)}>
-        <NshIcon icon={lucide(props.icon!)!} size={scaled(14)} />
+        <NshIcon icon={lucide(props.icon!)!} size={scaled(menuIsSheet() ? 18 : 14)} />
       </If>
-      <Text class={cx(TYPE.md, "flex-1 line-clamp-1")}>{props.label}</Text>
-      <If when={props.shortcut}>
+      <Text class={cx(menuIsSheet() ? TYPE.body : TYPE.md, "flex-1 line-clamp-1")}>{props.label}</Text>
+      <If when={props.shortcut && !menuIsSheet()}>
         <View class="pl-4">
           <KeyCaps shortcut={props.shortcut!} />
         </View>
       </If>
       <If when={checkable()}>
         <View class={cx("pl-4 items-center text-primary", props.checked ? "opacity-100" : "opacity-0")}>
-          <NshIcon icon={L.Check} size={scaled(12)} />
+          <NshIcon icon={L.Check} size={scaled(menuIsSheet() ? 16 : 12)} />
         </View>
       </If>
     </BaseMenuItem>
@@ -202,7 +220,7 @@ export function MenuItem(props: MenuItemProps) {
 
 /** A 1pt divider between groups of rows, 4pt above and below. */
 export function MenuSeparator(props: { testID?: string; class?: string }) {
-  return <BaseMenuSeparator testID={props.testID} class={cx("h-px my-1 bg-border", props.class ?? "")} />;
+  return <BaseMenuSeparator testID={props.testID} class={cx("h-px bg-border", menuIsSheet() ? "my-1.5 mx-3" : "my-1", props.class ?? "")} />;
 }
 
 /**
@@ -236,7 +254,7 @@ export function MenuLabel(props: { label: string; testID?: string; class?: strin
     <Text
       testID={props.testID}
       role="header"
-      class={cx(TEXT.section, "px-2 pt-2 pb-1", props.class ?? "")}
+      class={cx(TEXT.section, menuIsSheet() ? "px-3 pt-3 pb-1.5" : "px-2 pt-2 pb-1", props.class ?? "")}
     >
       {props.label}
     </Text>
