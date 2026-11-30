@@ -31,6 +31,7 @@ export {
   setThemeMode, themeMode, themeReady, defaultThemeMode, isOmarchyDesktop, setOmarchyDesktop, monoFamily,
   THEME_MODES, INK, PAPER, type ThemeMode,
 } from "./theme";
+export { touchUI, phoneDisplays, PHONE_DISPLAY } from "./touch";
 export { GLASS, GlassGroup, glassStyle, surfaceClass, type GlassGroupProps } from "./Glass";
 export { Kbd, KeyHints, keyCapLabel, keyCapParts, chordKeystroke, chordLabel, keyCaps, isApple, type KbdProps, type KeyHint, type KeyHintsProps } from "./Kbd";
 export { CountBadge, UnreadDot, badgeText, type CountBadgeProps, type UnreadDotProps } from "./Counts";

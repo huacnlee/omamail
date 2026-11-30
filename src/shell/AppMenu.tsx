@@ -8,7 +8,7 @@ import { app } from "../app/store";
 import { hasCommand, keyReport, pushKeyLayer, registerEscape, runCommand } from "../keys/commands";
 import { chordLabel } from "../keys/labels";
 import type { IconName } from "nsh-omarchy";
-import { Kbd, Menu, MenuItem, MenuSeparator, NavRow, Popover, Separator, sizedBox, ToolButton, type IconKey, cx } from "../ui";
+import { Kbd, Menu, MenuItem, MenuSeparator, NavRow, Popover, Separator, sizedBox, ToolButton, touchUI, type IconKey, cx } from "../ui";
 import { nextSelectable } from "./menuCursor";
 import { checkForUpdates } from "./updates";
 
@@ -71,7 +71,7 @@ export function AppMenu(props: AppMenuProps) {
     },
     { id: "settings", label: "Settings...", icon: "settings", glyph: "settings", keys: "Ctrl+,", visible: true, enabled: true, run: () => app.openPage("settings") },
     {
-      id: "keyboard", label: "Keyboard...", icon: "keyboard", keys: "?", visible: platform.desktop, enabled: true, separated: true,
+      id: "keyboard", label: "Keyboard...", icon: "keyboard", keys: "?", visible: !touchUI(), enabled: true, separated: true,
       run: () => app.openOverlay("shortcuts"),
     },
     { id: "github", label: "GitHub...", icon: "code", glyph: "external-link", visible: true, enabled: true, run: () => void openExternal(PROJECT_URL) },

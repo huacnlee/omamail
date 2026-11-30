@@ -8,7 +8,7 @@ import * as Calendar from "../../mail/calendar/calendar";
 import {
   AlertDialog, Button, Checkbox, DatePicker, Field, Input, PickerRow, Select, Sheet, Textarea, Titled, ToolButton,
   type InputRef,
-  enterRise, cx, TEXT, CLASS, RADIUS, FILL, sizedBox } from "../../ui";
+  enterRise, cx, TEXT, CLASS, RADIUS, FILL, sizedBox, touchUI } from "../../ui";
 import { composer, registerComposerKeys } from "./service";
 import { narrow } from "./layout";
 import { localTimeZone } from "./time";
@@ -53,7 +53,7 @@ function composerFills(): boolean {
 
 /** Touch-sized actions on a phone. */
 function buttonSize(): "medium" | "large" {
-  return platform.desktop ? "medium" : "large";
+  return touchUI() ? "large" : "medium";
 }
 
 function ComposerForm() {

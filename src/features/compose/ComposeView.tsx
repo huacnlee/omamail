@@ -10,6 +10,7 @@ import {
   ActionBar, ActionBarSpacer, Button, ChoiceDialog, cx, GlassGroup, IconButton, scaled, sizedBox, Icon, Input, Notice, Select, ShortcutTooltip,
   Spinner, TextEditor, ToolButton, HEIGHT_PT, KeyHints, CLASS, FILL, LINE, RADIUS, TEXT,
   textInputActive,
+  touchUI,
 } from "../../ui";
 import { hasCommand, runCommand } from "../../keys/commands";
 import { byId } from "../../keys/keymap";
@@ -62,7 +63,7 @@ export function ComposeView(props: ComposeViewProps) {
   // Mobile has touch and a software keyboard: no key hints, 44pt targets,
   // and the draft sits above the keyboard (the shell's root already keeps
   // clear of the home indicator, which the keyboard covers too).
-  const mobile = !platform.desktop;
+  const mobile = touchUI();
   const keyboardInset = () => (mobile ? Math.max(0, keyboardFrame().height - safeArea().bottom) : 0);
 
   // Where the keyboard goes when a draft opens: the body for an answer, else
@@ -383,8 +384,8 @@ export function ComposeView(props: ComposeViewProps) {
   );
 }
 
-/** Touch and a software keyboard: a phone's or a tablet's compose. */
-const MOBILE = !platform.desktop;
+/** Touch and a software keyboard: a phone's or a tablet's compose (read as a line is drawn). */
+const MOBILE = () => touchUI();
 
 /** Below this width (points at base 14) compose takes its narrow layout. */
 const NARROW_PT = 560;
@@ -423,18 +424,18 @@ function FieldRow(props: { label: string; align?: "center" | "start"; compact?: 
         "flex-row gap-2",
         props.align === "start" ? "items-start" : "items-center",
         // A phone's line: the caption at the start, a rule under it, no box around the field.
-        MOBILE ? cx("py-1 border-b", LINE.divider) : "",
+        MOBILE() ? cx("py-1 border-b", LINE.divider) : "",
       )}
     >
       <View
         class={cx(
-          MOBILE ? "" : sizedBox("w-[56px]", "w", 56),
+          MOBILE() ? "" : sizedBox("w-[56px]", "w", 56),
           props.compact ? "" : `h-[${Math.round(scaled(HEIGHT_PT.medium))}px]`,
           "justify-center",
         )}
       >
         <If when={props.label !== ""}>
-          <Text testID={`compose-label-${props.label}`} class={cx(TEXT.caption, MOBILE ? "" : "text-right")}>{MOBILE ? props.label + ":" : props.label}</Text>
+          <Text testID={`compose-label-${props.label}`} class={cx(TEXT.caption, MOBILE() ? "" : "text-right")}>{MOBILE() ? props.label + ":" : props.label}</Text>
         </If>
       </View>
       <View class={cx("flex-1 min-w-0 flex-row items-start gap-1", props.compact ? "-mt-2 flex-wrap" : "")}>{props.children}</View>

@@ -21,7 +21,7 @@ import { SettingsPage, settings } from "../features/settings";
 import { keyReport, registerCommand } from "../keys/commands";
 import { keyContext, mouseBack, useKeyRouter } from "../keys/router";
 import { isApple } from "../keys/labels";
-import { ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, uiScale } from "../ui";
+import { ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, touchUI, uiScale } from "../ui";
 import { Header } from "./Header";
 import { EdgeSwipeBack, MobileNavBar, MobileToolbar } from "./MobileNav";
 import { migrateLegacyMailClient, startLaunchLinks } from "./launch";
@@ -79,8 +79,8 @@ export function Shell(props: ShellProps) {
   const body = () => bodyFor(state());
   const compact = () => mode() === "compact";
   // A phone: one column and touch. A tablet or a desktop window this narrow
-  // keeps the desktop's chrome.
-  const phone = () => !platform.desktop && compact();
+  // keeps the desktop's chrome; a Linux phone opts in (ui/touch.ts).
+  const phone = () => touchUI() && compact();
 
   // The phone's screens slide as a navigation stack does: a pushed screen
   // (the reader, Settings) comes in from the trailing edge, and going back
@@ -132,7 +132,7 @@ export function Shell(props: ShellProps) {
 
   return (
     <View
-      class={cx("flex-1 bg-background", !platform.desktop && SAFE_AREA)}
+      class={cx("flex-1 bg-background", touchUI() && SAFE_AREA)}
       onKeyDown={(e) => onKey(e, true)}
       onKeyUp={(e) => onKey(e, false)}
       onMouseUp={(e) => {

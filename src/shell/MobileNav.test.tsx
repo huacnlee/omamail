@@ -3,11 +3,13 @@
 // bar and status line, the reader is a pushed screen with Back, the
 // mailboxes are a sheet, and a desktop window keeps its own chrome.
 import { expect, open, test } from "nsh/test";
+import { phoneDisplays } from "../ui/touch";
 
 const written: Record<string, string> = {};
 
-function backend(accounts: Array<{ email: string; provider: string; label?: string }>) {
+function backend(accounts: Array<{ email: string; provider: string; label?: string }>, files: Record<string, string> = {}) {
   for (const key of Object.keys(written)) delete written[key];
+  Object.assign(written, files);
   return {
     "omamail-native": {
       "Backend.request": (method: string) =>
@@ -171,4 +173,17 @@ test("the phone's menu is a touch sheet with only the rows a phone can use", asy
   expect(app.layout("id:app-menu-settings")!.height >= 44).toBe(true);
   await app.press("id:app-menu-settings");
   await app.waitFor("id:settings-page");
+});
+
+// Omarchy Mobile: a Linux phone, which NSH reports as a desktop. Its display
+// is phone-sized, which no desktop monitor is, so the phone's navigation comes
+// with no setting (ui/touch.ts). Headless runs play one 1920x1080 display, so
+// the rule is checked here on its own; the layout it turns on is the phone's
+// one, checked above.
+test("only a phone-sized display is touch: no desktop monitor is under 600pt on its shorter side", () => {
+  expect(phoneDisplays([{ width: 420, height: 935 }])).toBe(true);
+  expect(phoneDisplays([{ width: 935, height: 420 }])).toBe(true); // landscape
+  expect(phoneDisplays([{ width: 1280, height: 800 }])).toBe(false);
+  expect(phoneDisplays([{ width: 420, height: 935 }, { width: 1920, height: 1080 }])).toBe(false); // a phone docked to a monitor
+  expect(phoneDisplays([])).toBe(false);
 });

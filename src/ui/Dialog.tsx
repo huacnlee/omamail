@@ -18,6 +18,7 @@ import { Button } from "./Controls";
 import { scaled } from "./font";
 import { GLASS, glassStyle, surfaceClass } from "./Glass";
 import { Titled } from "./Titled";
+import { touchUI } from "./touch";
 import { cx, LINE, RADIUS, TEXT, TYPE } from "./tokens";
 
 // The scrim takes the window toward `muted` (below the background on Ink and
@@ -231,7 +232,7 @@ export function Sheet(props: SheetProps) {
       closeOnEscape={escapeMayClose()}
       onOpenChange={imeSafe((e) => props.onOpenChange?.({ open: e.open }))}
       backdropClass={SCRIM}
-      popupClass={cx("bg-popover shadow-lg", edge(), TEXT.body, props.fill && !platform.desktop ? FILL_SAFE_AREA : "")}
+      popupClass={cx("bg-popover shadow-lg", edge(), TEXT.body, props.fill && touchUI() ? FILL_SAFE_AREA : "")}
       popupStyle={across()}
     >
       <View class={cx("flex-row items-start gap-2 px-6 py-4")}>

@@ -6,6 +6,7 @@
 // selected (the state is also said to screen readers).
 import { context, platform, signal, Text, View, type JSX } from "nsh";
 import { TitleBandContext } from "./titleBand";
+import { touchUI } from "./touch";
 import { Button as BaseButton, Toolbar, ToolbarGroup, ToolbarSeparator } from "nsh/base";
 import { Tooltip as OmTooltip } from "./Tooltip";
 import { Icon, type IconKey } from "./Icon";
@@ -22,7 +23,7 @@ export const TOUCH_TARGET = 44;
  * target reaches `TOUCH_TARGET` with no change to its look; none on the
  * desktops. A labelled button is wide enough already: only its height grows.
  */
-export function toolButtonHitSlop(size: Size, iconOnly: boolean, desktop = platform.desktop): number | { top: number; bottom: number } | undefined {
+export function toolButtonHitSlop(size: Size, iconOnly: boolean, desktop = !touchUI()): number | { top: number; bottom: number } | undefined {
   if (desktop) return undefined;
   const slop = Math.max(0, Math.ceil((TOUCH_TARGET - scaled(HEIGHT_PT[size])) / 2));
   if (slop === 0) return undefined;

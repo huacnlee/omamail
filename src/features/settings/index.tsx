@@ -9,7 +9,7 @@ import { createMotion, platform, reduceMotion, Scroll, signal, Text, View, type 
 import { app } from "../../app/store";
 import { pushKeyLayer } from "../../keys/commands";
 import { startAccounts } from "../accounts/startup";
-import { Button, cx, DISTANCE, enterRise, LINE, NavList, NavRow, scaled, useRovingFocus, SettingSection, sizedBox, TEXT } from "../../ui";
+import { Button, cx, DISTANCE, enterRise, LINE, NavList, NavRow, scaled, useRovingFocus, SettingSection, sizedBox, TEXT, touchUI } from "../../ui";
 import { IdentityFields, MailboxList, SignatureFields } from "./mailboxes";
 import {
   AiSection,
@@ -89,7 +89,7 @@ export function SettingsPage() {
       }}>
       <View class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-3 px-4 border-b", LINE.divider)}>
         <If when={app.nav().length > 1}>
-          <Button testID="settings-back" size={platform.desktop ? "small" : "large"} variant="ghost" icon="arrow-left" label="Back" onPress={() => app.back()} />
+          <Button testID="settings-back" size={touchUI() ? "large" : "small"} variant="ghost" icon="arrow-left" label="Back" onPress={() => app.back()} />
         </If>
         <Text testID="settings-title" role="header" class={cx(TEXT.title, "flex-1 line-clamp-1")}>
           Settings
