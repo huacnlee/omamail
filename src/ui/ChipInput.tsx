@@ -48,6 +48,8 @@ export interface ChipInputProps {
   label: string;
   /** Show `label` as a caption before the tokens (default true). */
   showLabel?: boolean;
+  /** No border or fill: a line of a form that draws its own rules (a phone's compose). */
+  plain?: boolean;
   tokens: readonly ChipToken[];
   /** The text being typed. Controlled: write `onChange`'s value back. */
   value: string;
@@ -100,9 +102,7 @@ export function ChipInput(props: ChipInputProps) {
       onPress={() => input?.focus()}
       class={cx(
         sizedBox("min-h-[30px]", "min-h", 30), "flex-row flex-wrap items-center gap-1 px-2 py-[4px] bg-background",
-        RADIUS,
-        "border",
-        focused() ? "border-primary" : "border-border hover:border-rule-strong",
+        props.plain ? "bg-transparent" : cx(RADIUS, "border", focused() ? "border-primary" : "border-border hover:border-rule-strong"),
         props.disabled ? "opacity-40" : "",
         CLASS.wash,
       )}

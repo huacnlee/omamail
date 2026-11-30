@@ -46,6 +46,8 @@ export interface SelectProps {
   disabled?: boolean;
   /** Draws the danger border. */
   invalid?: boolean;
+  /** No border or fill: a line of a form that draws its own rules (a phone's compose). */
+  plain?: boolean;
   /** What the choice is about, for screen readers (`"Theme"`); else the label of the Field around it. */
   accessibilityLabel?: string | null;
   /** The user chose an item: its `value`. */
@@ -145,14 +147,15 @@ export function Select(props: SelectProps) {
         <View
           onLayout={(e) => triggerWidth.set(e.bounds.size.width)}
           class={cx(
-            "flex-row items-center gap-2 px-3 min-w-[160px] border bg-background",
-            props.invalid ? "border-danger" : "border-border hover:border-rule-strong",
+            "flex-row items-center gap-2 px-3 min-w-[160px] border",
+            props.plain ? "bg-transparent border-transparent" : "bg-background",
+            props.invalid ? "border-danger" : props.plain ? "" : "border-border hover:border-rule-strong",
             controlHeight(size()),
             RADIUS,
             "transition-colors duration-[120ms] motion-reduce:transition-none",
             "active:bg-surface-raised",
-            props.invalid ? "" : "focus-visible:border-primary aria-expanded:border-primary",
-            "disabled:border-border disabled:opacity-50",
+            props.invalid || props.plain ? "" : "focus-visible:border-primary aria-expanded:border-primary",
+            props.plain ? "disabled:opacity-50" : "disabled:border-border disabled:opacity-50",
           )}
         >
           <Text

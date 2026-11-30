@@ -7,7 +7,7 @@
 // is shown as plain text; nothing in it can press Send.
 import { computed, effect, Image, keyboardFrame, untracked, platform, safeArea, Scroll, signal, Text, View, type InputRef, type JSX } from "nsh";
 import {
-  ActionBar, ActionBarSpacer, Button, ChoiceDialog, cx, scaled, sizedBox, Icon, Input, Notice, Select, ShortcutTooltip,
+  ActionBar, ActionBarSpacer, Button, ChoiceDialog, cx, GlassGroup, IconButton, scaled, sizedBox, Icon, Input, Notice, Select, ShortcutTooltip,
   Spinner, TextEditor, ToolButton, HEIGHT_PT, KeyHints, CLASS, FILL, LINE, RADIUS, TEXT,
   textInputActive,
 } from "../../ui";
@@ -150,6 +150,36 @@ export function ComposeView(props: ComposeViewProps) {
     </>
   );
 
+  // The phone's bar, as iOS 26 Mail draws one: Back on a Liquid Glass circle,
+  // the title on the screen's centre, and Send a round accent button with an
+  // arrow. Ask AI and Discard sit by Attach at the foot (above the keyboard).
+  // Same test ids and names as the desktop's bar.
+  const mobileBar = () => (
+    <View class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-2 px-2")}>
+      {/* Lanes of one width either side, so the title sits on the screen's centre. */}
+      <View class="flex-1 flex-row">
+        <GlassGroup>
+          <ToolButton testID="compose-back" label="Back" icon="chevronLeft" iconOnly size="large" onPress={() => requestLeave()} />
+        </GlassGroup>
+      </View>
+      <Text testID="compose-title" role="header" class={cx(TEXT.title, "shrink min-w-0 text-center line-clamp-1")}>{compose.title()}</Text>
+      <View class="flex-1 flex-row items-center justify-end">
+      <IconButton
+        testID="compose-send"
+        label="Send"
+        icon="arrow-up"
+        variant="primary"
+        size="large"
+        // 44pt: a touch target drawn whole, as iOS draws Send.
+        class="rounded-full min-w-[44px] min-h-[44px]"
+        disabled={!compose.canSend()}
+        loading={compose.busy()}
+        onPress={() => send()}
+      />
+      </View>
+    </View>
+  );
+
   return (
     <View
       testID="compose"
@@ -169,9 +199,11 @@ export function ComposeView(props: ComposeViewProps) {
           system's window controls and dragging the window from its
           background. It does not hide the system's bar itself (a window that
           shows one keeps it). */}
-      <View desktop={{ windowDrag: true }} style={{ paddingLeft: titleArea().left, paddingRight: titleArea().right }} class="bg-background border-b border-border">
-        <ActionBar label="Compose" edge="none" inTitleBar={titleArea().height > 0}>{bar()}</ActionBar>
-      </View>
+      <If when={!mobile} else={mobileBar()}>
+        <View desktop={{ windowDrag: true }} style={{ paddingLeft: titleArea().left, paddingRight: titleArea().right }} class="bg-background border-b border-border">
+          <ActionBar label="Compose" edge="none" inTitleBar={titleArea().height > 0}>{bar()}</ActionBar>
+        </View>
+      </If>
 
       <If when={compose.recoveryNotice() !== ""}>
         <View class="px-3 pt-2">
@@ -180,12 +212,21 @@ export function ComposeView(props: ComposeViewProps) {
       </If>
 
       <Scroll class="flex-1" keyboardDismissMode="none" onLayout={(e) => viewportH.set(e.bounds.size.height)}>
-        <View class={cx("gap-3", narrow() ? sizedBox("px-4", "px", 16) : sizedBox("px-5", "px", 20), sizedBox("py-4", "py", 16))} onLayout={(e) => contentH.set(e.bounds.size.height)}>
+        {/* On a phone the header is iOS Mail's: lines between rules, no boxes (`FieldRow`). */}
+        <View
+          class={cx(
+            mobile ? "gap-0" : "gap-3",
+            narrow() ? sizedBox("px-4", "px", 16) : sizedBox("px-5", "px", 20),
+            mobile ? sizedBox("pb-4", "pb", 16) : sizedBox("py-4", "py", 16),
+          )}
+          onLayout={(e) => contentH.set(e.bounds.size.height)}
+        >
           <FieldRow label="From">
             <Select
               testID="compose-from"
               accessibilityLabel="From"
               placeholder="Choose a From address"
+              plain={mobile}
               class={narrow() ? "flex-1" : undefined}
               items={fromItems()}
               value={fromValue()}
@@ -201,6 +242,7 @@ export function ComposeView(props: ComposeViewProps) {
               <RecipientField
                 testID="compose-to"
                 label="To"
+                plain={mobile}
                 value={compose.draft().to}
                 onChange={(to) => update({ to })}
                 onSubmitEmpty={() => subjectRef?.focus()}
@@ -220,12 +262,12 @@ export function ComposeView(props: ComposeViewProps) {
           </If>
           <If when={compose.draft().ccVisible}>
             <FieldRow label="Cc" align="start">
-              <RecipientField testID="compose-cc" label="Cc" value={compose.draft().cc} onChange={(cc) => update({ cc })} inputRef={(ref) => (ccRef = ref)} />
+              <RecipientField testID="compose-cc" label="Cc" plain={mobile} value={compose.draft().cc} onChange={(cc) => update({ cc })} inputRef={(ref) => (ccRef = ref)} />
             </FieldRow>
           </If>
           <If when={compose.draft().bccVisible}>
             <FieldRow label="Bcc" align="start">
-              <RecipientField testID="compose-bcc" label="Bcc" value={compose.draft().bcc} onChange={(bcc) => update({ bcc })} inputRef={(ref) => (bccRef = ref)} />
+              <RecipientField testID="compose-bcc" label="Bcc" plain={mobile} value={compose.draft().bcc} onChange={(bcc) => update({ bcc })} inputRef={(ref) => (bccRef = ref)} />
             </FieldRow>
           </If>
           <If when={compose.draft().replyToVisible}>
@@ -233,6 +275,7 @@ export function ComposeView(props: ComposeViewProps) {
               <RecipientField
                 testID="compose-reply-to"
                 label="Reply-To"
+                plain={mobile}
                 value={compose.draft().replyTo}
                 onChange={(replyTo) => update({ replyTo })}
                 inputRef={(ref) => (replyToRef = ref)}
@@ -246,7 +289,8 @@ export function ComposeView(props: ComposeViewProps) {
               ref={(node) => (subjectRef = node)}
               testID="compose-subject"
               value={compose.draft().subject}
-              placeholder="Subject"
+              placeholder={mobile ? "" : "Subject"}
+              variant={mobile ? "plain" : "default"}
               accessibilityLabel="Subject"
               onChange={(e) => update({ subject: e.value })}
               onSubmit={() => bodyRef?.focus()}
@@ -260,6 +304,7 @@ export function ComposeView(props: ComposeViewProps) {
             label="Message"
             size="message"
             placeholder="Write your message"
+            plain={mobile}
             value={compose.draft().body}
             minHeight={bodyMin()}
             pasteMaxSize={Draft.MAX_ATTACHMENT_BYTES}
@@ -287,14 +332,26 @@ export function ComposeView(props: ComposeViewProps) {
         </View>
       </Scroll>
 
-      <ActionBar testID="compose-footer" label="Message actions" edge="bottom">
-        <ToolButton
-          testID="compose-attach"
-          label="Attach..."
-          icon="attachment"
-          loading={compose.attaching()}
-          onPress={() => void chooseFiles()}
-        />
+      {/* On a phone the footer has no rule: Attach floats on a glass capsule. */}
+      <ActionBar testID="compose-footer" label="Message actions" edge={mobile ? "none" : "bottom"}>
+        <GlassGroup>
+          <ToolButton
+            testID="compose-attach"
+            label="Attach..."
+            icon="attachment"
+            size={mobile ? "large" : undefined}
+            loading={compose.attaching()}
+            onPress={() => void chooseFiles()}
+          />
+        </GlassGroup>
+        <If when={mobile}>
+          <GlassGroup>
+            <If when={hasCommand("askAgent")}>
+              <ToolButton testID="compose-ask-ai" label="Ask AI about this draft..." icon="sparkles" iconOnly size="large" onPress={() => runCommand("askAgent")} />
+            </If>
+            <ToolButton testID="compose-discard" label="Discard" icon="trash" iconOnly size="large" variant="danger" onPress={() => discard()} />
+          </GlassGroup>
+        </If>
         <ActionBarSpacer />
         <If
           when={compose.sendBlockedReason() === ""}
@@ -325,6 +382,9 @@ export function ComposeView(props: ComposeViewProps) {
     </View>
   );
 }
+
+/** Touch and a software keyboard: a phone's or a tablet's compose. */
+const MOBILE = !platform.desktop;
 
 /** Below this width (points at base 14) compose takes its narrow layout. */
 const NARROW_PT = 560;
@@ -358,10 +418,23 @@ function FieldRow(props: { label: string; align?: "center" | "start"; compact?: 
   // first line: the caption is centered in a box one control tall, the
   // controls' own height at this base size.
   return (
-    <View class={cx("flex-row gap-2", props.align === "start" ? "items-start" : "items-center")}>
-      <View class={cx(sizedBox("w-[56px]", "w", 56), props.compact ? "" : `h-[${Math.round(scaled(HEIGHT_PT.medium))}px]`, "justify-center")}>
+    <View
+      class={cx(
+        "flex-row gap-2",
+        props.align === "start" ? "items-start" : "items-center",
+        // A phone's line: the caption at the start, a rule under it, no box around the field.
+        MOBILE ? cx("py-1 border-b", LINE.divider) : "",
+      )}
+    >
+      <View
+        class={cx(
+          MOBILE ? "" : sizedBox("w-[56px]", "w", 56),
+          props.compact ? "" : `h-[${Math.round(scaled(HEIGHT_PT.medium))}px]`,
+          "justify-center",
+        )}
+      >
         <If when={props.label !== ""}>
-          <Text testID={`compose-label-${props.label}`} class={cx(TEXT.caption, "text-right")}>{props.label}</Text>
+          <Text testID={`compose-label-${props.label}`} class={cx(TEXT.caption, MOBILE ? "" : "text-right")}>{MOBILE ? props.label + ":" : props.label}</Text>
         </If>
       </View>
       <View class={cx("flex-1 min-w-0 flex-row items-start gap-1", props.compact ? "-mt-2 flex-wrap" : "")}>{props.children}</View>
