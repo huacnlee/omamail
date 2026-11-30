@@ -48,8 +48,27 @@ git -C "$root/clone" push -q origin HEAD:refs/tags/v0.2.0
 refuses "tag v0.2.0 already exists" branch release/0.2.0 "$moved" 0.2.0
 refuses "expected a release branch" other release/0.2.0 "$moved" 0.2.0
 
-# A remote lookup failure is not evidence of an unused tag.
+# A release PR merged before publication deletes its branch: the run still
+# publishes when that merged PR's head is the run's revision, and only then.
 mkdir "$root/bin"
+cat >"$root/bin/gh" <<'GH'
+#!/usr/bin/env bash
+[ "$1 $2" = "pr list" ] || exit 2
+[ -z "${GH_STUB_FAIL:-}" ] || exit 1
+printf '%s\n' ${GH_STUB_HEADS:-}
+GH
+chmod +x "$root/bin/gh"
+export GITHUB_REPOSITORY=owner/omamail
+test "$(PATH="$root/bin:$PATH" GH_STUB_HEADS="$sha" source_of branch release/0.4.0 "$sha" 0.4.0 2>/dev/null)" = release/0.4.0
+PATH="$root/bin:$PATH" GH_STUB_HEADS="$moved" refuses "deleted without a merged PR" branch release/0.4.0 "$sha" 0.4.0
+PATH="$root/bin:$PATH" refuses "deleted without a merged PR" branch release/0.4.0 "$sha" 0.4.0
+PATH="$root/bin:$PATH" GH_STUB_FAIL=1 refuses "cannot query merged pull requests" branch release/0.4.0 "$sha" 0.4.0
+# A merged release whose tag exists still never publishes again.
+PATH="$root/bin:$PATH" GH_STUB_HEADS="$moved" refuses "tag v0.2.0 already exists" branch release/0.2.0 "$moved" 0.2.0
+git -C "$root/clone" push -q origin :refs/heads/release/0.2.0
+PATH="$root/bin:$PATH" GH_STUB_HEADS="$moved" refuses "tag v0.2.0 already exists" branch release/0.2.0 "$moved" 0.2.0
+
+# A remote lookup failure is not evidence of an unused tag.
 export RELEASE_TEST_REAL_GIT="$(command -v git)"
 cat >"$root/bin/git" <<'GIT'
 #!/usr/bin/env bash
@@ -57,6 +76,6 @@ if [ "$1" = ls-remote ] && [[ "$3" == refs/tags/* ]]; then exit 1; fi
 exec "$RELEASE_TEST_REAL_GIT" "$@"
 GIT
 chmod +x "$root/bin/git"
-PATH="$root/bin:$PATH" refuses "cannot query remote tags" branch release/0.2.0 "$moved" 0.2.0
+PATH="$root/bin:$PATH" GH_STUB_HEADS="$moved" refuses "cannot query remote tags" branch release/0.2.0 "$moved" 0.2.0
 
 echo "test_release_source: ok"
