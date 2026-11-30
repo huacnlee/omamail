@@ -164,7 +164,8 @@ export function ToolButton(props: ToolButtonProps) {
       class={cx(
         "group flex-row items-center justify-center gap-1.5",
         props.iconOnly ? SQUARE[size()] : cx(HEIGHT[size()], PAD_X[size()]),
-        RADIUS,
+        // On mobile a capsule, as it sits on a Liquid Glass bar (Glass.tsx).
+        platform.desktop ? RADIUS : "rounded-full",
         props.outline ? LINE.control : LINE.clear,
         LINE.focus,
         FILL.hover,

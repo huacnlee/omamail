@@ -16,6 +16,7 @@ import { Select as BaseSelect } from "nsh/base";
 import { controlHeight } from "./Controls";
 import { ControlFill, FieldLabel, PopupAlign } from "./Field";
 import { scaled } from "./font";
+import { GLASS, glassStyle, surfaceClass } from "./Glass";
 import { Icon } from "./Icon";
 import { cx, HEIGHT, RADIUS, TYPE, type Size } from "./tokens";
 
@@ -105,8 +106,8 @@ export function Select(props: SelectProps) {
       cover={false}
       align={props.align ?? rowAlign}
       offset={scaled(4)}
-      popupClass={cx("p-1 border border-border bg-popover text-foreground shadow-md", RADIUS)}
-      popupStyle={{ width: popupWidth() }}
+      popupClass={cx("p-1 text-foreground shadow-md", surfaceClass("border border-border bg-popover"), RADIUS)}
+      popupStyle={{ width: popupWidth(), ...(GLASS ? glassStyle(14) : {}) }}
       listStyle={{ maxHeight: scaled(240) }}
       renderItem={(item) => (
         // One line: the label, then the check's lane at the row's end.

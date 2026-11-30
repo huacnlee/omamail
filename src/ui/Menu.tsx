@@ -14,8 +14,8 @@
 // a 1pt divider and a group heading.
 //
 // Where nsh/base shows a menu as a sheet at the bottom of the screen (phones,
-// and tablets in a compact width), the sheet is drawn for touch instead: the
-// full width with rounded top corners clear of the home indicator, 44pt rows
+// and tablets in a compact width), the sheet is drawn for touch instead: a
+// floating Liquid Glass card inset from the edges, clear of the home indicator, 44pt rows
 // (scaled) with larger glyphs and text, and no key caps (there is no keyboard
 // to press them on).
 import { keyCapLabel, keyCapParts } from "./Kbd";
@@ -31,6 +31,7 @@ import { Icon as NshIcon } from "nsh-icon";
 import * as L from "nsh-icon-lucide";
 import { Omarchy, type IconName } from "nsh-omarchy";
 import { scaled } from "./font";
+import { GLASS, glassStyle, surfaceClass } from "./Glass";
 import { icons, type IconKey } from "./Icon";
 import { cx, FILL, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
 
@@ -44,16 +45,24 @@ export function menuIsSheet(): boolean {
   return !platform.desktop && horizontalSizeClass() === "compact";
 }
 
-/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding; as a sheet, the full width with rounded top corners. */
+/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding (glass on mobile); as a sheet, a clear frame the full width holding a floating glass card (`SheetCard`). */
 export function menuPopupClass(): string {
-  if (menuIsSheet()) {
-    return cx(
-      "w-full px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+8px)] bg-popover rounded-t-2xl border-t",
-      LINE.divider,
-      TEXT.body,
-    );
-  }
-  return cx("min-w-[200px] p-1 bg-popover shadow-md", RADIUS, LINE.border, TEXT.body, MOTION);
+  if (menuIsSheet()) return cx("w-full px-2 pb-[calc(env(safe-area-inset-bottom)+8px)]", TEXT.body);
+  return cx("min-w-[200px] p-1 shadow-md", surfaceClass(cx("bg-popover", RADIUS, LINE.border)), TEXT.body, MOTION);
+}
+
+/** The popup's glass on mobile (a popup, not a sheet: the sheet's card carries its own). */
+export function menuPopupStyle() {
+  return GLASS && !menuIsSheet() ? glassStyle(14) : undefined;
+}
+
+/** A sheet's floating card: iOS 26's Liquid Glass with continuous corners, inset from the screen's edges. */
+function SheetCard(props: { children?: JSX.Element }) {
+  return (
+    <View class={cx("px-2 pt-2 pb-2", GLASS ? "" : cx("bg-popover border", LINE.border))} style={glassStyle(28)}>
+      {props.children}
+    </View>
+  );
 }
 const MOTION = "transition duration-[180ms] ease-out motion-reduce:transition-none";
 /** Its first and last frame: faded and 4pt up (in place under reduced motion). */
@@ -109,6 +118,7 @@ export function Menu(props: MenuProps) {
       offset={scaled(4)}
       margin={scaled(8)}
       popupClass={menuPopupClass()}
+      popupStyle={menuPopupStyle()}
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
       backdropClass={SCRIM}
@@ -118,10 +128,12 @@ export function Menu(props: MenuProps) {
       }}
       trigger={props.trigger}
     >
-      <If when={menuIsSheet()}>
-        <SheetHead title={props.title} />
+      <If when={menuIsSheet()} else={props.children}>
+        <SheetCard>
+          <SheetHead title={props.title} />
+          {props.children}
+        </SheetCard>
       </If>
-      {props.children}
     </BaseMenu>
   );
 }
@@ -153,6 +165,7 @@ export function ContextMenu(props: ContextMenuProps) {
       offset={scaled(2)}
       margin={scaled(8)}
       popupClass={menuPopupClass()}
+      popupStyle={menuPopupStyle()}
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
       backdropClass={SCRIM}
@@ -162,7 +175,12 @@ export function ContextMenu(props: ContextMenuProps) {
       }}
       trigger={<View class={props.class ?? "w-full"}>{props.children}</View>}
     >
-      <View>{props.menu}</View>
+      <If when={menuIsSheet()} else={<View>{props.menu}</View>}>
+        <SheetCard>
+          <SheetHead />
+          {props.menu}
+        </SheetCard>
+      </If>
     </BaseContextMenu>
   );
 }

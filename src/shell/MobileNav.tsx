@@ -18,7 +18,7 @@ import { mailboxStore, labelIdOfMailbox, UNIFIED_LABEL } from "../features/mailb
 import { badgeText, type Label } from "../mail/labels";
 import type { MailboxEntry } from "../mail/mailboxes";
 import { hasCommand, keyReport, registerEscape, runCommand } from "../keys/commands";
-import { Button, cx, DURATION, FILL, LINE, Menu, MenuItem, MenuLabel, MenuSeparator, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
+import { Button, cx, DURATION, FILL, GlassGroup, LINE, Menu, MenuItem, MenuLabel, MenuSeparator, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
 import { icons, type IconKey } from "../ui/Icon";
 import { accountTitle } from "./AccountMenu";
 import { AppMenu } from "./AppMenu";
@@ -95,24 +95,29 @@ export function MobileNavBar(props: MobileNavBarProps) {
     <View testID="mobile-nav">
       <View
         testID="mobile-nav-bar"
-        class={cx(sizedBox("h-11", "h", 44), "flex-row items-center px-1.5", searchShown() ? "" : "border-b", LINE.divider)}
+        // No rule under it: its buttons float on Liquid Glass capsules, as iOS 26 draws a bar.
+        class={cx(sizedBox("h-11", "h", 44), "flex-row items-center px-2")}
         role="toolbar"
         accessibilityLabel="Navigation"
       >
         {/* Leading and trailing lanes of one width, so the title sits on the screen's centre. */}
         <View class={cx("flex-row items-center", sizedBox("w-[96px]", "w", 96))}>
           <If when={canBack()}>
-            <ToolButton
-              testID="mobile-back"
-              icon="chevronLeft"
-              label={props.body === "reader" ? mailboxTitle() : "Back"}
-              accessibilityLabel={"Back to " + (props.body === "reader" ? mailboxTitle() : "the previous screen")}
-              size="large"
-              onPress={() => app.back()}
-            />
+            <GlassGroup class="shrink min-w-0">
+              <ToolButton
+                testID="mobile-back"
+                icon="chevronLeft"
+                label={props.body === "reader" ? mailboxTitle() : "Back"}
+                accessibilityLabel={"Back to " + (props.body === "reader" ? mailboxTitle() : "the previous screen")}
+                size="large"
+                onPress={() => app.back()}
+              />
+            </GlassGroup>
           </If>
           <If when={roots() && ready()}>
-            <MailboxMenu />
+            <GlassGroup>
+              <MailboxMenu />
+            </GlassGroup>
           </If>
         </View>
         <View class="flex-1 items-center min-w-0">
@@ -121,6 +126,7 @@ export function MobileNavBar(props: MobileNavBarProps) {
           </Text>
         </View>
         <View class={cx("flex-row items-center justify-end", sizedBox("w-[96px]", "w", 96))}>
+          <GlassGroup>
           <If when={listTools()}>
             <ToolButton
               testID="mobile-search"
@@ -138,6 +144,7 @@ export function MobileNavBar(props: MobileNavBarProps) {
           <If when={roots() || !ready()}>
             <AppMenu canQuit={props.canQuit} onQuit={props.onQuit} touch />
           </If>
+          </GlassGroup>
         </View>
       </View>
       <If when={searchOpen()}>
@@ -249,10 +256,12 @@ export function MobileToolbar(props: MobileToolbarProps) {
     <If when={shown()}>
       <View
         testID="mobile-toolbar"
-        class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-2 px-1.5 border-t", LINE.divider)}
+        // No rule over it: Check mail and Compose float on Liquid Glass, as iOS 26 draws a toolbar.
+        class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-2 px-2")}
       >
         <View class={cx(sizedBox("w-[48px]", "w", 48), "flex-row")}>
           <If when={props.actions}>
+            <GlassGroup>
             <ToolButton
               testID="mobile-refresh"
               icon="refresh"
@@ -263,6 +272,7 @@ export function MobileToolbar(props: MobileToolbarProps) {
               size="large"
               onPress={() => runCommand("refresh")}
             />
+            </GlassGroup>
           </If>
         </View>
         <View class="flex-1 min-w-0 flex-row items-center justify-center gap-2">
@@ -279,6 +289,7 @@ export function MobileToolbar(props: MobileToolbarProps) {
         </View>
         <View class={cx(sizedBox("w-[48px]", "w", 48), "flex-row justify-end")}>
           <If when={props.actions}>
+            <GlassGroup>
             <ToolButton
               testID="mobile-compose"
               icon="compose"
@@ -290,6 +301,7 @@ export function MobileToolbar(props: MobileToolbarProps) {
                 if (!runCommand("compose")) app.openOverlay("compose");
               }}
             />
+            </GlassGroup>
           </If>
         </View>
       </View>

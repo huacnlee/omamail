@@ -16,6 +16,7 @@ import { Dialog as BaseDialog, Sheet as BaseSheet } from "nsh/base";
 import { ToolButton } from "./ActionBar";
 import { Button } from "./Controls";
 import { scaled } from "./font";
+import { GLASS, glassStyle, surfaceClass } from "./Glass";
 import { Titled } from "./Titled";
 import { cx, LINE, RADIUS, TEXT, TYPE } from "./tokens";
 
@@ -105,8 +106,9 @@ export function Dialog(props: DialogProps) {
       </If>
       <If when={props.variant !== "finder"}>
       <View
-        class={cx("max-w-full gap-4 p-6 bg-popover shadow-lg", RADIUS, LINE.border, TEXT.body, CARD_MOTION)}
-        style={{ width: scaled(props.width ?? 420) }}
+        // On mobile the card is Liquid Glass, as iOS 26 draws an alert.
+        class={cx("max-w-full gap-4 p-6 shadow-lg", surfaceClass(cx("bg-popover", LINE.border)), RADIUS, TEXT.body, CARD_MOTION)}
+        style={{ width: scaled(props.width ?? 420), ...(GLASS ? glassStyle(26) : {}) }}
       >
         <View class="gap-1.5">
           <Text role="header" class={cx(TYPE.lg, "font-semibold text-bright")}>

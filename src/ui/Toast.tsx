@@ -14,6 +14,7 @@
 import { Overlay, Text, View, cleanup, signal, untracked, type Signal } from "nsh";
 import { Button as BaseButton, Toast as BaseToast, ToastManager, ToastStack, type ToastEntry, type ToastMotion } from "nsh/base";
 import { scaled } from "./font";
+import { GLASS, glassStyle, surfaceClass } from "./Glass";
 import { Icon, type IconKey } from "./Icon";
 import { cx } from "./tokens";
 
@@ -236,7 +237,9 @@ function Notice(props: { entry: () => ToastEntry }) {
       transitionStatus={props.entry().status}
       accessibilityLabel={spoken()}
       onDismissRequest={() => dismissKey(key)}
-      class={cx("flex-row w-full border border-border rounded-(--radius) bg-surface shadow-md text-foreground transition-all duration-[140ms]")}
+      // On mobile a banner of Liquid Glass, as iOS 26 draws one.
+      class={cx("flex-row w-full shadow-md text-foreground transition-all duration-[140ms]", surfaceClass("border border-border rounded-(--radius) bg-surface"))}
+      style={GLASS ? glassStyle(20) : undefined}
       startingClass={cx("opacity-0 translate-y-2")}
       endingClass={cx("opacity-0 translate-x-4")}
       swipingClass="transition-none"
