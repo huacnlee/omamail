@@ -14,10 +14,11 @@
 // least a 44pt touch target: the 44pt bars, and the ui layer's touch hit slop.
 import { Animated, batch, cleanup, Easing, effect, PanResponder, reduceMotion, signal, Text, untracked, View, type AnimatedValue } from "nsh";
 import { app } from "../app/store";
-import { mailboxStore, labelIdOfMailbox, UNIFIED_LABEL } from "../features/mailbox";
+import { accountDetail, chosenName, mailboxStore, labelIdOfMailbox, switcherOpen, UNIFIED_LABEL } from "../features/mailbox";
+import { chooseMailbox } from "../app/bootstrap";
 import { badgeText, type Label } from "../mail/labels";
 import type { MailboxEntry } from "../mail/mailboxes";
-import { hasCommand, keyReport, registerEscape, runCommand } from "../keys/commands";
+import { hasCommand, keyReport, registerCommand, registerEscape, runCommand } from "../keys/commands";
 import { Button, cx, DURATION, FILL, GlassGroup, LINE, Menu, MenuItem, MenuLabel, MenuSeparator, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
 import { icons, type IconKey } from "../ui/Icon";
 import { accountTitle } from "./AccountMenu";
@@ -93,6 +94,7 @@ export function MobileNavBar(props: MobileNavBarProps) {
     });
   return (
     <View testID="mobile-nav">
+      <AccountSheet />
       <View
         testID="mobile-nav-bar"
         // No rule under it: its buttons float on Liquid Glass capsules, as iOS 26 draws a bar.
@@ -114,16 +116,21 @@ export function MobileNavBar(props: MobileNavBarProps) {
               />
             </GlassGroup>
           </If>
-          <If when={roots() && ready()}>
-            <GlassGroup>
-              <MailboxMenu />
-            </GlassGroup>
-          </If>
         </View>
         <View class="flex-1 items-center min-w-0">
-          <Text testID="mobile-title" role="header" class={cx(TYPE.lg, "font-semibold text-bright line-clamp-1")}>
-            {titleFor(props.body)}
-          </Text>
+          {/* On the list, the title is the mailboxes menu, as iOS titles a
+              view that switches what it shows ("Inbox ⌄"); it opens a sheet,
+              which a sidebar glyph would not say. */}
+          <If
+            when={roots() && ready() && props.body === "list"}
+            else={
+              <Text testID="mobile-title" role="header" class={cx(TYPE.lg, "font-semibold text-bright line-clamp-1")}>
+                {titleFor(props.body)}
+              </Text>
+            }
+          >
+            <MailboxMenu title={titleFor(props.body)} />
+          </If>
         </View>
         <View class={cx("flex-row items-center justify-end", sizedBox("w-[96px]", "w", 96))}>
           <GlassGroup>
@@ -164,8 +171,59 @@ export function MobileNavBar(props: MobileNavBarProps) {
   );
 }
 
+/**
+ * Switch account... on a phone: the desktop's switcher is a popover on the
+ * sidebar's foot, which a phone does not show, so the accounts come up as a
+ * bottom sheet instead: the combined view, each mailbox (the one in use
+ * checked), then adding and managing them. It answers the same command
+ * (the app menu's row, Alt+A on a hardware keyboard).
+ */
+function AccountSheet() {
+  registerCommand("switchAccount", () => switcherOpen.set(true));
+  const choose = (id: string) =>
+    batch(() => {
+      switcherOpen.set(false);
+      chooseMailbox(id);
+    });
+  const open = (page: "setup" | "settings") =>
+    batch(() => {
+      switcherOpen.set(false);
+      app.openPage(page);
+    });
+  return (
+    <Menu testID="mobile-accounts-menu" title="Mailboxes" open={switcherOpen()} onOpenChange={(e) => switcherOpen.set(e.open)}>
+      <If when={app.accounts().length > 1}>
+        <MenuItem
+          testID="account-row-unified"
+          label={UNIFIED_LABEL}
+          glyph="inbox"
+          checked={app.unified()}
+          closeOnSelect
+          onSelect={() => choose("")}
+        />
+      </If>
+      <Each of={app.accounts()} key={(a) => a.id}>
+        {(account) => (
+          <MenuItem
+            testID={"account-row-" + account().id}
+            label={chosenName(account()) || account().email || "New account"}
+            glyph="mail"
+            trailing={accountDetail(account()).text !== account().email ? accountDetail(account()).text || null : null}
+            checked={!app.unified() && app.accountId() === account().id}
+            closeOnSelect
+            onSelect={() => choose(account().id)}
+          />
+        )}
+      </Each>
+      <MenuSeparator />
+      <MenuItem testID="account-switcher-add" label="Add a mailbox..." glyph="addAccount" onSelect={() => open("setup")} />
+      <MenuItem testID="account-switcher-manage" label="Manage accounts..." glyph="settings" onSelect={() => open("settings")} />
+    </Menu>
+  );
+}
+
 /** The open view's mailboxes, then its labels, as a menu; the place the list shows is checked. */
-function MailboxMenu() {
+function MailboxMenu(props: { title: string }) {
   const unread = () => {
     if (app.unified()) return app.accounts().reduce((n, a) => n + mailboxStore.inboxUnread(a.id), 0);
     return app.account() ? mailboxStore.inboxUnread(app.account()!.id) : 0;
@@ -180,12 +238,15 @@ function MailboxMenu() {
       onOpenChange={(e) => mailboxesOpen.set(e.open)}
       title={app.unified() ? "All accounts" : (app.account()?.email ?? null)}
       trigger={
+        // The button is the trigger itself (nsh/base presses it); screen
+        // readers hear the title and that it opens a menu.
         <ToolButton
           testID="mobile-mailboxes"
-          icon="sidebar"
-          iconOnly
-          label="Mailboxes..."
+          label={props.title}
+          trailingIcon="chevronDown"
+          strong
           size="large"
+          hideTooltip
           selected={mailboxesOpen()}
           popupOpen={mailboxesOpen()}
         />

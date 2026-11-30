@@ -29,9 +29,9 @@ function backend(accounts: Array<{ email: string; provider: string; label?: stri
 const JANE = [{ email: "jane@example.com", provider: "imap", label: "Jane" }];
 type Opened = Awaited<ReturnType<typeof open>>;
 
-/** The navigation bar's title, as a screen reader reads it. */
+/** The navigation bar's title, as a screen reader reads it: on the list the title is the mailboxes menu's button. */
 function title(app: Opened): string {
-  return String(app.accessibility("id:mobile-title")?.name ?? "");
+  return String((app.accessibility("id:mobile-title") ?? app.accessibility("id:mobile-mailboxes"))?.name ?? "");
 }
 
 const PHONE = { platform: "ios" as const, width: 402, height: 874, safeArea: { top: 59, bottom: 34 } };
@@ -66,7 +66,7 @@ test("every control on the phone's bars is a 44pt touch target or larger", async
   }
 });
 
-test("the mailboxes button opens the sidebar in a sheet, and choosing a mailbox closes it", async () => {
+test("the title opens the mailboxes in a sheet, and choosing a mailbox closes it", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
   await app.waitFor("id:mobile-mailboxes");
   await app.press("id:mobile-mailboxes");
@@ -186,4 +186,18 @@ test("only a phone-sized display is touch: no desktop monitor is under 600pt on 
   expect(phoneDisplays([{ width: 1280, height: 800 }])).toBe(false);
   expect(phoneDisplays([{ width: 420, height: 935 }, { width: 1920, height: 1080 }])).toBe(false); // a phone docked to a monitor
   expect(phoneDisplays([])).toBe(false);
+});
+
+test("Switch account... on a phone opens the accounts as a sheet, and choosing one switches to it", async () => {
+  const two = [...JANE, { email: "bob@example.org", provider: "imap", label: "Bob" }];
+  const app = await open("../../App.tsx", { modules: backend(two), ...PHONE });
+  await app.waitFor("id:app-menu-button");
+  await app.press("id:app-menu-button");
+  await app.waitFor("id:app-menu-switch");
+  await app.press("id:app-menu-switch");
+  await app.waitFor("text:All mailboxes");
+  await app.waitFor("text:Bob");
+  expect(app.shows("id:account-switcher-add")).toBe(true);
+  await app.press("text:Bob");
+  await app.waitFor("text:All mailboxes", { state: "gone" });
 });

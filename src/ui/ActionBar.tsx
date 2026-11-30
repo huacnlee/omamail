@@ -13,7 +13,7 @@ import { Icon, type IconKey } from "./Icon";
 import { CLASS } from "./motion";
 import { scaled } from "./font";
 import { Spinner } from "./Spinner";
-import { cx, FILL, HEIGHT, HEIGHT_PT, ICON_SIZE, LINE, PAD_X, RADIUS, SQUARE, TEXT_SIZE, sizedBox, type Size } from "./tokens";
+import { cx, FILL, HEIGHT, HEIGHT_PT, ICON_SIZE, LINE, PAD_X, RADIUS, SQUARE, TEXT_SIZE, TYPE, sizedBox, type Size } from "./tokens";
 
 /** A touch target's least side on mobile (iOS's 44pt). */
 export const TOUCH_TARGET = 44;
@@ -110,6 +110,10 @@ export interface ToolButtonProps {
   /** The action ("Archive"). Shown unless `iconOnly`; always what screen readers say. */
   label: string;
   icon?: IconKey;
+  /** A small glyph after the label: a chevron for a button that opens a menu of choices (a phone's title). */
+  trailingIcon?: IconKey;
+  /** The label as a heading: semibold and bright (a phone's title that opens a menu). */
+  strong?: boolean;
   /** Only the icon shows; the label becomes the tooltip. */
   iconOnly?: boolean;
   /** `default` or `danger` (destructive: danger text, with an accurate label). Composes with `outline`. */
@@ -184,9 +188,17 @@ export function ToolButton(props: ToolButtonProps) {
         <Icon name={props.icon!} size={ICON_SIZE[size()]} />
       </If>
       <If when={!props.iconOnly}>
-        <Text class={cx(TEXT_SIZE[size()], props.variant === "danger" ? "text-danger" : "text-foreground group-hover:text-bright")}>
+        <Text
+          class={cx(
+            props.strong ? cx(TYPE.lg, "font-semibold text-bright line-clamp-1 shrink") : TEXT_SIZE[size()],
+            props.strong ? "" : props.variant === "danger" ? "text-danger" : "text-foreground group-hover:text-bright",
+          )}
+        >
           {props.label}
         </Text>
+      </If>
+      <If when={props.trailingIcon && !props.iconOnly}>
+        <Icon name={props.trailingIcon!} size={ICON_SIZE.small} class="text-text-secondary" />
       </If>
     </BaseButton>
   );

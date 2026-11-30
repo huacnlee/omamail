@@ -13,7 +13,8 @@
 export { MailboxSidebar } from "./Sidebar";
 export { MailboxTabs } from "./MailboxTabs";
 export { LabelPicker, MovePicker, openLabelPicker, openMovePicker, pickerRefusal } from "./MessagePicker";
-export { AccountSwitcher, UNIFIED_LABEL } from "./AccountSwitcher";
+export { AccountSwitcher, UNIFIED_LABEL, chosenName, accountDetail } from "./AccountSwitcher";
+export { switcherOpen } from "./popups";
 export { messageDrag, dropView, type DropTarget } from "./drag";
 export { mailboxStore, SLOT_LIMIT } from "./store";
 export { labelMailboxKey, labelIdOfMailbox } from "../../mail/labels";
