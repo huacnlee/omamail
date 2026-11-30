@@ -62,9 +62,10 @@ interface Shown {
 }
 
 // ---- The store --------------------------------------------------------------
-// One mounted Toaster at a time, as in nsh-omarchy. Timed replacements get
-// a new key and timeout; a persistent notice updates in place so its
-// countdown does not replay the entrance motion.
+// New toasts go to the newest mounted Toaster: a detached compose window
+// mounts its own, and closing it hands toasts back to the one before. Timed
+// replacements get a new key and timeout; a persistent notice updates in
+// place so its countdown does not replay the entrance motion.
 
 interface Store {
   manager: ToastManager;
@@ -75,7 +76,8 @@ interface Store {
   timer: number | null;
 }
 
-let store: Store | null = null;
+/** The mounted Toasters, oldest first; the last one shows new toasts. */
+const stores: Store[] = [];
 /** The key shown for each app id. */
 const keys = new Map<string, string>();
 /** Each key's toast: the manager keeps plain data, not the action's function. */
@@ -83,6 +85,10 @@ const notices = new Map<string, Signal<Shown>>();
 /** Toasts shown before a Toaster mounted. */
 let pending: Shown[] = [];
 let count = 0;
+
+function current(): Store | null {
+  return stores[stores.length - 1] ?? null;
+}
 
 function nextKey(): string {
   count += 1;
@@ -126,7 +132,7 @@ function place(s: Store, shown: Shown): void {
       notice.set(shown);
       return;
     }
-    s.manager.dismiss(old);
+    dismissIn(old);
   }
   const key = nextKey();
   keys.set(shown.id, key);
@@ -140,6 +146,7 @@ function place(s: Store, shown: Shown): void {
 export function toast(t: Toast): string {
   const id = t.id ?? nextKey();
   const shown = { id, toast: t };
+  const store = current();
   if (store) place(store, shown);
   else pending = [...pending.filter((p) => p.id !== id), shown];
   return id;
@@ -147,14 +154,19 @@ export function toast(t: Toast): string {
 
 /** Dismisses the toast `id` (nothing when it is not shown). */
 export function dismissToast(id: string): void {
-  if (!store) {
+  if (stores.length === 0) {
     pending = pending.filter((p) => p.id !== id);
     return;
   }
   const key = keys.get(id);
   if (key === undefined) return;
   keys.delete(id);
-  if (store.manager.dismiss(key)) sync(store);
+  dismissIn(key);
+}
+
+/** Dismisses `key` in whichever Toaster shows it. */
+function dismissIn(key: string): void {
+  for (const s of stores) if (s.manager.dismiss(key)) sync(s);
 }
 
 /** Drops the app id that points at `key`. */
@@ -163,14 +175,12 @@ function forget(key: string): void {
 }
 
 function dismissKey(key: string): void {
-  if (!store) return;
   forget(key);
-  if (store.manager.dismiss(key)) sync(store);
+  dismissIn(key);
 }
 
-function dismissNewest(): void {
-  if (!store) return;
-  const newest = store.manager.entries().filter((e) => e.status !== "ending").pop();
+function dismissNewest(s: Store): void {
+  const newest = s.manager.entries().filter((e) => e.status !== "ending").pop();
   if (newest) dismissKey(newest.id);
 }
 
@@ -192,15 +202,19 @@ export interface ToasterProps {
  */
 export function Toaster(props: ToasterProps) {
   const s: Store = { manager: new ToastManager(motion()), shown: signal<ToastEntry[]>([]), paused: false, timer: null };
-  store = s;
+  stores.push(s);
   const early = pending;
   pending = [];
   for (const shown of early) place(s, shown);
   cleanup(() => {
     stop(s);
-    if (store === s) store = null;
-    keys.clear();
-    notices.clear();
+    const at = stores.indexOf(s);
+    if (at >= 0) stores.splice(at, 1);
+    // Only this Toaster's notices go; another window's stay live.
+    for (const entry of s.manager.entries()) {
+      forget(entry.id);
+      notices.delete(entry.id);
+    }
     s.manager.dispose();
   });
   return (
@@ -213,7 +227,7 @@ export function Toaster(props: ToasterProps) {
         motion={motion()}
         class="w-full"
         onExpandedChange={(e) => (s.paused = e.expanded)}
-        onCancel={dismissNewest}
+        onCancel={() => dismissNewest(s)}
       >
         <Each of={s.shown()} key={(e) => e.id}>
           {(entry) => <Notice entry={entry} />}
