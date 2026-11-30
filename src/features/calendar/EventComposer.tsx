@@ -3,13 +3,14 @@
 // invitation or suggestion it was filled from. The form is composer.ts; this
 // file only lays it out. Nothing is written until Save, Send update or Save
 // without email is pressed.
-import { Text, View, createMotion, effect, untracked } from "nsh";
+import { Text, View, createMotion, effect, horizontalSizeClass, platform, untracked } from "nsh";
 import * as Calendar from "../../mail/calendar/calendar";
 import {
   AlertDialog, Button, Checkbox, DatePicker, Field, Input, PickerRow, Select, Sheet, Textarea, Titled, ToolButton,
   type InputRef,
   enterRise, cx, TEXT, CLASS, RADIUS, FILL, sizedBox } from "../../ui";
 import { composer, registerComposerKeys } from "./service";
+import { narrow } from "./layout";
 import { localTimeZone } from "./time";
 import type { ReminderMode } from "./composer";
 
@@ -32,6 +33,7 @@ export function EventComposerSurface() {
       title={composer.heading()}
       open={composer.opened()}
       placement="right"
+      fill={composerFills()}
       closeLabel="Cancel"
       onOpenChange={(e) => { if (!e.open) composer.close(); }}
       footer={<ComposerFooter />}
@@ -41,6 +43,17 @@ export function EventComposerSurface() {
       </If>
     </Sheet>
   );
+}
+
+/** On a phone or a narrow page the editor covers the window, its fields
+ * across the width; it can open over mail, so the window decides as well. */
+function composerFills(): boolean {
+  return narrow() || horizontalSizeClass() === "compact";
+}
+
+/** Touch-sized actions on a phone. */
+function buttonSize(): "medium" | "large" {
+  return platform.desktop ? "medium" : "large";
 }
 
 function ComposerForm() {
@@ -56,7 +69,7 @@ function ComposerForm() {
   const others = () => { composer.setGuestsFocused(false); composer.setDescriptionFocused(false); };
 
   return (
-    <View testID="event-composer" class="w-[400px] max-w-full gap-6">
+    <View testID="event-composer" class={cx(composerFills() ? "w-full" : "w-[400px] max-w-full", "gap-6")}>
       <View class="gap-3">
       <Field label="Calendar">
         <Select
@@ -156,7 +169,7 @@ function ComposerForm() {
           />
         </Field>
         <If when={composer.recurrenceDetailsVisible()}>
-          <View class="flex-row gap-3">
+          <View class="flex-row flex-wrap gap-3">
             <Field label="Repeat every">
               <View class="flex-row items-center gap-2">
                 <View class={sizedBox("w-[64px]", "w", 64)}>
@@ -309,9 +322,9 @@ function ComposerFooter() {
         </Text>
       </If>
       <View class="flex-row flex-wrap justify-end gap-2">
-        <Button label="Cancel" onPress={() => composer.close()} />
+        <Button testID="event-cancel-button" label="Cancel" size={buttonSize()} onPress={() => composer.close()} />
         <If when={composer.guestUpdate()}>
-          <Button label="Save without email"
+          <Button label="Save without email" size={buttonSize()}
             disabled={composer.writePending() || composer.loadingSeries() || !composer.dateRange().ok}
             onPress={() => composer.submit("none")} />
         </If>
@@ -319,6 +332,7 @@ function ComposerFooter() {
         <Button
           testID="event-save-button"
           variant="primary"
+          size={buttonSize()}
           label={composer.saveLabel()}
           loading={composer.busy()}
           disabled={!composer.canSave()}

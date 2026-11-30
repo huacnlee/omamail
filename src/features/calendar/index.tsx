@@ -6,16 +6,18 @@
 // confirmation without the page (mount it once app-wide, so a reminder or
 // an invitation in mail works while mail is showing); the page mounts one
 // itself, and nested runs share the same timers.
-import { Clipboard, View, cleanup, createMotion, openUrl, signal, type JSX } from "nsh";
+import { Clipboard, View, cleanup, createMotion, effect, openUrl, signal, untracked, type JSX } from "nsh";
 import { app } from "../../app/store";
 import * as Keys from "../../keys/keymap";
 import { externallyOpenableHttpUrl } from "../../mail/message/html";
 import { Button, Dialog, EmptyPane, Notice, ToolButton, enterFade, cx, uiScale, scaled } from "../../ui";
 import { AgendaView } from "./AgendaView";
+import { CompactMonth } from "./CompactMonth";
 import { EventComposerSurface } from "./EventComposer";
 import { EventDetail } from "./EventDetail";
 import { MonthView } from "./MonthView";
 import { ReminderPanel } from "./ReminderPanel";
+import { narrow, setPageWidth } from "./layout";
 import { TimeGrid } from "./TimeGrid";
 import { CalendarErrors, CalendarToolbar } from "./Toolbar";
 import { controller, deletion, registerCalendarKeys, startCalendar, view } from "./service";
@@ -53,8 +55,14 @@ export function CalendarService() {
 export function CalendarView() {
   startCalendar();
   registerCalendarKeys();
+  // Narrow (a phone, a small window), the week opens as its day: seven
+  // columns do not fit. Choosing Week again keeps it.
+  effect(() => {
+    if (narrow() && untracked(view.viewMode) === "week") untracked(() => view.setView("day"));
+  });
+  cleanup(() => setPageWidth(0));
   return (
-    <View testID="calendar-view" class="flex-1 bg-background">
+    <View testID="calendar-view" class="flex-1 bg-background" onLayout={(e) => setPageWidth(e.bounds.size.width)}>
       <CalendarToolbar />
       <CalendarErrors
         onCopy={(text) => { Clipboard.writeText(text).catch(() => undefined); }}
@@ -88,13 +96,15 @@ export function CalendarView() {
 function CalendarBody() {
   return (
     <>
-      <View class={cx("flex-1", view.detailOpen() ? "hidden sm:flex" : "")}>
-        <If when={view.viewMode() === "month"}><Fade><MonthView /></Fade></If>
+      <View class={cx("flex-1", view.detailOpen() ? (narrow() ? "hidden" : "hidden sm:flex") : "")}>
+        <If when={view.viewMode() === "month"}>
+          <Fade><If when={narrow()} else={<MonthView />}><CompactMonth /></If></Fade>
+        </If>
         <If when={view.viewMode() === "week" || view.viewMode() === "day"}><Fade><TimeGrid /></Fade></If>
         <If when={view.viewMode() === "agenda"}><Fade><AgendaView /></Fade></If>
       </View>
       <If when={view.detailOpen()}>
-        <View class={cx("w-full", uiScale() === 1 ? "sm:w-[380px]" : "sm:w-[" + scaled(380) + "px]")}>
+        <View class={cx("w-full", narrow() ? "" : uiScale() === 1 ? "sm:w-[380px]" : "sm:w-[" + scaled(380) + "px]")}>
           <EventDetail />
         </View>
       </If>
