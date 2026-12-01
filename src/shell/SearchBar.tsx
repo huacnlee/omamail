@@ -9,22 +9,23 @@ import { IconButton, Input, scaled, Spinner, TEXT, Tooltip, cx } from "../ui";
 
 export const SEARCH_PLACEHOLDER = "Search mail — from:jane has:attachment";
 
-// STOPGAP (remove when NSH delivers the press): on macOS a press inside a
-// hidden title bar's area never arrives while a text field has the focus;
-// no touch or press event reaches the content view, only the pointer's
-// enter and moves. So each header button (Header.tsx ReleasesSearch, the
-// button itself, not the gaps around it) lets go of the search field when
-// the pointer comes over it (and on touch-in elsewhere), and the press that
-// follows lands. Only a focused field is released. The cost: pointing at a
-// header button while searching takes the keyboard from the field (its text
-// stays). NSH issue
-// draft: docs/NSH-PORT.md, "NSH issue: title-bar presses lost while a field
-// is focused".
+// releaseSearchFocus lets go of the search field from outside it. A native
+// text field keeps the keyboard through presses outside it, so Shell's body
+// and the status line call this on any press: the mail keys then reach the
+// mail, not the query. Only a focused field is released; its text stays.
+//
+// Header.tsx's ReleasesSearch also calls it, as a STOPGAP (remove that
+// wrapper, not this function, when NSH delivers the press): on macOS a press
+// inside a hidden title bar's area never arrives while a text field has the
+// focus; no touch or press event reaches the content view, only the
+// pointer's enter and moves. So each header button lets go of the search
+// field when the pointer comes over it, and the press that follows lands.
+// The cost: pointing at a header button while searching takes the keyboard
+// from the field. NSH issue draft: docs/NSH-PORT.md, "NSH issue: title-bar
+// presses lost while a field is focused".
 let blurActive: (() => void) | null = null;
 
-/** Gives up the search field's focus, if it has it. Used by the STOPGAP above
- * and by Shell's body, where any press below the header hands the keyboard
- * back to the mail (a text field keeps the focus through outside presses). */
+/** Gives up the search field's focus, if it has it. */
 export function releaseSearchFocus(): void {
   blurActive?.();
 }

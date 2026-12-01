@@ -151,10 +151,12 @@ export function Shell(props: ShellProps) {
         </If>
       </If>
       {/* A press anywhere below the header (a message, the list's blank space,
-          the sidebar, the reader) lets go of the search field: a native text
-          field keeps the keyboard when the pointer presses outside it, so the
-          mail keys (j, d, the arrows) would otherwise keep typing into the
-          query. Capture, so the row's own press still runs. */}
+          the sidebar, the reader; the status line does the same) lets go of
+          the search field: a native text field keeps the keyboard when the
+          pointer presses outside it, so the mail keys (j, d, the arrows) would
+          otherwise keep typing into the query. Capture, so it runs before any
+          view inside (a swipe, the split handle) takes the touch; it claims
+          nothing, so their presses and drags are unchanged. */}
       <View class="flex-1 flex-row" onTouchStartCapture={() => releaseSearchFocus()}>
         <View class="flex-1" style={phone() ? { transform: [{ translateX: slide }] } : undefined}>
           <If when={body() === "page"}>

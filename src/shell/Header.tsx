@@ -24,7 +24,8 @@ export function headerHeight(): number {
   return height() / uiScale();
 }
 
-// STOPGAP (SearchBar.tsx releaseSearchFocus; remove with it): on macOS a
+// STOPGAP (see SearchBar.tsx releaseSearchFocus; remove this wrapper, keep
+// that function, which Shell's body and the status line use too): on macOS a
 // press in the title bar's area is lost while the search field has the
 // focus. The pointer coming over one of the header's buttons (each button,
 // not the gaps between them), or a touch on one, releases the field first;
