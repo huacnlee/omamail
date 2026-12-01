@@ -2,7 +2,8 @@
 // how far the body is zoomed, the standing "always show images" answer, and
 // whether the header shows its recipient details.
 // One owner: src/app/prefs.ts keeps them in window.json under the Qt client's
-// keys (Service.qml `bodyMode`, `bodyZoom`, `alwaysShowImages`) and is the only
+// keys (Service.qml `bodyMode`, `bodyZoom`, `alwaysShowImages`; `headerDetails`
+// is new, with no Qt counterpart) and is the only
 // writer of that file. This is the reader's view of those.
 import { prefs } from "../../app/prefs";
 import type { BodyMode } from "../../mail/message/html";

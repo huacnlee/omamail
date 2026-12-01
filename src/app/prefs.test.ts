@@ -32,7 +32,7 @@ test("a write keeps the keys the window does not own", () => {
   expect(mergeWindowPrefs(file, value)).toEqual({
     calendarsShown: true,
     sidebarCollapsed: false, sidebarWidth: 210, listWidth: 0, collapsedFolders: ["Archive"],
-    bodyZoom: 1, bodyMode: "original", alwaysShowImages: false, windowOpen: false,
+    bodyZoom: 1, bodyMode: "original", alwaysShowImages: false, headerDetails: false, windowOpen: false,
   });
 });
 

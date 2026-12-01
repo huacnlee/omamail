@@ -102,6 +102,7 @@ export function Header(props: HeaderProps) {
   const details = computed(() => readerPrefs.headerDetails());
   const summaryLine = computed(() => recipientsSummary(props.summary as any));
   const time = computed(() => String(props.summary.fullTime || ""));
+  const hasRecipients = computed(() => KINDS.some((kind) => (((props.summary as any)[kind] ?? []) as Mime.Address[]).length > 0));
   return (
     <View testID="reader-header" class="gap-1" selectable>
       <View class="flex-row items-start gap-2 pb-1">
@@ -148,7 +149,7 @@ export function Header(props: HeaderProps) {
             )}
           </ContextMenuArea>
         </View>
-        <If when={summaryLine() !== ""}>
+        <If when={hasRecipients()}>
           <View selectable={false}>
             <ToolButton
               testID="reader-details"
@@ -172,11 +173,21 @@ export function Header(props: HeaderProps) {
       </If>
       <If when={!details() && (summaryLine() !== "" || time() !== "")}>
         <View testID="reader-recipients" class="flex-row items-baseline gap-2">
-          <Text testID="reader-recipients-summary" class={cx(TEXT.caption, "flex-1 min-w-0")} style={{ numberOfLines: 1, textAlign: align() }}>
-            {summaryLine()}
-          </Text>
+          <If when={summaryLine() !== ""}>
+            <View class="flex-1 min-w-0">
+              <ContextMenuArea
+                menu={<MenuItem label="Copy addresses" icon="copy" onSelect={() => copy(KINDS.map((k) => Mime.fullAddressList((props.summary as any)[k])).filter((t) => t !== "").join(", "), "Addresses", props.note)} />}
+              >
+                {() => (
+                  <Text testID="reader-recipients-summary" class={TEXT.caption} style={{ numberOfLines: 1, textAlign: align() }}>
+                    {summaryLine()}
+                  </Text>
+                )}
+              </ContextMenuArea>
+            </View>
+          </If>
           <If when={time() !== ""}>
-            <Text testID="reader-time" class={cx(TEXT.caption, TEXT.mono, "shrink-0")}>
+            <Text testID="reader-time" class={cx(TEXT.caption, TEXT.mono, "shrink-0")} style={{ textAlign: align() }}>
               {time()}
             </Text>
           </If>
