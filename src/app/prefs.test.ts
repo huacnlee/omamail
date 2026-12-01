@@ -4,10 +4,10 @@ import { mergeWindowPrefs, paneWidth, prefs, resetPrefsForTests, stringList, WIN
 test("a stored file reads back normalized as Model.windowPrefs does", () => {
   expect(windowPrefs(JSON.stringify({
     sidebarCollapsed: true, sidebarWidth: 200, listWidth: 380.6, collapsedFolders: ["Work", "", "Work", 3],
-    bodyZoom: 1.23, bodyMode: "original", alwaysShowImages: true, windowOpen: true,
+    bodyZoom: 1.23, bodyMode: "original", alwaysShowImages: true, headerDetails: true, windowOpen: true,
   }))).toEqual({
     sidebarCollapsed: true, sidebarWidth: 200, listWidth: 380, collapsedFolders: ["Work", "3"],
-    bodyZoom: 1.25, bodyMode: "original", alwaysShowImages: true, windowOpen: true,
+    bodyZoom: 1.25, bodyMode: "original", alwaysShowImages: true, headerDetails: true, windowOpen: true,
   });
 });
 
@@ -15,7 +15,7 @@ test("anything malformed is the default", () => {
   expect(windowPrefs(null)).toEqual({ ...WINDOW_DEFAULTS });
   expect(windowPrefs("not json")).toEqual({ ...WINDOW_DEFAULTS });
   expect(windowPrefs("[1,2]")).toEqual({ ...WINDOW_DEFAULTS });
-  expect(windowPrefs('{"sidebarWidth":-5,"listWidth":"wide","sidebarCollapsed":"yes","bodyMode":"html","collapsedFolders":"Work","windowOpen":1}'))
+  expect(windowPrefs('{"sidebarWidth":-5,"listWidth":"wide","sidebarCollapsed":"yes","bodyMode":"html","collapsedFolders":"Work","headerDetails":"yes","windowOpen":1}'))
     .toEqual({ ...WINDOW_DEFAULTS });
   expect(paneWidth(99999)).toBe(4000);
   expect(stringList(null)).toEqual([]);
@@ -32,7 +32,7 @@ test("a write keeps the keys the window does not own", () => {
   expect(mergeWindowPrefs(file, value)).toEqual({
     calendarsShown: true,
     sidebarCollapsed: false, sidebarWidth: 210, listWidth: 0, collapsedFolders: ["Archive"],
-    bodyZoom: 1, bodyMode: "original", alwaysShowImages: false, windowOpen: false,
+    bodyZoom: 1, bodyMode: "original", alwaysShowImages: false, headerDetails: false, windowOpen: false,
   });
 });
 

@@ -33,6 +33,9 @@ export interface WindowPrefs {
   bodyMode: BodyMode;
   /** The standing answer to "load remote images". */
   alwaysShowImages: boolean;
+  /** The message header shows every recipient line and the full time; off,
+   * they fold into one summary line. */
+  headerDetails: boolean;
   /** The window was open when the app last stopped (the Qt bar plugin reopens it). */
   windowOpen: boolean;
 }
@@ -45,6 +48,7 @@ export const WINDOW_DEFAULTS: Readonly<WindowPrefs> = {
   bodyZoom: 1,
   bodyMode: "reader",
   alwaysShowImages: false,
+  headerDetails: false,
   windowOpen: false,
 };
 
@@ -98,6 +102,7 @@ export function windowPrefs(raw: unknown): WindowPrefs {
     bodyZoom: clampZoom(data.bodyZoom),
     bodyMode: bodyModeOf(data.bodyMode, legacy),
     alwaysShowImages: data.alwaysShowImages === true,
+    headerDetails: data.headerDetails === true,
     windowOpen: data.windowOpen === true,
   };
 }
@@ -277,6 +282,7 @@ export const prefs = {
   bodyZoom: read("bodyZoom"),
   bodyMode: read("bodyMode"),
   alwaysShowImages: read("alwaysShowImages"),
+  headerDetails: read("headerDetails"),
   windowOpen: read("windowOpen"),
 
   setSidebarCollapsed(value: boolean) {
@@ -320,6 +326,9 @@ export const prefs = {
   },
   setAlwaysShowImages(value: boolean) {
     patch({ alwaysShowImages: value === true });
+  },
+  setHeaderDetails(value: boolean) {
+    patch({ headerDetails: value === true });
   },
   setWindowOpen(value: boolean) {
     patch({ windowOpen: value === true });

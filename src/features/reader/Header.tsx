@@ -1,9 +1,12 @@
 // The message's header: subject, sender, recipients, time. Every line is the
 // sender's words and is drawn as plain text; the subject keeps its own
-// direction (Direction.resolveSubject), the recipients clamp to two lines
-// until asked, and each line has its copy menu.
+// direction (Direction.resolveSubject), and each line has its copy menu.
+// The recipients and the time fold into one summary line by default; the
+// chevron beside the sender opens them (To, Cc, Bcc, each clamped to two lines
+// until asked, and the full time), and the choice is remembered.
 import { Clipboard, computed, signal, Text, View, effect, untracked } from "nsh";
 import { ContextMenuArea, MenuItem, ToolButton, FILL, TEXT, cx } from "../../ui";
+import { readerPrefs } from "./prefs";
 import * as Mime from "../../mail/message/mime";
 import * as Direction from "../../mail/message/direction";
 import type { ReaderSummary } from "./store";
@@ -18,6 +21,19 @@ export function recipientsOverflow(addresses: readonly Mime.Address[], width: nu
   // ~6pt per character at the caption size; two lines of the header's width.
   const perLine = Math.max(20, Math.floor(Math.max(0, width) / 6));
   return text.length > perLine * 2;
+}
+
+/** A name for each address (its email when it has none), joined. */
+function names(addresses: readonly Mime.Address[] | null | undefined): string {
+  return (addresses ?? []).map((a) => String(a?.display || "") || String(a?.email || "")).filter((n) => n !== "").join(", ");
+}
+
+/** The folded header's one line: "To: Ann, Bob · Cc: Carol", names only. */
+export function recipientsSummary(summary: Partial<Record<Kind, readonly Mime.Address[]>>): string {
+  return KINDS.map((kind) => {
+    const list = names(summary[kind]);
+    return list === "" ? "" : PREFIX[kind] + list;
+  }).filter((part) => part !== "").join(" · ");
 }
 
 async function copy(text: string, what: string, note: (text: string) => void) {
@@ -83,6 +99,10 @@ export function Header(props: HeaderProps) {
     return d === "rtl" ? "right" : d === "ltr" ? "left" : "auto";
   });
   const from = computed(() => Mime.fullAddress(props.summary.from as Mime.Address));
+  const details = computed(() => readerPrefs.headerDetails());
+  const summaryLine = computed(() => recipientsSummary(props.summary as any));
+  const time = computed(() => String(props.summary.fullTime || ""));
+  const hasRecipients = computed(() => KINDS.some((kind) => (((props.summary as any)[kind] ?? []) as Mime.Address[]).length > 0));
   return (
     <View testID="reader-header" class="gap-1" selectable>
       <View class="flex-row items-start gap-2 pb-1">
@@ -117,22 +137,61 @@ export function Header(props: HeaderProps) {
           />
         </View>
       </View>
-      <ContextMenuArea
-        menu={<MenuItem label="Copy address" icon="copy" onSelect={() => copy(String((props.summary.from as any)?.email || from()), "Address", props.note)} />}
-      >
-        {() => (
-          <Text testID="reader-from" class={TEXT.listTitle} style={{ textAlign: align() }}>
-            {from()}
+      <View class="flex-row items-center gap-2">
+        <View class="flex-1 min-w-0">
+          <ContextMenuArea
+            menu={<MenuItem label="Copy address" icon="copy" onSelect={() => copy(String((props.summary.from as any)?.email || from()), "Address", props.note)} />}
+          >
+            {() => (
+              <Text testID="reader-from" class={TEXT.listTitle} style={{ textAlign: align() }}>
+                {from()}
+              </Text>
+            )}
+          </ContextMenuArea>
+        </View>
+        <If when={hasRecipients()}>
+          <View selectable={false}>
+            <ToolButton
+              testID="reader-details"
+              label={details() ? "Hide details" : "Show details"}
+              icon={details() ? "chevronUp" : "chevronDown"}
+              iconOnly
+              onPress={() => readerPrefs.setHeaderDetails(!details())}
+            />
+          </View>
+        </If>
+      </View>
+      <If when={details()}>
+        <Each of={KINDS} key={(k) => k}>
+          {(kind) => <Recipients kind={kind()} summary={props.summary} width={props.width} align={align()} note={props.note} />}
+        </Each>
+        <If when={time() !== ""}>
+          <Text testID="reader-time" class={cx(TEXT.caption, TEXT.mono)} style={{ textAlign: align() }}>
+            {time()}
           </Text>
-        )}
-      </ContextMenuArea>
-      <Each of={KINDS} key={(k) => k}>
-        {(kind) => <Recipients kind={kind()} summary={props.summary} width={props.width} align={align()} note={props.note} />}
-      </Each>
-      <If when={String(props.summary.fullTime || "") !== ""}>
-        <Text testID="reader-time" class={cx(TEXT.caption, TEXT.mono)} style={{ textAlign: align() }}>
-          {String(props.summary.fullTime || "")}
-        </Text>
+        </If>
+      </If>
+      <If when={!details() && (summaryLine() !== "" || time() !== "")}>
+        <View testID="reader-recipients" class="flex-row items-baseline gap-2">
+          <If when={summaryLine() !== ""}>
+            <View class="flex-1 min-w-0">
+              <ContextMenuArea
+                menu={<MenuItem label="Copy addresses" icon="copy" onSelect={() => copy(KINDS.map((k) => Mime.fullAddressList((props.summary as any)[k])).filter((t) => t !== "").join(", "), "Addresses", props.note)} />}
+              >
+                {() => (
+                  <Text testID="reader-recipients-summary" class={TEXT.caption} style={{ numberOfLines: 1, textAlign: align() }}>
+                    {summaryLine()}
+                  </Text>
+                )}
+              </ContextMenuArea>
+            </View>
+          </If>
+          <If when={time() !== ""}>
+            <Text testID="reader-time" class={cx(TEXT.caption, TEXT.mono, "shrink-0")} style={{ textAlign: align() }}>
+              {time()}
+            </Text>
+          </If>
+        </View>
       </If>
     </View>
   );

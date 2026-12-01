@@ -42,8 +42,12 @@ for (const palette of ["paper", "ink"] as const) {
     }
     expect(app.shows("id:reader-mode")).toBe(false);
 
-    // The header wraps inside the page: the subject, the sender's long
+    // Folded, the recipients and time are one line inside the page.
+    across(app, "id:reader-recipients", page);
+    // Opened, the header wraps inside the page: the subject, the sender's long
     // address, the recipients (clamped, with their Show all), the time.
+    await app.press("id:reader-details");
+    await app.waitFor("id:reader-to");
     for (const id of ["reader-subject", "reader-from", "reader-to", "reader-cc", "reader-time", "reader-star"]) across(app, "id:" + id, page);
     expect(app.layout("id:reader-subject")!.height > 40).toBe(true);
     expect(app.shows("id:reader-to-more")).toBe(true);
