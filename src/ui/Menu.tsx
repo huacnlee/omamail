@@ -26,6 +26,7 @@ import {
   Menu as BaseMenu,
   MenuItem as BaseMenuItem,
   MenuSeparator as BaseMenuSeparator,
+  Submenu as BaseSubmenu,
 } from "nsh/base";
 import { Icon as NshIcon } from "nsh-icon";
 import * as L from "nsh-icon-lucide";
@@ -263,6 +264,66 @@ export function MenuItem(props: MenuItemProps) {
         </View>
       </If>
     </BaseMenuItem>
+  );
+}
+
+export interface MenuSubmenuProps {
+  /** The trigger row's text, and the sheet's back row's. */
+  label: string;
+  /** A glyph before the label, from ui's own set. */
+  glyph?: IconKey | null;
+  /** Text at the trigger row's end, before its chevron: what is chosen inside. */
+  trailing?: string | null;
+  /** Its rows: `MenuItem`, `MenuSeparator`, `MenuLabel`. */
+  children?: JSX.Element;
+  testID?: string;
+}
+
+/**
+ * A row that opens more rows: beside it in a popup, in place of the rows
+ * around it in a sheet, with a back row first (Escape and back return too).
+ * A sheet keeps a long group (a mailbox's labels) one row tall this way.
+ */
+export function MenuSubmenu(props: MenuSubmenuProps) {
+  const sheet = () => menuIsSheet();
+  const row = () =>
+    cx(
+      "group flex-row items-center text-foreground",
+      sheet() ? cx("gap-3 px-3", sizedBox("h-11", "h", 44)) : cx("gap-2 px-2", sizedBox("h-[30px]", "h", 30)),
+      RADIUS,
+      "transition-colors duration-[120ms] motion-reduce:transition-none",
+      "hover:bg-surface-raised focus:bg-surface-raised",
+      FILL.pressed,
+    );
+  const size = () => scaled(sheet() ? 18 : 14);
+  return (
+    <BaseSubmenu
+      offset={scaled(4)}
+      trigger={
+        <View testID={props.testID} class={row()} accessibilityLabel={props.label}>
+          <If when={props.glyph && icons[props.glyph]}>
+            <View class={sheet() ? "text-text-secondary" : ""}>
+              <NshIcon icon={icons[props.glyph!]} size={size()} />
+            </View>
+          </If>
+          <Text class={cx(sheet() ? TYPE.body : TYPE.md, "flex-1 line-clamp-1")}>{props.label}</Text>
+          <If when={props.trailing}>
+            <Text class={cx(sheet() ? TYPE.body : TYPE.md, "pl-3 text-text-secondary line-clamp-1 shrink")}>{props.trailing}</Text>
+          </If>
+          <View class="pl-2 text-text-secondary">
+            <NshIcon icon={L.ChevronRight} size={scaled(sheet() ? 16 : 12)} />
+          </View>
+        </View>
+      }
+      back={
+        <View testID={props.testID ? props.testID + "-back" : undefined} class={cx(row(), "text-primary")} accessibilityLabel={"Back from " + props.label}>
+          <NshIcon icon={L.ChevronLeft} size={size()} />
+          <Text class={cx(sheet() ? TYPE.body : TYPE.md, "flex-1 font-semibold line-clamp-1")}>{props.label}</Text>
+        </View>
+      }
+    >
+      {props.children}
+    </BaseSubmenu>
   );
 }
 

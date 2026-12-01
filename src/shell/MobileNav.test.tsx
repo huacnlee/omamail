@@ -12,8 +12,11 @@ function backend(accounts: Array<{ email: string; provider: string; label?: stri
   Object.assign(written, files);
   return {
     "omamail-native": {
-      "Backend.request": (method: string) =>
-        method === "accounts.read" ? { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } } : { result: null },
+      "Backend.request": (method: string) => {
+        if (method === "accounts.read") return { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } };
+        if (method === "gmail.labels") return { result: LABELS };
+        return { result: null };
+      },
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "ios",
@@ -27,6 +30,11 @@ function backend(accounts: Array<{ email: string; provider: string; label?: stri
 }
 
 const JANE = [{ email: "jane@example.com", provider: "imap", label: "Jane" }];
+const GMAIL = [{ email: "jane@example.com", provider: "gmail", label: "Jane" }];
+const LABELS = [
+  { id: "Label_1", name: "Bills", rawName: "Bills", unread: 0 },
+  { id: "Label_2", name: "Work", rawName: "Work", unread: 2 },
+];
 type Opened = Awaited<ReturnType<typeof open>>;
 
 /** The navigation bar's title, as a screen reader reads it: on the list the title is the mailboxes menu's button. */
@@ -85,6 +93,37 @@ test("Escape closes the mailboxes sheet and leaves the window where it was", asy
   await app.keyboard.press("escape");
   await app.waitFor("id:mailbox-unread", { state: "gone" });
   expect(title(app)).toBe("Inbox");
+});
+
+test("the mailboxes sheet keeps the labels behind one row, which opens them in place and back", async () => {
+  const app = await open("../../App.tsx", { modules: backend(GMAIL), ...PHONE });
+  await app.waitFor("id:mobile-mailboxes");
+  await app.press("id:mobile-mailboxes");
+  await app.waitFor("id:mailbox-labels");
+  // The labels are not rows of the sheet itself: it stays short.
+  expect(app.shows("id:label-Label_2")).toBe(false);
+  await app.press("id:mailbox-labels");
+  await app.waitFor("id:label-Label_2");
+  expect(app.shows("id:mailbox-inbox")).toBe(false);
+  await app.press("id:mailbox-labels-back");
+  await app.waitFor("id:mailbox-inbox");
+  expect(app.shows("id:label-Label_2")).toBe(false);
+  await app.press("id:mailbox-labels");
+  await app.waitFor("id:label-Label_2");
+  await app.press("id:label-Label_2");
+  await app.waitFor("id:label-Label_2", { state: "gone" });
+  await app.waitUntil(() => title(app) === "Work");
+});
+
+test("Calendar is a row of the mailboxes sheet and opens the calendar", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-mailboxes");
+  await app.press("id:mobile-mailboxes");
+  await app.waitFor("id:mailbox-calendar");
+  await app.press("id:mailbox-calendar");
+  await app.waitFor("id:mailbox-calendar", { state: "gone" });
+  await app.waitUntil(() => title(app) === "Calendar");
+  expect(app.accessibility("id:mobile-back")?.name).toBe("Back to Inbox");
 });
 
 test("Search opens a search row with Cancel; Cancel clears the query and closes it", async () => {
