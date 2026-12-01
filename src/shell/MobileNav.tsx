@@ -21,7 +21,7 @@ import { actionName } from "../mail/listModel";
 import { badgeText, type Label } from "../mail/labels";
 import type { MailboxEntry } from "../mail/mailboxes";
 import { hasCommand, keyReport, registerCommand, registerEscape, runCommand } from "../keys/commands";
-import { Button, cx, DURATION, FILL, GlassGroup, LINE, Menu, MenuItem, MenuLabel, MenuSeparator, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
+import { Button, cx, DURATION, FILL, GlassGroup, Menu, MenuItem, MenuLabel, MenuSeparator, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
 import { icons, type IconKey } from "../ui/Icon";
 import { accountTitle } from "./AccountMenu";
 import { AppMenu } from "./AppMenu";
@@ -174,10 +174,11 @@ export function MobileNavBar(props: MobileNavBarProps) {
       <If when={searchOpen()}>
         <View
           testID="mobile-search-row"
-          class={cx("flex-row items-center gap-2 px-3 pb-2 border-b", LINE.divider, searchShown() ? "" : "hidden")}
+          // iOS's search bar: the filled field and a plain Cancel, no rule under it.
+          class={cx("flex-row items-center gap-2 px-3 pb-2", searchShown() ? "" : "hidden")}
         >
           <View class="flex-1 min-w-0">
-            <SearchBar />
+            <SearchBar phone />
           </View>
           <View class="shrink-0">
             <ToolButton testID="mobile-search-cancel" label="Cancel" size="large" onPress={cancelSearch} />
