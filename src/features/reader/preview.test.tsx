@@ -61,6 +61,8 @@ for (const [scheme, entry] of [["dark", "./fixtures/PreviewDark16.tsx"], ["light
   test(`the reader scales with Omarchy's base size 16 (${scheme})`, async () => {
     const { app, guard } = await openGuarded(entry, { width: 1000, height: 1400 });
     await app.waitFor("text:Planning for the winter release");
+    await app.press("id:reader-details");
+    await app.waitFor("text:Cc: team@example.com");
     for (const selector of ["id:reader-from", "id:reader-time", "text:Cc: team@example.com", "text:Going?"]) unclipped(app, selector);
     await shot(app, `.nsh/shots/reader-16-${scheme}.png`);
     await app.press("label:Burn-down chart");
@@ -157,6 +159,10 @@ for (const palette of ["ink", "paper"] as const) {
       const { app, guard } = await openGuarded("./fixtures/Preview.tsx", { width: 900, height: 820, storage });
       await app.waitFor("text:冬季版本发布计划：评审前的进展（第 3 周）");
       await app.waitFor("text:李娜 <lina@example.com>");
+      // Folded, the recipients are names only, on one line.
+      expect(app.shows("text:To: 张伟, 王芳 · Cc: 发布小组")).toBe(true);
+      await app.press("id:reader-details");
+      await app.waitFor("id:reader-to");
       expect(app.shows("text:To: 张伟 <zhangwei@example.com>, 王芳 <wangfang@example.org>")).toBe(true);
       for (const selector of ["id:reader-subject", "id:reader-from", "id:reader-to", "id:reader-time"]) unclipped(app, selector);
       // Closed, the attachment toggle starts on the header's spine.

@@ -69,6 +69,28 @@ test("a message opens on its reading, header first, with nothing remote fetched"
   expect(log.some((r) => r.method === "public.image")).toBe(false);
 });
 
+test("the recipients fold into one line until asked, and the choice is remembered", async () => {
+  const { app } = await openReader();
+  await app.waitFor("id:reader-recipients-summary");
+  expect(app.shows("id:reader-to")).toBe(false);
+  expect(app.shows("label:Show details")).toBe(true);
+  await app.press("id:reader-details");
+  await app.waitFor("id:reader-to");
+  expect(app.shows("id:reader-recipients-summary")).toBe(false);
+  expect(app.shows("text:Nov 27, 2026 09:30")).toBe(true);
+  await app.waitUntil(() => windowFile().includes('"headerDetails":true'));
+  await app.press("id:reader-details");
+  await app.waitFor("id:reader-to", { state: "gone" });
+  await app.waitUntil(() => windowFile().includes('"headerDetails":false'));
+});
+
+test("a remembered open header opens with every recipient line", async () => {
+  const { app } = await openReader({}, RESOURCE, {}, JSON.stringify({ headerDetails: true }));
+  await app.waitFor("id:reader-to");
+  expect(app.shows("id:reader-recipients-summary")).toBe(false);
+  expect(app.shows("label:Hide details")).toBe(true);
+});
+
 test("the mode picker switches the body and remembers the choice", async () => {
   const { app } = await openReader();
   await app.press("text:Original");
