@@ -61,6 +61,8 @@ for (const [scheme, entry] of [["dark", "./fixtures/PreviewDark16.tsx"], ["light
   test(`the reader scales with Omarchy's base size 16 (${scheme})`, async () => {
     const { app, guard } = await openGuarded(entry, { width: 1000, height: 1400 });
     await app.waitFor("text:Planning for the winter release");
+    unclipped(app, "id:reader-recipients");
+    await shot(app, `.nsh/shots/reader-16-${scheme}-folded.png`);
     await app.press("id:reader-details");
     await app.waitFor("text:Cc: team@example.com");
     for (const selector of ["id:reader-from", "id:reader-time", "text:Cc: team@example.com", "text:Going?"]) unclipped(app, selector);
