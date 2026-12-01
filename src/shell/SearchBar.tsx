@@ -22,7 +22,9 @@ export const SEARCH_PLACEHOLDER = "Search mail — from:jane has:attachment";
 // is focused".
 let blurActive: (() => void) | null = null;
 
-/** Gives up the search field's focus, if it has it. See the STOPGAP note. */
+/** Gives up the search field's focus, if it has it. Used by the STOPGAP above
+ * and by Shell's body, where any press below the header hands the keyboard
+ * back to the mail (a text field keeps the focus through outside presses). */
 export function releaseSearchFocus(): void {
   blurActive?.();
 }
