@@ -167,8 +167,9 @@ test("a one-click POST that fails says why and offers the list's page next", asy
   });
   await app.press("text:Unsubscribe");
   await app.waitUntil(() => log.some((r) => r.method === "public.unsubscribe"));
-  await app.waitFor("text:The unsubscribe address does not lead to a public server");
-  // The same header's URL is now a page to open, and the notice says so.
+  // The reason goes to the window's status line, which this harness does not
+  // draw (its sentence is covered in unsubscribe.test.ts). The same header's
+  // URL is now a page to open, and the notice says so.
   await app.waitFor("text:Unsubscribing opens this sender's page in a browser");
   app.onDialog((dialog) => (dialog.buttons.includes("Open link") ? "Open link" : null));
   await app.press("text:Unsubscribe...");
