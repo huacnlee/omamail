@@ -29,6 +29,13 @@ export interface PickerRowProps {
   depth?: number;
   /** The keyboard's row: a border as well as the hover fill; kept on screen as it moves. */
   cursor?: boolean;
+  /**
+   * The keyboard focus moves with `cursor`: for a picker with no text field,
+   * whose Return reaches the focused row. A dialog focuses its first control
+   * on open (NSH #3719), so without this Return would press that row rather
+   * than the cursor's.
+   */
+  focusWithCursor?: boolean;
   /** In use (the open account, the current label): the selected fill and bold text. */
   selected?: boolean;
   /**
@@ -55,7 +62,11 @@ export function PickerRow(props: PickerRowProps) {
   let row: ViewRef | null = null;
   // The keyboard's row stays on screen as the cursor walks a long list.
   effect(() => {
-    if (props.cursor) untracked(() => row?.reveal({ vertical: "nearest" }));
+    if (!props.cursor) return;
+    untracked(() => {
+      row?.reveal({ vertical: "nearest" });
+      if (props.focusWithCursor) row?.focus();
+    });
   });
   return (
     <View
