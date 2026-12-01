@@ -18,7 +18,15 @@ function backend(log: { method: string; params: any }[], resource: Record<string
     "omamail-native": {
       "Backend.request": (method: string, params: any) => {
         log.push({ method, params });
-        if (answers[method]) return { result: answers[method](params) };
+        if (answers[method]) {
+          try {
+            return { result: answers[method](params) };
+          } catch (problem) {
+            // An RPC error object thrown by an answer is the backend's own refusal.
+            if (problem && typeof problem === "object" && "code" in problem) return { error: problem };
+            throw problem;
+          }
+        }
         if (method === "reader.open") return { result: resource };
         if (method === "message.compose") return { result: { raw: "UkFX", threadId: params?.fields?.threadId ?? "", draftId: "" } };
         // The backend's real shape: opening stores in a fresh private directory
@@ -149,6 +157,24 @@ test("a one-click list is left with one POST, and says so", async () => {
   await app.press("text:Unsubscribe");
   await app.waitFor("text:Unsubscribed from this list");
   expect(log.find((r) => r.method === "public.unsubscribe")!.params).toEqual({ url: "https://lists.example.com/u?x=1" });
+});
+
+test("a one-click POST that fails says why and offers the list's page next", async () => {
+  const { app, log } = await openReader({}, RESOURCE, {
+    "public.unsubscribe": () => {
+      throw { code: -32000, message: "public_destination_refused" };
+    },
+  });
+  await app.press("text:Unsubscribe");
+  await app.waitUntil(() => log.some((r) => r.method === "public.unsubscribe"));
+  await app.waitFor("text:The unsubscribe address does not lead to a public server");
+  // The same header's URL is now a page to open, and the notice says so.
+  await app.waitFor("text:Unsubscribing opens this sender's page in a browser");
+  app.onDialog((dialog) => (dialog.buttons.includes("Open link") ? "Open link" : null));
+  await app.press("text:Unsubscribe...");
+  await app.waitUntil(() => app.openedUrls().length > 0);
+  expect(app.openedUrls()).toEqual(["https://lists.example.com/u?x=1"]);
+  await app.waitFor("text:The unsubscribe page is open in your browser");
 });
 
 test("attachments fold under their count", async () => {

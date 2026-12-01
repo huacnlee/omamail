@@ -76,6 +76,34 @@ fn fake_ip_proxy_answers_pass_but_literals_do_not() {
         ])
         .is_err()
     );
+    // With IPv6 enabled the proxy also answers from a unique-local range;
+    // that twin is dropped and the fake IPv4 answer is used.
+    assert_eq!(
+        checked_addresses(vec![
+            "fdfe:dcba:9876::5".parse().unwrap(),
+            "198.18.0.9".parse().unwrap(),
+        ])
+        .unwrap(),
+        vec!["198.18.0.9:0".parse::<std::net::SocketAddr>().unwrap()]
+    );
+    // A unique-local answer alone, or next to a real public one, is still refused.
+    assert!(checked_addresses(vec!["fdfe:dcba:9876::5".parse().unwrap()]).is_err());
+    assert!(
+        checked_addresses(vec![
+            "8.8.8.8".parse().unwrap(),
+            "fd00::1".parse().unwrap()
+        ])
+        .is_err()
+    );
+    // Any other private answer next to a fake one still refuses the lookup.
+    assert!(
+        checked_addresses(vec![
+            "198.18.0.9".parse().unwrap(),
+            "fdfe:dcba:9876::5".parse().unwrap(),
+            "10.0.0.1".parse().unwrap()
+        ])
+        .is_err()
+    );
     assert_eq!(
         parse_url("https://198.18.0.9/a.png", false),
         Err("public_destination_refused")
