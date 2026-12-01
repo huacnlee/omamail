@@ -194,6 +194,7 @@ export function LabelMoveDialog() {
               label={target().name}
               icon={target().path === "" ? "inbox" : "label"}
               cursor={cursor() === index()}
+              focusWithCursor
               onPress={(clicks) => {
                 cursor.set(index());
                 if (clicks !== 1) choose(index());
