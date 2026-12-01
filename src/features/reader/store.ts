@@ -797,7 +797,8 @@ async function runUnsubscribe(confirm: (target: string) => Promise<boolean>) {
     status = Number(result?.status ?? 0) || 0;
   } catch (problem) {
     failure = String((problem as Error)?.message ?? problem);
-    console.warn(`omamail: unsubscribe POST to ${info.postUrl} failed: ${failure}`);
+    // The host only: the rest of the address is the recipient's token.
+    console.warn(`omamail: unsubscribe POST to ${hostOf(info.postUrl)} failed: ${failure}`);
   }
   if (mine !== serial) return;
   unsubscribing.set(false);
@@ -812,6 +813,11 @@ async function runUnsubscribe(confirm: (target: string) => Promise<boolean>) {
   oneClickFailed(info, status >= 300 && status < 400
     ? "This list answered with a redirect instead of unsubscribing (" + status + ")"
     : "This list refused the unsubscribe request (" + status + ")");
+}
+
+function hostOf(url: string): string {
+  const match = /^https?:\/\/([^/?#]+)/i.exec(String(url ?? ""));
+  return match ? match[1] : "";
 }
 
 // A one-click POST that did not take is not the end of it: the list's mail

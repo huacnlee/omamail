@@ -886,3 +886,29 @@ fn images_whose_peak_passes_the_budget_are_refused_before_decoding() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_refused_lookup_reaches_the_caller_as_refused() {
+    // `.invalid` never resolves, so name the refusal through the resolver
+    // itself: a send through it must report the resolver's code.
+    let error = client_builder()
+        .dns_resolver(std::sync::Arc::new(RefusingResolver))
+        .build()
+        .unwrap()
+        .post("https://refused.example.org/u")
+        .send()
+        .await
+        .unwrap_err();
+    assert_eq!(send_failure(error), "public_destination_refused");
+}
+
+#[derive(Debug)]
+struct RefusingResolver;
+impl reqwest::dns::Resolve for RefusingResolver {
+    fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async {
+            Err(Box::new(std::io::Error::other("public_destination_refused"))
+                as Box<dyn std::error::Error + Send + Sync>)
+        })
+    }
+}

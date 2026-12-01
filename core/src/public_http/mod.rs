@@ -162,6 +162,22 @@ fn client() -> Result<&'static Client, &'static str> {
         .map_err(|error| *error)
 }
 
+/// The reason a request never got an answer, kept apart where the reader
+/// tells it apart: a refused lookup, a timeout, or anything else.
+fn send_failure(error: reqwest::Error) -> &'static str {
+    if error.is_timeout() {
+        return "public_http_timeout";
+    }
+    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(&error);
+    while let Some(cause) = source {
+        if cause.to_string() == "public_destination_refused" {
+            return "public_destination_refused";
+        }
+        source = cause.source();
+    }
+    "public_http_failed"
+}
+
 pub struct Response {
     pub status: u16,
     pub content_type: String,
@@ -182,7 +198,7 @@ async fn execute(
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .body("List-Unsubscribe=One-Click");
         }
-        let mut response = request.send().await.map_err(|_| "public_http_failed")?;
+        let mut response = request.send().await.map_err(send_failure)?;
         let status = response.status().as_u16();
         let content_type = response
             .headers()
