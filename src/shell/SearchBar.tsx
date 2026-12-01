@@ -114,7 +114,7 @@ export function SearchBar(props: SearchBarProps = {}) {
           </View>
         </If>
         <If when={draft() !== ""}>
-          <IconButton testID="header-search-clear" icon="decline" label="Clear search" size="small" variant="ghost" onPress={clear} />
+          <IconButton testID="header-search-clear" icon="circle-x" label="Clear search" size="small" variant="ghost" onPress={clear} />
         </If>
       </View>
     );
