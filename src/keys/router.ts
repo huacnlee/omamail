@@ -126,6 +126,7 @@ const REPEATS = new Set([
 ]);
 
 function dispatch(entry: Keys.SequenceEntry): void {
+  app.setKeyboardDriven(true);
   const slot = Keys.slotFor(entry.id, entry.sequence);
   const shell = SHELL[entry.id];
   if (shell && SHELL_FIRST.has(entry.id)) {

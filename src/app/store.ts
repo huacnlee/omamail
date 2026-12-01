@@ -48,6 +48,9 @@ const navSignal = signal<Nav.NavEntry[]>([Nav.entry("list")]);
 const popupSignal = signal<Overlay>("");
 /** Where the next keyboard action applies. */
 const cursorIdSignal = signal<string>("");
+/** The keyboard drove the list last (a key, not a tap): a touch layout draws
+ * the cursor's row only then (features/list/Row.tsx). */
+const keyboardDrivenSignal = signal<boolean>(false);
 /** What the reader shows. Separate from the cursor (docs/DESIGN.md). */
 const selectedIdSignal = signal<string>("");
 /** Checked rows for batch actions, by message id. */
@@ -100,6 +103,11 @@ export const app = {
     return top ? OVERLAY_OF[top.kind] ?? "" : "";
   }),
   cursorId: () => cursorIdSignal(),
+  keyboardDriven: () => keyboardDrivenSignal(),
+  /** Records whether the last list action came from the keyboard. */
+  setKeyboardDriven(driven: boolean) {
+    keyboardDrivenSignal.set(driven);
+  },
   selectedId: () => selectedIdSignal(),
   checked: () => checkedSignal(),
   query: () => querySignal(),
