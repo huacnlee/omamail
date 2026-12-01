@@ -300,7 +300,7 @@ export function MenuSubmenu(props: MenuSubmenuProps) {
     <BaseSubmenu
       offset={scaled(4)}
       trigger={
-        <View testID={props.testID} class={row()} accessibilityLabel={props.label}>
+        <View testID={props.testID} class={row()} accessibilityLabel={props.trailing ? props.label + ", " + props.trailing : props.label}>
           <If when={props.glyph && icons[props.glyph]}>
             <View class={sheet() ? "text-text-secondary" : ""}>
               <NshIcon icon={icons[props.glyph!]} size={size()} />
