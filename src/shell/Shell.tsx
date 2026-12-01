@@ -23,7 +23,6 @@ import { keyContext, mouseBack, useKeyRouter } from "../keys/router";
 import { isApple } from "../keys/labels";
 import { ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, touchUI, uiScale } from "../ui";
 import { Header } from "./Header";
-import { releaseSearchFocus } from "./SearchBar";
 import { EdgeSwipeBack, MobileNavBar, MobileToolbar } from "./MobileNav";
 import { migrateLegacyMailClient, startLaunchLinks } from "./launch";
 import { bodyFor, LIST, listWidthFor, modeFor, SIDEBAR, sidebarVisible, sidebarWidthFor, type BodyState } from "./layout";
@@ -150,14 +149,7 @@ export function Shell(props: ShellProps) {
           <MobileNavBar body={body()} canQuit={props.canQuit === true} onQuit={() => props.onQuit?.()} />
         </If>
       </If>
-      {/* A press anywhere below the header (a message, the list's blank space,
-          the sidebar, the reader; the status line does the same) lets go of
-          the search field: a native text field keeps the keyboard when the
-          pointer presses outside it, so the mail keys (j, d, the arrows) would
-          otherwise keep typing into the query. Capture, so it runs before any
-          view inside (a swipe, the split handle) takes the touch; it claims
-          nothing, so their presses and drags are unchanged. */}
-      <View class="flex-1 flex-row" onTouchStartCapture={() => releaseSearchFocus()}>
+      <View class="flex-1 flex-row">
         <View class="flex-1" style={phone() ? { transform: [{ translateX: slide }] } : undefined}>
           <If when={body() === "page"}>
             <If when={app.navPage().kind === "settings"} else={<AccountSetup />}>

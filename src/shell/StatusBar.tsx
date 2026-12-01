@@ -12,7 +12,6 @@ import { keyCaps } from "../keys/labels";
 import { keyContext } from "../keys/router";
 import { Button, cx, FILL, Kbd, LINE, sizedBox, StatusButton, TEXT, TYPE } from "../ui";
 import { AccountMenu } from "./AccountMenu";
-import { releaseSearchFocus } from "./SearchBar";
 import type { Mode } from "./layout";
 
 /** "3 selected", as the Qt bar said it. */
@@ -47,8 +46,6 @@ export function StatusBar(props: StatusBarProps) {
       testID="status-bar"
       class={cx(sizedBox("h-7", "h", 28), "flex-row items-center gap-2 border-t pr-3", LINE.divider, FILL.inset)}
       onLayout={(e) => barWidth.set(e.bounds.size.width)}
-      // As Shell's body: a press here hands the keyboard back from the search field.
-      onTouchStartCapture={() => releaseSearchFocus()}
     >
       {/* The sidebar's toggle at the window's corner (its one home), then
           what is ticked and what is in flight. The address is the sidebar's
