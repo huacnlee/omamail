@@ -155,7 +155,7 @@ function BodyBox(props: { node: TextViewCustomNode; text: BodyText }) {
   const bg = boxColor(a.bg);
   const fg = boxColor(a.fg);
   // A box names only what changes: colour and alignment pass on from the box around.
-  const own = a.align === "center" || a.align === "right" || a.align === "left" ? a.align : undefined;
+  const own: BodyText["align"] = a.align === "center" || a.align === "right" || a.align === "left" ? a.align : undefined;
   const align = own ?? props.text.align;
   const pad = points(a.padding);
   const width = points(a.width)[0] ?? 0;

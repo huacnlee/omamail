@@ -781,11 +781,13 @@ function inBox(node: HtmlNode, state: SerializeState, body: () => void) {
     if (width !== "" && width !== "0") open += attribute("width", width);
     if (table) open += attribute("table", "");
   }
-  state.out.push(open + ">");
+  // Alone in a block, so TextView reads it as a block of its own: next to
+  // text or another box it would be an inline node, its blocks run together.
+  state.out.push("<div>" + open + ">");
   state.box = box;
   body();
   state.box = outer;
-  state.out.push("</" + BOX_TAG + ">");
+  state.out.push("</" + BOX_TAG + "></div>");
 }
 
 /**

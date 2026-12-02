@@ -277,7 +277,7 @@ test("a row of captioned pictures keeps its columns and alignment, borderless", 
 
 test("a lone centred picture is a centred box; a row with prose or nested tables reads as blocks", () => {
   const logo = el("table", {}, el("tr", {}, el("td", { style: "text-align: center" }, el("img", { src: tinyPng, alt: "Logo", width: "40" }))));
-  expect(html.toHtml(root(logo))).toBe('<omamail-box align="center"><div><img src="' + tinyPng + '" alt="Logo" width="40"></div></omamail-box>');
+  expect(html.toHtml(root(logo))).toBe('<div><omamail-box align="center"><div><img src="' + tinyPng + '" alt="Logo" width="40"></div></omamail-box></div>');
   const long = "A long story paragraph that is far too long to be a caption under a product picture in a grid.";
   const story = el("table", {}, el("tr", {},
     el("td", {}, el("img", { src: tinyPng, alt: "a" }), long),
@@ -327,11 +327,11 @@ test("the sender's backgrounds and centring leave as boxes with checked values o
   );
   const out = html.toHtml(root(el("body", { bgcolor: "#1d2a44" }, card)));
   // The page: dark, white text on it.
-  expect(out.startsWith('<omamail-box bg="#1d2a44" fg="#ffffff">')).toBe(true);
+  expect(out.startsWith('<div><omamail-box bg="#1d2a44" fg="#ffffff">')).toBe(true);
   // The card: white, placed in the middle at its width; dark text on it.
   expect(out.includes('<omamail-box bg="#ffffff" fg="#1a1a1a" place="center" width="640" table="">')).toBe(true);
   // The header: the sender's white on its navy, centred, padded.
-  expect(out.includes('<omamail-box bg="#1d2a44" fg="#ffffff" align="center" padding="24 24 24 24"><div>Winter Sale</div></omamail-box>')).toBe(true);
+  expect(out.includes('<omamail-box bg="#1d2a44" fg="#ffffff" align="center" padding="24 24 24 24"><div>Winter Sale</div></omamail-box></div><div><omamail-box align="center">')).toBe(true);
   // Centred text without a colour of its own: only its alignment changes.
   expect(out.includes('<omamail-box align="center"><div><p>Up to 40% off</p>')).toBe(true);
   // The button shrinks to its label in the middle of the centred text.
@@ -349,7 +349,7 @@ test("sender colours are checked: no url, no unreadable text, nothing inside a l
   expect(html.readableOn("#eeeeee", "#dddddd")).toBe("#1a1a1a");
   expect(html.readableOn("#eeeeee", "#333333")).toBe("#333333");
   const tracked = el("div", { style: "background:url(https://tracker.example/x) #fff" }, "Hi");
-  expect(html.toHtml(root(tracked))).toBe('<omamail-box bg="#ffffff" fg="#1a1a1a"><div>Hi</div></omamail-box>');
+  expect(html.toHtml(root(tracked))).toBe('<div><omamail-box bg="#ffffff" fg="#1a1a1a"><div>Hi</div></omamail-box></div>');
   const linked = el("a", { href: "https://example.com/" }, el("div", { bgcolor: "#ff0000" }, "Go"));
   expect(html.toHtml(root(linked)).includes("omamail-box")).toBe(false);
   const data = el("table", {}, el("tr", {}, el("th", {}, "Item"), el("th", {}, "Price")),
