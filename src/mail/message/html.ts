@@ -518,11 +518,33 @@ function serializeLayoutTable(table: HtmlNode, state: SerializeState, depth: num
   }
 }
 
+/**
+ * Prose with its bare web addresses as links, as the plain text draws them:
+ * a sender's text often carries an address nobody wrapped in an anchor.
+ */
+function linkedText(text: string): string {
+  const pattern = new RegExp(BARE_URL.source, "gi");
+  let out = "";
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    // The match is still entity-encoded text; the href is what it says.
+    const target = linkTarget(decodeReferences(match[0]));
+    if (target === "") continue;
+    out += escapeText(text.substring(last, match.index));
+    out += "<a" + attribute("href", target) + ">" + escapeText(match[0]) + "</a>";
+    last = match.index + match[0].length;
+  }
+  return out + escapeText(text.substring(last));
+}
+
 function serializeNode(node: HtmlNode, state: SerializeState, depth: number) {
   if (depth > MAX_DEPTH) return;
   if (node.type === "text") {
     // Raw text is a raw-text element's content (a <style>'s): never prose.
-    if (!node.raw) state.out.push(escapeText(String(node.text ?? "")));
+    if (node.raw) return;
+    const text = String(node.text ?? "");
+    state.out.push(state.insideLink > 0 ? escapeText(text) : linkedText(text));
     return;
   }
   if (node.type === "root") {

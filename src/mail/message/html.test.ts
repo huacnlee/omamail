@@ -265,3 +265,17 @@ test("raster bytes say their own size, so a picture with none given still has on
   expect(html.rasterSize("https://cdn.example.com/a.png")).toBeNull();
   expect(html.rasterSize("data:image/png;base64,iVBORw0KGgo=")).toBeNull();
 });
+
+test("html: bare web addresses in prose become links, anchors stay as sent", () => {
+  const tree = root(
+    el("p", {}, "See https://example.com/a?x=1&amp;y=2. Or http://10.0.0.1/x"),
+    el("a", { href: "https://example.com/b" }, "https://example.com/c"),
+  );
+  const out = html.toHtml(tree);
+  expect(out).toContain('<a href="https://example.com/a?x=1&amp;y=2">https://example.com/a?x=1&amp;y=2</a>.');
+  // A private host is not a link here either.
+  expect(out).toContain("Or http://10.0.0.1/x");
+  expect(out).not.toContain('href="http://10.0.0.1');
+  // No anchor inside an anchor.
+  expect(out).toContain('<a href="https://example.com/b">https://example.com/c</a>');
+});
