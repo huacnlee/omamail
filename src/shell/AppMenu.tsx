@@ -3,12 +3,12 @@
 // conditions are the Qt menu's. Rows that open another surface end in "...".
 // While it is open, j / k and Up / Down walk a cursor that starts nowhere (no
 // row reads as "where you are"), and Return or o runs the row under it.
-import { batch, openUrl, platform, signal, View } from "nsh";
+import { batch, openUrl, platform, signal, Text, View } from "nsh";
 import { app } from "../app/store";
 import { hasCommand, keyReport, pushKeyLayer, registerEscape, runCommand } from "../keys/commands";
 import { chordLabel } from "../keys/labels";
 import type { IconName } from "nsh-omarchy";
-import { Kbd, Menu, MenuItem, MenuSeparator, NavRow, Popover, Separator, sizedBox, ToolButton, touchUI, type IconKey, cx } from "../ui";
+import { keyCapLabel, keyCapParts, Menu, MenuItem, MenuSeparator, NavRow, Popover, Separator, sizedBox, TEXT, ToolButton, touchUI, TYPE, type IconKey, cx } from "../ui";
 import { nextSelectable } from "./menuCursor";
 import { checkForUpdates } from "./updates";
 
@@ -156,7 +156,12 @@ export function AppMenu(props: AppMenuProps) {
                   icon={row().icon}
                   selected={cursor() === index()}
                   dimmed={!row().enabled}
-                  trailing={row().keys ? <Kbd keys={chordLabel(row().keys!)} /> : undefined}
+                  trailing={row().keys ? (
+                    // Muted text, as the ui MenuItem writes a shortcut: no key cap.
+                    <Text class={cx(TYPE.sm, TEXT.mono, "pl-4 text-text-secondary")} accessibilityLabel={keyCapLabel(chordLabel(row().keys!))}>
+                      {keyCapParts(chordLabel(row().keys!)).join(" ")}
+                    </Text>
+                  ) : undefined}
                   onPress={() => choose(row())}
                 />
               </If>
