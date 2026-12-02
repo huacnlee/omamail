@@ -105,7 +105,11 @@ export function Body(props: BodyProps) {
     if (!ready) return "";
     // Pictures stay unlinked: a press on one comes as `onImagePress`, and a
     // picture inside the sender's own link stays that link.
-    if (mode() === "reader") return Html.toHtml(ready.reader?.document ?? null, { linkImages: false });
+    // Reading is rebuilt without the sender's alt text; each picture borrows
+    // it from the sender's document, so it is still named and described.
+    if (mode() === "reader") {
+      return Html.toHtml(ready.reader?.document ?? null, { linkImages: false, alts: Html.imageAlts(ready.document) });
+    }
     if (mode() === "original") return Html.toHtml(ready.document, { linkImages: false });
     return "";
   });

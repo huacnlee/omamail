@@ -426,11 +426,32 @@ function numeric(value: string, max: number): string {
 export interface SerializeOptions {
   /** Number each picture and wrap it in an `omarchy-image:N` link for the viewer. */
   linkImages?: boolean;
+  /** Alt text by picture source, for a picture that carries none of its own:
+   * the reading document is rebuilt without the sender's alt, and borrows it
+   * from the sanitized document (`imageAlts`), where the same bytes have it. */
+  alts?: Map<string, string>;
+}
+
+/** The alt text of each picture of a tree, by its source; the first wins. */
+export function imageAlts(tree: HtmlNode | null | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (node: HtmlNode | null | undefined, depth: number) => {
+    if (!node || node.type === "text" || depth > MAX_DEPTH) return;
+    if (node.type === "element" && node.name === "img") {
+      const src = attributeValue(node, "src");
+      const alt = decodeReferences(attributeValue(node, "alt")).trim();
+      if (alt !== "" && isRasterDataImage(src) && !out.has(src)) out.set(src, alt);
+    }
+    for (const child of node.children ?? []) walk(child, depth + 1);
+  };
+  walk(tree, 0);
+  return out;
 }
 
 interface SerializeState {
   out: string[];
   linkImages: boolean;
+  alts: Map<string, string> | null;
   images: number;
   insideLink: number;
 }
@@ -573,7 +594,7 @@ function serializeNode(node: HtmlNode, state: SerializeState, depth: number) {
     }
     state.images++;
     let tag = "<img" + attribute("src", src);
-    const alt = decodeReferences(attributeValue(node, "alt"));
+    const alt = decodeReferences(attributeValue(node, "alt")) || (state.alts?.get(src) ?? "");
     if (alt !== "") tag += attribute("alt", alt);
     const width = numeric(attributeValue(node, "width"), 4096);
     if (width !== "") tag += attribute("width", width);
@@ -622,7 +643,7 @@ function serializeNode(node: HtmlNode, state: SerializeState, depth: number) {
  */
 export function toHtml(tree: HtmlNode | null | undefined, options: SerializeOptions = {}): string {
   if (!tree) return "";
-  const state: SerializeState = { out: [], linkImages: options.linkImages === true, images: 0, insideLink: 0 };
+  const state: SerializeState = { out: [], linkImages: options.linkImages === true, alts: options.alts ?? null, images: 0, insideLink: 0 };
   serializeNode(tree, state, 0);
   return state.out.join("");
 }
