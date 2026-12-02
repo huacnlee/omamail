@@ -14,6 +14,7 @@ import * as M from "../../mail/listModel";
 import { rowIsConversation } from "../../mail/unified";
 import { Checkbox, Icon, ControlledContextMenu, ListRow, listRowHeight, cx, scaled, ShortcutTooltip, SwipeRow, touchUI, type RowQuickAction, type SwipeAction, TEXT } from "../../ui";
 import { messageDrag } from "../mailbox/drag";
+import { localeHourCycle } from "../calendar/time";
 import { RowMenu } from "./RowMenu";
 import { listStore } from "./store";
 
@@ -48,6 +49,7 @@ export function MessageRow(props: MessageRowProps) {
   const id = () => props.item().id;
   const touch = touchUI();
   const row = () => props.item();
+  const time = () => M.displayClock(row().time, row().date, localeHourCycle());
   const selected = () => app.selectedId() === id() && app.readerOpen();
   // A touch layout draws the cursor only while a hardware keyboard drives the
   // list: after a tap, Back from the reader leaves the cursor on the message
@@ -125,7 +127,7 @@ export function MessageRow(props: MessageRowProps) {
   }
 
   const label = () => {
-    const parts = [row().unread ? "Unread" : "", M.senderText(row()), row().subject || "(no subject)", row().time];
+    const parts = [row().unread ? "Unread" : "", M.senderText(row()), row().subject || "(no subject)", time()];
     if (row().starred) parts.push("starred");
     if (count() > 1) parts.push(count() + " messages");
     if (app.unified() && row().sourceLabel) parts.push(String(row().sourceLabel));
@@ -185,8 +187,8 @@ export function MessageRow(props: MessageRowProps) {
         </>
       }
       threadCount={rowIsConversation(row()) ? count() : 0}
-      time={row().time}
-      timeTooltip={<ShortcutTooltip label={M.fullTime(row().date)} />}
+      time={time()}
+      timeTooltip={<ShortcutTooltip label={M.fullTime(row().date, localeHourCycle())} />}
       title={row().subject || "(no subject)"}
       detail={row().snippet}
       unread={row().unread}

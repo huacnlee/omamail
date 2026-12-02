@@ -191,6 +191,57 @@ test("relative times read like the Qt list", () => {
   expect(m.relativeTime(new Date(2024, 2, 4), now)).toBe("Mar 4, 2024");
 });
 
+test("mail clocks use the requested hour cycle without changing relative dates", () => {
+  const now = new Date(2026, 10, 27, 18, 0);
+  for (const [hour, expected] of [[0, "12:02 AM"], [9, "9:02 AM"], [12, "12:02 PM"], [16, "4:02 PM"]] as const) {
+    const date = new Date(2026, 10, 27, hour, 2);
+    expect(m.relativeTime(date, now, "h12")).toBe(expected);
+    expect(m.fullTime(date, "h12")).toBe("Nov 27, 2026 " + expected);
+  }
+  expect(m.relativeTime(new Date(2026, 10, 27, 16, 2), now, "h23")).toBe("16:02");
+  for (const cycle of ["h12", "h23"] as const) {
+    expect(m.relativeTime(new Date(2026, 10, 27, 17, 59, 30), now, cycle)).toBe("now");
+    expect(m.relativeTime(new Date(2026, 10, 27, 17, 55), now, cycle)).toBe("5m");
+    expect(m.relativeTime(new Date(2026, 10, 26, 9, 5), now, cycle)).toBe("Thu");
+    expect(m.relativeTime(new Date(2026, 2, 4), now, cycle)).toBe("Mar 4");
+    expect(m.relativeTime(new Date(2024, 2, 4), now, cycle)).toBe("Mar 4, 2024");
+    expect(m.relativeTime(null, now, cycle)).toBe("");
+    expect(m.fullTime(new Date(NaN), cycle)).toBe("");
+  }
+});
+
+test("display clocks preserve summaries, relative labels and unknown text", () => {
+  const date = new Date(2026, 10, 27, 16, 2);
+  const summary = row({ date, dateMs: date.getTime(), time: "09:30", fullTime: "Nov 26, 2026 09:30" });
+  const before = JSON.stringify(summary);
+  // The actual timestamp wins over an older cached clock. Only the view's
+  // result changes: cache serialization and quoted mail keep their originals.
+  expect(m.displayClock(summary.time, summary.date, "h12")).toBe("4:02 PM");
+  expect(m.displayClock(String(summary.fullTime), summary.date, "h12")).toBe("Nov 27, 2026 4:02 PM");
+  expect(m.displayClock(summary.time, summary.date, "h23")).toBe("16:02");
+  expect(JSON.stringify(summary)).toBe(before);
+  for (const label of ["", "now", "5m", "Thu", "Mar 4", "Mar 4, 2024", "yesterday at 16:02", "16:02\n", "24:00", "16:60", "16:02:30", "Feb 30, 2026 16:02", "<b>16:02</b>"]) {
+    expect(m.displayClock(label, date, "h12")).toBe(label);
+  }
+  // Older summaries without a timestamp still have an unambiguous clock;
+  // no date parsing or host-timezone conversion is needed for that fallback.
+  expect(m.displayClock("09:05", null, "h12")).toBe("9:05 AM");
+  expect(m.displayClock("Nov 27, 2026 00:05", new Date(NaN), "h12")).toBe("Nov 27, 2026 12:05 AM");
+});
+
+test("hydration keeps canonical clock strings even when views use a 12-hour cycle", () => {
+  const dateMs = new Date(2026, 10, 27, 16, 2).getTime();
+  const raw = { id: "m1", dateMs, fullTime: "Nov 27, 2026 16:02" };
+  const before = JSON.stringify(raw);
+  const summary = m.hydrateSummary(raw, new Date(2026, 10, 27, 18, 0));
+  expect(m.displayClock(summary.time, summary.date, "h12")).toBe("4:02 PM");
+  expect(summary.time).toBe("16:02");
+  expect(summary.fullTime).toBe("Nov 27, 2026 16:02");
+  expect(summary.dateMs).toBe(dateMs);
+  expect(summary.date?.getTime()).toBe(dateMs);
+  expect(JSON.stringify(raw)).toBe(before);
+});
+
 test("rows after an action read as the action left them", () => {
   const r = row({ id: "a", unread: true, labelIds: ["INBOX", "UNREAD"], inInbox: true });
   const read = m.rowAfterAction(r, "markRead");

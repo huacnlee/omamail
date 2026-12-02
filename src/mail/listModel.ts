@@ -3,6 +3,7 @@
 // and ranges, which verb a key asks for, what survives an action, the notes an
 // action leaves, new-mail arrivals and reload depth. Nothing here touches the
 // backend or the screen, so every rule is tested on its own (listModel.test.ts).
+import { formatTime, type HourCycle } from "./calendar/format";
 
 export interface Address {
   name?: string;
@@ -637,10 +638,9 @@ export function arrivalNotice(arrivals: readonly Summary[]): { title: string; bo
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const pad = (n: number) => (n < 10 ? "0" : "") + n;
 
 /** A row's short time (Message.relativeTime): now, 5m, 14:02, Tue, Mar 4, Mar 4, 2024. */
-export function relativeTime(date: Date | null, now: Date): string {
+export function relativeTime(date: Date | null, now: Date, cycle: HourCycle = "h23"): string {
   if (!date || !isFinite(date.getTime())) return "";
   const elapsed = Math.max(0, now.getTime() - date.getTime());
   const minutes = Math.floor(elapsed / 60000);
@@ -648,17 +648,40 @@ export function relativeTime(date: Date | null, now: Date): string {
   if (minutes < 60) return minutes + "m";
   const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth()
     && date.getDate() === now.getDate();
-  if (sameDay) return pad(date.getHours()) + ":" + pad(date.getMinutes());
+  if (sameDay) return formatTime(date, cycle);
   const days = Math.floor(elapsed / 86400000);
   if (days < 3) return WEEKDAYS[date.getDay()];
   if (days < 365) return MONTHS[date.getMonth()] + " " + date.getDate();
   return MONTHS[date.getMonth()] + " " + date.getDate() + ", " + date.getFullYear();
 }
 
-export function fullTime(date: Date | null): string {
+export function fullTime(date: Date | null, cycle: HourCycle = "h23"): string {
   if (!date || !isFinite(date.getTime())) return "";
   return MONTHS[date.getMonth()] + " " + date.getDate() + ", " + date.getFullYear()
-    + " " + pad(date.getHours()) + ":" + pad(date.getMinutes());
+    + " " + formatTime(date, cycle);
+}
+
+const CLOCK_LABEL = /^(?:(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ([1-9]|[12]\d|3[01]), (\d{4}) )?([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** Localize only the canonical clock labels the backend/cache supplies.
+ * Relative dates and unknown text stay verbatim; the summary stays suitable
+ * for caching and quoted replies. A source timestamp wins over a stale label. */
+export function displayClock(label: string, date: Date | null | undefined, cycle: HourCycle): string {
+  const match = CLOCK_LABEL.exec(label);
+  if (!match || match[0] !== label) return label;
+  // Validate a cached date without parsing a host-dependent date string.
+  // UTC access also keeps fallback wall-clock fields out of DST conversion.
+  const wall = new Date(0);
+  if (match[1]) {
+    const month = MONTHS.indexOf(match[1]);
+    wall.setUTCFullYear(Number(match[3]), month, Number(match[2]));
+    if (wall.getUTCMonth() !== month || wall.getUTCDate() !== Number(match[2])) return label;
+  }
+  wall.setUTCHours(Number(match[4]), Number(match[5]), 0, 0);
+  if (date instanceof Date && isFinite(date.getTime())) {
+    return match[1] ? fullTime(date, cycle) : formatTime(date, cycle);
+  }
+  return label.slice(0, -5) + formatTime(wall, cycle, true);
 }
 
 /** A summary from the backend, with its date made a Date and its time read. */

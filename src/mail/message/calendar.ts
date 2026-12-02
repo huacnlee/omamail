@@ -4,6 +4,7 @@
 /* eslint-disable */
 import * as Mail from "./mime";
 import { resolveTimeZone } from "../../backend/client";
+import { formatTime, type HourCycle } from "../calendar/format";
 // A meeting invitation, out of the message that carried it.
 //
 // Google Calendar does not send a special kind of mail. It sends an ordinary
@@ -1021,10 +1022,9 @@ export function fromAttachment(part?: any, data?: any): any {
 
 // ------------------------------------------------------------- formatting
 
-export function clockOf(ms?: any, utc?: any): any {
-  var at: any = new Date(ms)
-  return twoDigits(utc ? at.getUTCHours() : at.getHours()) + ":"
-    + twoDigits(utc ? at.getUTCMinutes() : at.getMinutes())
+export function clockOf(ms?: any, utc?: any, cycle: HourCycle | string = "h23"): any {
+  // Unresolved zones carry wall components in UTC, not a local instant.
+  return formatTime(new Date(ms), cycle, Boolean(utc))
 }
 
 export function dayOf(ms?: any, utc?: any): any {
@@ -1051,7 +1051,7 @@ export function sameDay(first?: any, second?: any, utc?: any): any {
 // all-day event has no clock to show, a meeting that runs past midnight names
 // the second day, and one whose zone could not be resolved says which zone the
 // clock belongs to instead of pretending it is this one.
-export function formatWhen(invite?: any): any {
+export function formatWhen(invite?: any, cycle: HourCycle | string = "h23"): any {
   var start: any = invite && invite.start ? invite.start : null
   if (!start) return ""
   var end: any = invite && invite.end ? invite.end : null
@@ -1066,11 +1066,11 @@ export function formatWhen(invite?: any): any {
     return dayOf(start.ms) + " · all day"
   }
 
-  var text: any = dayOf(start.ms, unresolved) + " · " + clockOf(start.ms, unresolved)
+  var text: any = dayOf(start.ms, unresolved) + " · " + clockOf(start.ms, unresolved, cycle)
   if (end && end.ms > start.ms) {
     text += sameDay(start.ms, end.ms, unresolved)
-      ? " – " + clockOf(end.ms, unresolved)
-      : " – " + dayOf(end.ms, unresolved) + " " + clockOf(end.ms, unresolved)
+      ? " – " + clockOf(end.ms, unresolved, cycle)
+      : " – " + dayOf(end.ms, unresolved) + " " + clockOf(end.ms, unresolved, cycle)
   }
   if (unresolved) text += " (" + start.tzid + ")"
   return text

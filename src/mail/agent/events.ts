@@ -2,6 +2,7 @@
 // the "suggested events" half of ui/agent/Agent.js. Rust runs the look and
 // reads the events out of the answer; nothing here writes to a calendar.
 import { isEventsJob, type AgentJob } from "./agent";
+import { formatTime, type HourCycle } from "../calendar/format";
 
 // A month or a day only counts beside a number or a plan: a bare "May",
 // "March" or "Sunday" in running prose is a word, not a plan.
@@ -121,18 +122,18 @@ export function eventSuggestions(look: AgentJob | null | undefined, dismissed: s
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** "Thu 12 Sep, 19:00–20:00": the year only when it is not this one. */
-export function suggestionWhen(suggestion: Partial<EventSuggestion> | null | undefined, nowMs: number): string {
+/** The year only when it is not this one. Display callers pass their cycle;
+ * the default stays canonical for eventPrefill's saved description. */
+export function suggestionWhen(suggestion: Partial<EventSuggestion> | null | undefined, nowMs: number, cycle: HourCycle | string = "h23"): string {
   const s = suggestion || {};
   const start = new Date(Number(s.startMs) || 0);
   if (!isFinite(start.getTime()) || start.getTime() <= 0) return "";
   const now = new Date(Number(nowMs) || Date.now());
-  const two = (n: number) => (n < 10 ? "0" + n : String(n));
   const day = (d: Date) => {
     const text = DAY_NAMES[d.getDay()] + " " + d.getDate() + " " + MONTH_NAMES[d.getMonth()];
     return d.getFullYear() !== now.getFullYear() ? text + " " + d.getFullYear() : text;
   };
-  const clock = (d: Date) => two(d.getHours()) + ":" + two(d.getMinutes());
+  const clock = (d: Date) => formatTime(d, cycle);
   const end = new Date(Number(s.endMs) || 0);
   if (s.allDay === true) {
     const lastDay = isFinite(end.getTime()) && end.getTime() > start.getTime() ? new Date(end.getTime() - 1) : start;

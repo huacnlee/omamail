@@ -7,6 +7,7 @@ import * as Calendar from "../../mail/message/calendar";
 import { suggestionWhen, type EventSuggestion } from "../../mail/agent/events";
 import { relativeTime } from "../../mail/listModel";
 import type { ThreadDraft } from "./store";
+import { localeHourCycle } from "../calendar/time";
 
 const ANSWERS = [
   { answer: "accepted", label: "Yes" },
@@ -59,7 +60,7 @@ export interface InviteCardProps {
 export function InviteCard(props: InviteCardProps) {
   const cancelled = computed(() => props.invite.method === "CANCEL" || String(props.invite.status || "") === "CANCELLED");
   const when = computed(() => {
-    const at = String(Calendar.formatWhen(props.invite) || "");
+    const at = String(Calendar.formatWhen(props.invite, localeHourCycle()) || "");
     const span = String(Calendar.formatDuration(props.invite) || "");
     return span === "" ? at : at + " · " + span;
   });
@@ -76,7 +77,7 @@ export function InviteCard(props: InviteCardProps) {
     <Titled testID="eventCard" role="group" title={String(Calendar.headline(props.invite) || "Event")} bodyClass={BODY}>
       <Text testID="invite-title" class={TEXT.title}>{String(props.invite.summary || "(no title)")}</Text>
       <If when={when() !== ""}>
-        <Text class={TEXT.body}>{when()}</Text>
+        <Text testID="invite-when" class={TEXT.body}>{when()}</Text>
       </If>
       <If when={String(props.invite.recurrence || "") !== ""}>
         <Text class={TEXT.caption}>{String(props.invite.recurrence || "")}</Text>
@@ -198,7 +199,7 @@ export function SuggestionsCard(props: SuggestionsCardProps) {
             {(item) => (
               <View class="gap-0.5">
                 <Text class={TEXT.title}>{item().title}</Text>
-                <Text class={TEXT.body}>{suggestionWhen(item(), Date.now())}</Text>
+                <Text testID={"suggestion-when-" + item().key} class={TEXT.body}>{suggestionWhen(item(), Date.now(), localeHourCycle())}</Text>
                 <If when={item().location !== ""}>
                   <Line icon="location" text={item().location} />
                 </If>
