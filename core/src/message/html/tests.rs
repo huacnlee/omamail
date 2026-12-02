@@ -25,7 +25,15 @@ fn actual_javascript_sanitizer_and_reader_corpus_matches() {
     assert!(cases.len() > 200);
     let mut differences = vec![];
     for (index, case) in cases.into_iter().enumerate() {
-        let actual = sanitize(case["source"].as_str().unwrap_or(""), &case["options"]).unwrap();
+        // The oracle drops a block's centring; the sanitizer keeps it now, so
+        // Original can centre it as a browser does.
+        let mut options = case["options"].clone();
+        if options.is_object() {
+            options["dropCentring"] = json!(true);
+        } else {
+            options = json!({"dropCentring": true});
+        }
+        let actual = sanitize(case["source"].as_str().unwrap_or(""), &options).unwrap();
         for key in [
             "html",
             "blockedImages",
@@ -456,4 +464,41 @@ fn a_row_of_captioned_pictures_keeps_its_columns_in_both_documents() {
     // The spacer cell leaves; the story row (a heading and prose) reads as blocks.
     assert_eq!(reader.matches("<td").count(), 3, "{reader}");
     assert!(reader.contains("Jacket $19"), "{reader}");
+}
+
+#[test]
+fn original_keeps_the_senders_centring_and_with_colors_its_backgrounds() {
+    let source = "<center><table bgcolor='#1d2a44'><tr><td style='text-align:center;background-color:#e74c3c;color:#fff'>Shop</td></tr></table></center><p align='center'>Hi</p>";
+    let kept = sanitize(source, &json!({"keepColors":true,"withReader":true})).unwrap();
+    let html = kept["html"].as_str().unwrap();
+    assert!(html.contains("<div align=\"center\">"), "{html}");
+    assert!(html.contains("bgcolor=\"#1d2a44\""), "{html}");
+    assert!(html.contains("text-align:center"), "{html}");
+    assert!(html.contains("background-color:#e74c3c"), "{html}");
+    assert!(html.contains("<p align=\"center\">"), "{html}");
+    // A painted one-cell table is a button: as wide as its label.
+    let button = sanitize(
+        "<table align='center'><tr><td bgcolor='#e74c3c'><a href='https://example.com/'>Go</a></td></tr></table>",
+        &json!({"keepColors":true}),
+    )
+    .unwrap();
+    let html = button["html"].as_str().unwrap();
+    assert!(
+        html.contains("bgcolor=\"#e74c3c\" data-table=\"\""),
+        "{html}"
+    );
+    // Reading is rebuilt in the app's own type: no colour, no alignment.
+    let reading = kept["reader"]["html"].as_str().unwrap();
+    assert!(
+        !reading.contains("center") && !reading.contains('#'),
+        "{reading}"
+    );
+    // Without the option the colours go; the centring stays.
+    let plain = sanitize(source, &json!({})).unwrap();
+    let html = plain["html"].as_str().unwrap();
+    assert!(
+        !html.contains("bgcolor") && !html.contains("#e74c3c"),
+        "{html}"
+    );
+    assert!(html.contains("<p align=\"center\">"), "{html}");
 }

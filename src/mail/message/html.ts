@@ -454,6 +454,10 @@ interface SerializeState {
   alts: Map<string, string> | null;
   images: number;
   insideLink: number;
+  /** Inside a table's cell: a box there would be inline, so none opens. */
+  insideCell: number;
+  /** The sender's colours and alignment around the node being written. */
+  box: BoxContext;
 }
 
 function serializeChildren(node: HtmlNode, state: SerializeState, depth: number) {
@@ -575,31 +579,213 @@ function isEmptyCell(cell: HtmlNode): boolean {
  */
 function isPictureRow(cells: HtmlNode[]): boolean {
   if (cells.length >= 2) return cells.every((cell) => isEmptyCell(cell) || isPictureCell(cell)) && cells.filter(isPictureCell).length >= 2;
-  return cells.length === 1 && cellAlign(cells[0]) === "center" && isPictureCell(cells[0]);
+  return false;
 }
 
 /** A layout table as its cells, in reading order, each a block; picture rows stay rows. */
 function serializeLayoutTable(table: HtmlNode, state: SerializeState, depth: number) {
-  for (const row of ownRows(table)) {
-    const cells = cellsOf(row);
-    if (isPictureRow(cells)) {
-      state.out.push("<table><tr>");
-      for (const cell of cells) {
-        const align = cellAlign(cell);
-        state.out.push("<td" + (align !== "" ? attribute("align", align) : "") + ">");
-        serializeChildren(cell, state, depth + 2);
-        state.out.push("</td>");
+  inBox(table, state, () => {
+    for (const row of ownRows(table)) {
+      const cells = cellsOf(row);
+      if (isPictureRow(cells)) {
+        state.out.push("<table><tr>");
+        state.insideCell++;
+        for (const cell of cells) {
+          const align = cellAlign(cell);
+          state.out.push("<td" + (align !== "" ? attribute("align", align) : "") + ">");
+          serializeChildren(cell, state, depth + 2);
+          state.out.push("</td>");
+        }
+        state.insideCell--;
+        state.out.push("</tr></table>");
+        continue;
       }
-      state.out.push("</tr></table>");
-      continue;
+      for (const cell of cells) {
+        if (isEmptyCell(cell)) continue;
+        inBox(cell, state, () => {
+          state.out.push("<div>");
+          serializeChildren(cell, state, depth + 2);
+          state.out.push("</div>");
+        });
+      }
     }
-    for (const cell of cells) {
-      if (isEmptyCell(cell)) continue;
-      state.out.push("<div>");
-      serializeChildren(cell, state, depth + 2);
-      state.out.push("</div>");
-    }
+  });
+}
+
+// ------------------------------------------------------- the sender's boxes
+//
+// A browser paints a cell's `bgcolor` and centres what `align="center"` says.
+// TextView reads neither, so a box of the sender's that sets one leaves as a
+// `<omamail-box>` element around its content: Body draws it as a view of
+// that colour and alignment (`renderCustom`). Only checked values leave:
+// colours as `#rrggbb`, sizes as small numbers. A text colour is taken only
+// inside a sender's background, and only if it can be read on it: on the
+// theme's own background the sender's colours are not the reader's.
+
+/** The element a box of the sender's leaves as, drawn by Body. */
+export const BOX_TAG = "omamail-box";
+/** Elements whose colour and alignment become a box. */
+const BOX_ELEMENTS: Record<string, true> = {
+  body: true, div: true, p: true, center: true, table: true, td: true, th: true,
+  h1: true, h2: true, h3: true, h4: true, h5: true, h6: true,
+  section: true, article: true, header: true, footer: true, main: true, aside: true, address: true,
+};
+const BOX_PADDING_LIMIT = 48;
+const BOX_RADIUS_LIMIT = 24;
+const NAMED_COLORS: Record<string, string> = {
+  white: "#ffffff", black: "#000000", red: "#ff0000", green: "#008000", blue: "#0000ff", yellow: "#ffff00",
+  orange: "#ffa500", gray: "#808080", grey: "#808080", silver: "#c0c0c0", navy: "#000080", maroon: "#800000",
+  purple: "#800080", teal: "#008080", olive: "#808000", lime: "#00ff00", aqua: "#00ffff", fuchsia: "#ff00ff",
+  whitesmoke: "#f5f5f5", gainsboro: "#dcdcdc", lightgray: "#d3d3d3", lightgrey: "#d3d3d3", darkgray: "#a9a9a9", darkgrey: "#a9a9a9",
+};
+
+interface BoxContext {
+  /** The nearest background of the sender's, `#rrggbb`, or "" on the theme's. */
+  bg: string;
+  /** The text colour drawn on it, or "" for the theme's. */
+  fg: string;
+  /** The sender's own text colour, readable or not: inherited as CSS does. */
+  senderFg: string;
+  /** "center", "right", or "" for the start. */
+  align: string;
+}
+
+const NO_BOX: BoxContext = { bg: "", fg: "", senderFg: "", align: "" };
+
+function hex2(n: number): string {
+  return Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+}
+
+/** A CSS colour as `#rrggbb`, or "" when it is none, see-through or not one this reads. */
+export function cssColor(value: string): string {
+  const v = decodeReferences(String(value ?? "")).trim().toLowerCase().replace(/\s*!important$/, "");
+  let m = /^#([0-9a-f]{3})$/.exec(v);
+  if (m) return "#" + m[1].split("").map((c) => c + c).join("");
+  m = /^#([0-9a-f]{6})$/.exec(v);
+  if (m) return "#" + m[1];
+  m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(v);
+  if (m) {
+    if (m[4] !== undefined && Number(m[4]) < 0.5) return "";
+    return "#" + hex2(Number(m[1])) + hex2(Number(m[2])) + hex2(Number(m[3]));
   }
+  return NAMED_COLORS[v] ?? "";
+}
+
+function luminance(color: string): number {
+  const channel = (i: number) => {
+    const c = parseInt(color.substring(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+/** WCAG's contrast ratio of two `#rrggbb` colours, 1 to 21. */
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** The text colour for a background: the sender's when it reads on it, else near black or white. */
+export function readableOn(bg: string, fg: string): string {
+  if (fg !== "" && contrast(fg, bg) >= 3) return fg;
+  // Buttons and banners mostly carry white: white wherever it reads.
+  return contrast("#ffffff", bg) >= 3 ? "#ffffff" : "#1a1a1a";
+}
+
+function styleValue(node: HtmlNode, property: string): string {
+  const style = decodeReferences(attributeValue(node, "style"));
+  let found = "";
+  for (const declaration of style.split(";")) {
+    const at = declaration.indexOf(":");
+    if (at < 0) continue;
+    if (declaration.substring(0, at).trim().toLowerCase() === property) found = declaration.substring(at + 1).trim();
+  }
+  return found;
+}
+
+function backgroundOf(node: HtmlNode): string {
+  const own = cssColor(styleValue(node, "background-color"));
+  if (own !== "") return own;
+  for (const part of styleValue(node, "background").split(/\s+/)) {
+    const color = cssColor(part);
+    if (color !== "") return color;
+  }
+  return cssColor(attributeValue(node, "bgcolor"));
+}
+
+function pixels(value: string, limit: number): number {
+  const m = /^(\d{1,4}(?:\.\d+)?)(?:px)?$/i.exec(value.trim());
+  return m ? Math.min(limit, Math.round(Number(m[1]))) : 0;
+}
+
+/** The padding a box asks for, as "top right bottom left" in points, or "". */
+function paddingOf(node: HtmlNode): string {
+  const sides = [0, 0, 0, 0];
+  const all = styleValue(node, "padding").split(/\s+/).filter((p) => p !== "");
+  if (all.length > 0 && all.length <= 4) {
+    const v = all.map((p) => pixels(p, BOX_PADDING_LIMIT));
+    const [t, r = t, b = t, l = r] = v;
+    sides.splice(0, 4, t, r, b, l);
+  }
+  ["top", "right", "bottom", "left"].forEach((side, i) => {
+    const v = styleValue(node, "padding-" + side);
+    if (v !== "") sides[i] = pixels(v, BOX_PADDING_LIMIT);
+  });
+  return sides.some((v) => v > 0) ? sides.join(" ") : "";
+}
+
+function alignOf(node: HtmlNode): string {
+  const value = (styleValue(node, "text-align") || attributeValue(node, "align")).trim().toLowerCase();
+  if (value === "center" || value === "middle" || value === "-webkit-center") return "center";
+  if (value === "right" || value === "end") return "right";
+  if (value === "left" || value === "start") return "left";
+  return "";
+}
+
+/** Writes `body` inside the box `node` asks for, if it asks for one. */
+function inBox(node: HtmlNode, state: SerializeState, body: () => void) {
+  const name = nameOf(node);
+  if (!BOX_ELEMENTS[name] || state.insideCell > 0 || state.insideLink > 0) {
+    body();
+    return;
+  }
+  const outer = state.box;
+  // The sanitizer writes a painted layout table it flattened as a `data-table` block.
+  const table = name === "table" || hasAttribute(node, "data-table");
+  const bg = backgroundOf(node);
+  const own = alignOf(node);
+  // A table's `align` places the table; its text keeps the alignment around it.
+  const align = table ? outer.align : own === "left" ? "" : own || outer.align;
+  const senderFg = cssColor(styleValue(node, "color") || attributeValue(node, "color")) || outer.senderFg;
+  const paint = bg || outer.bg;
+  const box: BoxContext = { bg: paint, fg: paint ? readableOn(paint, senderFg) : "", senderFg, align };
+  const centred = (table && own === "center") || (bg !== "" && outer.align === "center");
+  if (bg === "" && !centred && box.align === outer.align && box.fg === outer.fg) {
+    state.box = box;
+    body();
+    state.box = outer;
+    return;
+  }
+  let open = "<" + BOX_TAG;
+  if (bg !== "") open += attribute("bg", bg);
+  // Colour and alignment pass to the boxes inside, so a box names only its changes.
+  if (box.fg !== outer.fg && box.fg !== "") open += attribute("fg", box.fg);
+  if (box.align !== outer.align) open += attribute("align", box.align || "left");
+  if (centred) open += attribute("place", "center");
+  if (bg !== "") {
+    const padding = paddingOf(node);
+    if (padding !== "") open += attribute("padding", padding);
+    const radius = pixels(styleValue(node, "border-radius"), BOX_RADIUS_LIMIT);
+    if (radius > 0) open += attribute("radius", String(radius));
+    const width = numeric(attributeValue(node, "width"), 4096) || String(pixels(styleValue(node, "width"), 4096) || "");
+    if (width !== "" && width !== "0") open += attribute("width", width);
+    if (table) open += attribute("table", "");
+  }
+  state.out.push(open + ">");
+  state.box = box;
+  body();
+  state.box = outer;
+  state.out.push("</" + BOX_TAG + ">");
 }
 
 /**
@@ -638,7 +824,7 @@ function serializeNode(node: HtmlNode, state: SerializeState, depth: number) {
   const name = String(node.name ?? "").toLowerCase();
   if (DROPPED_ELEMENTS[name]) return;
   if (!KEPT_ELEMENTS[name]) {
-    serializeChildren(node, state, depth);
+    inBox(node, state, () => serializeChildren(node, state, depth));
     return;
   }
   if (name === "table" && !isDataTable(node)) {
@@ -692,11 +878,18 @@ function serializeNode(node: HtmlNode, state: SerializeState, depth: number) {
     state.out.push(open + ">");
     return;
   }
-  state.out.push(open + ">");
-  if (name === "a") state.insideLink++;
-  serializeChildren(node, state, depth);
-  if (name === "a") state.insideLink--;
-  state.out.push("</" + name + ">");
+  // A data table's cell stays a cell: a box inside a row would be inline.
+  const cell = name === "td" || name === "th";
+  const write = cell ? (body: () => void) => body() : (body: () => void) => inBox(node, state, body);
+  write(() => {
+    state.out.push(open + ">");
+    if (name === "a") state.insideLink++;
+    if (cell) state.insideCell++;
+    serializeChildren(node, state, depth);
+    if (cell) state.insideCell--;
+    if (name === "a") state.insideLink--;
+    state.out.push("</" + name + ">");
+  });
 }
 
 /**
@@ -706,7 +899,9 @@ function serializeNode(node: HtmlNode, state: SerializeState, depth: number) {
  */
 export function toHtml(tree: HtmlNode | null | undefined, options: SerializeOptions = {}): string {
   if (!tree) return "";
-  const state: SerializeState = { out: [], linkImages: options.linkImages === true, alts: options.alts ?? null, images: 0, insideLink: 0 };
+  const state: SerializeState = {
+    out: [], linkImages: options.linkImages === true, alts: options.alts ?? null, images: 0, insideLink: 0, insideCell: 0, box: NO_BOX,
+  };
   serializeNode(tree, state, 0);
   return state.out.join("");
 }

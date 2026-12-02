@@ -54,7 +54,15 @@ export { PickerRow, type PickerRowProps } from "./PickerRow";
 export { SwipeRow, swipeOutcome, SWIPE_COMMIT, type SwipeRowProps, type SwipeAction } from "./SwipeRow";
 export { TextEditor, type TextEditorProps } from "./TextEditor";
 // Content renderers and refs features need without reaching past ui.
-export { TextView, type TextViewImage, type TextViewRef, type TextViewStyles } from "nsh/base";
+export {
+  TextView,
+  type TextViewClasses,
+  type TextViewCustomNode,
+  type TextViewDocument,
+  type TextViewImage,
+  type TextViewRef,
+  type TextViewStyles,
+} from "nsh/base";
 export type { InputRef as BaseInputRef } from "nsh";
 export type { InputRef } from "nsh-omarchy";
 export {

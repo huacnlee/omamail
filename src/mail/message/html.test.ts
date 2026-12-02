@@ -275,9 +275,9 @@ test("a row of captioned pictures keeps its columns and alignment, borderless", 
   expect(out.endsWith("Chair</td></tr></table>")).toBe(true);
 });
 
-test("a lone centred picture stays centred; a row with prose or nested tables reads as blocks", () => {
+test("a lone centred picture is a centred box; a row with prose or nested tables reads as blocks", () => {
   const logo = el("table", {}, el("tr", {}, el("td", { style: "text-align: center" }, el("img", { src: tinyPng, alt: "Logo", width: "40" }))));
-  expect(html.toHtml(root(logo))).toBe('<table><tr><td align="center"><img src="' + tinyPng + '" alt="Logo" width="40"></td></tr></table>');
+  expect(html.toHtml(root(logo))).toBe('<omamail-box align="center"><div><img src="' + tinyPng + '" alt="Logo" width="40"></div></omamail-box>');
   const long = "A long story paragraph that is far too long to be a caption under a product picture in a grid.";
   const story = el("table", {}, el("tr", {},
     el("td", {}, el("img", { src: tinyPng, alt: "a" }), long),
@@ -315,4 +315,46 @@ test("html: bare web addresses in prose become links, anchors stay as sent", () 
   expect(out).not.toContain('href="http://10.0.0.1');
   // No anchor inside an anchor.
   expect(out).toContain('<a href="https://example.com/b">https://example.com/c</a>');
+});
+
+test("the sender's backgrounds and centring leave as boxes with checked values only", () => {
+  // As the sanitizer leaves a painted 640 wide card: a flattened table, centred.
+  const button = el("div", { bgcolor: "#e74c3c", style: "border-radius:4px;padding:12px 28px", "data-table": "" },
+    el("a", { href: "https://shop.example.com/" }, "Shop"));
+  const card = el("div", { bgcolor: "#FFF", align: "center", width: "640", "data-table": "" },
+    el("div", { style: "background-color: rgb(29, 42, 68); padding: 24px; color: #ffffff", align: "center" }, "Winter Sale"),
+    el("div", { align: "center" }, el("p", {}, "Up to 40% off"), button),
+  );
+  const out = html.toHtml(root(el("body", { bgcolor: "#1d2a44" }, card)));
+  // The page: dark, white text on it.
+  expect(out.startsWith('<omamail-box bg="#1d2a44" fg="#ffffff">')).toBe(true);
+  // The card: white, placed in the middle at its width; dark text on it.
+  expect(out.includes('<omamail-box bg="#ffffff" fg="#1a1a1a" place="center" width="640" table="">')).toBe(true);
+  // The header: the sender's white on its navy, centred, padded.
+  expect(out.includes('<omamail-box bg="#1d2a44" fg="#ffffff" align="center" padding="24 24 24 24"><div>Winter Sale</div></omamail-box>')).toBe(true);
+  // Centred text without a colour of its own: only its alignment changes.
+  expect(out.includes('<omamail-box align="center"><div><p>Up to 40% off</p>')).toBe(true);
+  // The button shrinks to its label in the middle of the centred text.
+  expect(out.includes('<omamail-box bg="#e74c3c" fg="#ffffff" place="center" padding="12 28 12 28" radius="4" table="">')).toBe(true);
+});
+
+test("sender colours are checked: no url, no unreadable text, nothing inside a link or a data cell", () => {
+  expect(html.cssColor("#abc")).toBe("#aabbcc");
+  expect(html.cssColor("RGB(255, 0, 10)")).toBe("#ff000a");
+  expect(html.cssColor("rgba(0,0,0,0)")).toBe("");
+  expect(html.cssColor("url(https://tracker.example/x)")).toBe("");
+  expect(html.cssColor("expression(alert(1))")).toBe("");
+  expect(html.cssColor("WhiteSmoke")).toBe("#f5f5f5");
+  // Grey on grey reads badly: dark text instead.
+  expect(html.readableOn("#eeeeee", "#dddddd")).toBe("#1a1a1a");
+  expect(html.readableOn("#eeeeee", "#333333")).toBe("#333333");
+  const tracked = el("div", { style: "background:url(https://tracker.example/x) #fff" }, "Hi");
+  expect(html.toHtml(root(tracked))).toBe('<omamail-box bg="#ffffff" fg="#1a1a1a"><div>Hi</div></omamail-box>');
+  const linked = el("a", { href: "https://example.com/" }, el("div", { bgcolor: "#ff0000" }, "Go"));
+  expect(html.toHtml(root(linked)).includes("omamail-box")).toBe(false);
+  const data = el("table", {}, el("tr", {}, el("th", {}, "Item"), el("th", {}, "Price")),
+    el("tr", {}, el("td", {}, el("p", { align: "center", bgcolor: "#ff0000" }, "Tea")), el("td", {}, "$3")));
+  expect(html.toHtml(root(data)).includes("omamail-box")).toBe(false);
+  // Text colours are only taken on a sender's background: on the theme's they are the theme's.
+  expect(html.toHtml(root(el("p", { style: "color:#777777" }, "Footer")))).toBe("<p>Footer</p>");
 });

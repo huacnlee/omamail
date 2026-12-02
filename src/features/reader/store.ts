@@ -176,7 +176,14 @@ const MAX_IMAGES = 256;
 
 function readerOptions() {
   const allowed = untracked(() => remoteAllowed());
-  return { allowRemoteImages: allowed, remoteImageData: allowed ? untracked(() => remoteData()) : null, withReader: true, maxImages: MAX_IMAGES };
+  // The sender's colours stay in the tree: Original paints its backgrounds as a browser does.
+  return {
+    allowRemoteImages: allowed,
+    remoteImageData: allowed ? untracked(() => remoteData()) : null,
+    withReader: true,
+    maxImages: MAX_IMAGES,
+    keepColors: true,
+  };
 }
 
 // ------------------------------------------------------------------ opening
