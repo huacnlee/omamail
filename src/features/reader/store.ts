@@ -1162,7 +1162,8 @@ export function previewMessage(id: string, resource: any) {
   markedRead = true;
   openId.set(id);
   reset();
-  apply(resource, false, false, serial);
+  // Read under the policy in force, so nothing asks to be rendered again.
+  apply(resource, false, untracked(() => remoteAllowed()), serial);
 }
 
 export const reader = {
