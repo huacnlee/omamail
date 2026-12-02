@@ -6,6 +6,14 @@
 // default, the 44pt icon rail collapsed) and draws its muted surface and
 // inner hairline; this view is transparent.
 //
+// In All mailboxes, which has no labels of its own, each account's labels
+// follow under its address (or "Labels" when only one has any); a press
+// opens that account, then the label.
+//
+// All mailboxes has no labels of its own: each account's labels follow under
+// its address (or "Labels" when only one account has any), and a press opens
+// that account, then the label.
+//
 // Collapsed rows keep their icon and active state and move their name to a
 // tooltip. The open row is the selected fill, the foreground and bold, never
 // color alone. Mailbox rows carry no count, as in Qt; a label's unread is a
@@ -18,8 +26,8 @@ import { pushKeyLayer, registerCommand, registerEscape } from "../../keys/comman
 import * as Accounts from "../../mail/accounts";
 import { labelIdOfMailbox, labelTree, slotNumberOf, type LabelRow } from "../../mail/labels";
 import type { MailboxEntry } from "../../mail/mailboxes";
-import { ContextMenuArea, Icon, NavList, NavRow, useRovingFocus, SectionHeading, Separator, sizedBox, type IconKey, icons } from "../../ui";
-import { AccountFooter, AccountSwitcher } from "./AccountSwitcher";
+import { ContextMenuArea, cx, Icon, NavList, NavRow, useRovingFocus, SectionHeading, Separator, sizedBox, type IconKey, icons } from "../../ui";
+import { AccountFooter, AccountSwitcher, chosenName } from "./AccountSwitcher";
 import { isDropMailbox, messageDrag, registerDropTarget, type DropTarget } from "./drag";
 import { LabelMenuItems, LabelMoveDialog, NamePromptDialog } from "./LabelMenu";
 import { LabelPicker, MovePicker } from "./MessagePicker";
@@ -50,7 +58,25 @@ function dropRef(kind: DropTarget["kind"], key: () => string, enabled: () => boo
 
 /** The roving key of a mailbox row and of a label row. */
 const mailboxRovingKey = (key: string) => `mailbox:${key}`;
-const labelRovingKey = (path: string) => `label:${path}`;
+const labelRovingKey = (path: string, accountId?: string) => (accountId ? `label:${accountId}\u0000${path}` : `label:${path}`);
+
+/** The combined view's label press: opens the label's account, then the label. */
+function openAccountLabel(accountId: string, labelId: string) {
+  batch(() => {
+    app.openAccount(accountId);
+    mailboxStore.selectLabel(labelId);
+  });
+}
+
+/** In the combined view, each account with labels: its label tree under its address. */
+type LabelGroup = { accountId: string; title: string; rows: LabelRow[] };
+
+function combinedLabelGroups(folds: readonly string[]): LabelGroup[] {
+  return app
+    .accounts()
+    .map((a) => ({ accountId: a.id, title: chosenName(a) || a.email, rows: labelTree(mailboxStore.labelsOf(a.id), folds) }))
+    .filter((g) => g.rows.length > 0);
+}
 
 function MailboxRow(props: { box: MailboxEntry; collapsed: boolean }) {
   const selected = () =>
@@ -76,9 +102,20 @@ function MailboxRow(props: { box: MailboxEntry; collapsed: boolean }) {
   );
 }
 
-function LabelRowView(props: { row: LabelRow; collapsed: boolean; monitored: boolean; reserveFold: boolean }) {
-  const open = () => props.row.selectable && app.page() === "mail" && labelIdOfMailbox(app.mailbox()) === props.row.id;
-  let owner = app.accountId();
+function LabelRowView(props: {
+  row: LabelRow;
+  collapsed: boolean;
+  monitored: boolean;
+  reserveFold: boolean;
+  /** The label's account; set in the combined view, where a press opens that account first. */
+  accountId?: string;
+}) {
+  const combined = () => !!props.accountId;
+  const open = () =>
+    !combined() && props.row.selectable && app.page() === "mail" && labelIdOfMailbox(app.mailbox()) === props.row.id;
+  const rovingKey = () => labelRovingKey(props.row.path, props.accountId);
+  const menuKey = () => rovingKey();
+  let owner = props.accountId || app.accountId();
   // The fold chevron: a press target of its own (Qt: the chevron folds, the
   // row opens), but no Tab stop, since the sidebar is one stop and Left /
   // Right fold from the keyboard.
@@ -98,32 +135,33 @@ function LabelRowView(props: { row: LabelRow; collapsed: boolean; monitored: boo
   return (
     <ContextMenuArea
       onOpenChange={(isOpen) => {
-        if (isOpen) owner = app.accountId();
-        menuPath.set(isOpen ? props.row.path : "");
+        if (isOpen) owner = props.accountId || app.accountId();
+        menuPath.set(isOpen ? menuKey() : "");
       }}
       menu={<LabelMenuItems accountId={owner} labelId={props.row.id} path={props.row.path} />}
     >
       {(menuOpen) => (
           <NavRow
-            testID={`label-${props.row.path}`}
-            rowRef={dropRef("label", () => props.row.id, () => props.row.selectable)}
-            rovingKey={labelRovingKey(props.row.path)}
+            testID={combined() ? `label-${props.accountId}-${props.row.path}` : `label-${props.row.path}`}
+            rowRef={dropRef("label", () => props.row.id, () => props.row.selectable && !combined())}
+            rovingKey={rovingKey()}
             unread={!open() && props.row.unread > 0}
             label={props.row.name}
             icon={props.monitored ? "eye" : "label"}
             tooltipText={props.row.path !== props.row.name ? props.row.path : undefined}
-            selected={open() || menuOpen() || menuPath() === props.row.path}
+            selected={open() || menuOpen() || menuPath() === menuKey()}
             count={props.row.unread}
-            slotKey={props.row.selectable ? slotKey("label", props.row.id) || undefined : undefined}
+            slotKey={props.row.selectable && !combined() ? slotKey("label", props.row.id) || undefined : undefined}
             dimmed={!props.row.selectable}
             depth={props.row.depth}
             collapsed={props.collapsed}
-            dropActive={props.row.selectable && messageDrag.isOver("label", props.row.id)}
+            dropActive={props.row.selectable && !combined() && messageDrag.isOver("label", props.row.id)}
             leading={props.row.hasChildren && !props.collapsed ? chevron() : undefined}
             reserveLeading={props.reserveFold}
             onPress={() => {
-              if (props.row.selectable) mailboxStore.selectLabel(props.row.id);
-              else mailboxStore.toggleFolder(props.row.path);
+              if (!props.row.selectable) mailboxStore.toggleFolder(props.row.path);
+              else if (props.accountId) openAccountLabel(props.accountId, props.row.id);
+              else mailboxStore.selectLabel(props.row.id);
             }}
           />
       )}
@@ -147,6 +185,8 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
   useMailboxSync();
   const collapsed = () => app.sidebarCollapsed();
   const rows = () => labelTree(mailboxStore.labels(), mailboxStore.collapsedFolders());
+  // The combined view has no labels of its own: it lists every account's, each under its address.
+  const groups = () => (app.unified() ? combinedLabelGroups(mailboxStore.collapsedFolders()) : []);
   const accountId = () => app.accountId();
   // A fold chevron at a depth keeps the slot on every label at that depth, so siblings' names line up.
   const foldDepths = () => new Set(rows().filter((r) => r.hasChildren).map((r) => r.depth));
@@ -154,6 +194,9 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
     targets: () => [
       ...mailboxStore.mailboxes().map((b) => ({ key: mailboxRovingKey(b.key), opens: true, depth: 0, folds: false, expanded: false, parent: false })),
       ...rows().map((r) => ({ key: labelRovingKey(r.path), opens: r.selectable, depth: r.depth, folds: r.hasChildren, expanded: r.expanded })),
+      ...groups().flatMap((g) =>
+        g.rows.map((r) => ({ key: labelRovingKey(r.path, g.accountId), opens: r.selectable, depth: r.depth, folds: r.hasChildren, expanded: r.expanded })),
+      ),
     ],
     selectedKey: () => {
       if (app.page() !== "mail" || app.calendarVisible()) return "";
@@ -169,9 +212,16 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
       } else {
         const row = rows().find((r) => labelRovingKey(r.path) === target.key);
         if (row?.selectable) mailboxStore.selectLabel(row.id);
+        for (const g of groups()) {
+          const r = g.rows.find((r) => labelRovingKey(r.path, g.accountId) === target.key);
+          if (r?.selectable) openAccountLabel(g.accountId, r.id);
+        }
       }
     },
-    fold: (target) => mailboxStore.toggleFolder(target.key.slice("label:".length)),
+    fold: (target) => {
+      const key = target.key.slice("label:".length);
+      mailboxStore.toggleFolder(key.slice(key.indexOf("\u0000") + 1));
+    },
     // The app's key router owns the keys: the arrows are a layer over it.
     bindKeys: (keys) => pushKeyLayer(keys),
   });
@@ -191,7 +241,7 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
 
   return (
     <View testID="mailbox-sidebar" class="flex-1" accessibilityLabel="Mailboxes" role="navigation">
-      <Scroll class="flex-1" contentClass={sizedBox("pb-2", "pb", 8)}>
+      <Scroll class="flex-1" contentClass={cx(sizedBox("pt-1.5", "pt", 6), sizedBox("pb-2", "pb", 8))}>
         <NavList accessibilityLabel="Mailboxes and labels" roving={roving} class="gap-0.5">
         <Each of={mailboxStore.mailboxes()} key={(b: MailboxEntry) => b.key}>
           {(box) => <MailboxRow box={box()} collapsed={collapsed()} />}
@@ -211,6 +261,31 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
                 monitored={row().selectable && mailboxStore.isMonitored(accountId(), row().id)}
                 reserveFold={foldDepths().has(row().depth)}
               />
+            )}
+          </Each>
+        </If>
+        <If when={groups().length > 0}>
+          <View class="py-1.5">
+            <Separator />
+          </View>
+          <Each of={groups()} key={(g: LabelGroup) => g.accountId}>
+            {(group) => (
+              <View class="gap-0.5">
+                <If when={!collapsed()}>
+                  <SectionHeading label={groups().length > 1 ? group().title : "Labels"} testID={`labels-heading-${group().accountId}`} />
+                </If>
+                <Each of={group().rows} key={(r: LabelRow) => `${r.path}\u0000${r.id}`}>
+                  {(row) => (
+                    <LabelRowView
+                      row={row()}
+                      accountId={group().accountId}
+                      collapsed={collapsed()}
+                      monitored={row().selectable && mailboxStore.isMonitored(group().accountId, row().id)}
+                      reserveFold={group().rows.some((r: LabelRow) => r.hasChildren && r.depth === row().depth)}
+                    />
+                  )}
+                </Each>
+              </View>
             )}
           </Each>
         </If>
