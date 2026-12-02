@@ -21,4 +21,8 @@ test("a body picture is never laid out at no size", () => {
   expect(bodyImageBox({ src: png, width: 120 })).toEqual({ width: 120, aspectRatio: 2 });
   expect(bodyImageBox({ src: png, height: 15 })).toEqual({ width: 30, aspectRatio: 2 });
   expect(bodyImageBox({ src: png, width: 40, height: 40 })).toEqual({ width: 40, aspectRatio: 1 });
+  // Wider than the column: narrowed here, so its height follows the column.
+  expect(bodyImageBox({ src: png, width: 800, height: 600 }, 545.5)).toEqual({ width: 545, aspectRatio: 800 / 600 });
+  expect(bodyImageBox({ src: png }, 40)).toEqual({ width: 40, aspectRatio: 2 });
+  expect(bodyImageBox({ src: png, width: 120 }, 545)).toEqual({ width: 120, aspectRatio: 2 });
 });
