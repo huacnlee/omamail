@@ -157,9 +157,11 @@ export function Body(props: BodyProps) {
       codeBlock: "font-mono bg-muted rounded-(--radius) p-3",
       rule: "bg-border",
       // Mail tables carry no borders, as a browser draws them: a picture grid
-      // is columns, not boxes. A data table reads by its tinted header row.
+      // is columns, not boxes. A data table reads by its tinted header row
+      // and a line between its rows; a picture grid leaves `toHtml` one
+      // table per row, so its only row draws no line.
       tableGrid: "border-0",
-      tableRow: "border-0",
+      tableRow: "border-0 border-t border-border first:border-t-0",
       tableCell: "border-0 px-2 py-1",
       tableHeaderCell: "border-0 px-2 py-1 font-semibold bg-muted",
       listMarker: "text-text-secondary",

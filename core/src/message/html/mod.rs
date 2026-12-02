@@ -139,9 +139,69 @@ fn as_centred_table(n: &mut Node) {
     *n = Node::element("table");
     n.children = vec![row];
 }
+/// Images in `n`, or `None` when it holds anything but pictures, links and
+/// inline text (a block, a list, a nested table): a cell of a picture grid.
+fn picture_content(n: &Node) -> Option<usize> {
+    let mut count = 0;
+    for c in &n.children {
+        if c.kind == "text" {
+            continue;
+        }
+        match c.name.as_str() {
+            "img" => count += 1,
+            "a" | "span" | "b" | "strong" | "i" | "em" | "small" | "font" | "br" | "p" | "div"
+            | "center" => count += picture_content(c)?,
+            _ => return None,
+        }
+    }
+    Some(count)
+}
+/// A row of two or more pictures side by side, each with at most a short
+/// caption (a product grid's row; blank spacer cells aside).
+pub fn picture_row(n: &Node) -> bool {
+    if n.name != "tr" {
+        return false;
+    }
+    let mut pictures = 0;
+    for c in &n.children {
+        if c.kind == "text" {
+            continue;
+        }
+        if !matches!(c.name.as_str(), "td" | "th") {
+            return false;
+        }
+        match picture_content(c) {
+            Some(0) if decode(&text_of(c)).trim().is_empty() => {}
+            Some(n) if n > 0 && decode(&text_of(c)).trim().chars().count() <= 80 => pictures += 1,
+            _ => return false,
+        }
+    }
+    pictures >= 2
+}
+fn text_of(n: &Node) -> String {
+    if n.kind == "text" {
+        n.text.clone()
+    } else {
+        n.children.iter().map(text_of).collect()
+    }
+}
+/// A picture row keeps its columns as a one-row table, its cells as sent.
+fn as_picture_table(n: &mut Node) {
+    let mut row = Node::element("tr");
+    row.children = std::mem::take(&mut n.children)
+        .into_iter()
+        .filter(|c| c.kind != "text")
+        .collect();
+    *n = Node::element("table");
+    n.children = vec![row];
+}
 fn flatten_parts(n: &mut Node) {
     for c in &mut n.children {
         if c.kind == "text" || c.name == "table" {
+            continue;
+        }
+        if picture_row(c) {
+            as_picture_table(c);
             continue;
         }
         if centred_picture(c) {

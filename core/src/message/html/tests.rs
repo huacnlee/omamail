@@ -429,3 +429,31 @@ fn a_centred_picture_cell_keeps_its_centring_when_its_table_flattens() {
     );
     assert_eq!(html.matches("<table").count(), 1, "{html}");
 }
+
+#[test]
+fn a_row_of_captioned_pictures_keeps_its_columns_in_both_documents() {
+    let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    let cell = |name: &str| {
+        format!(
+            "<td align='center'><a href='https://example.com/{name}'><img src='{png}' width='180' height='120' alt='{name}'></a><br>{name} $19</td>"
+        )
+    };
+    // One row in its own table, as a product grid often sends each row.
+    let html = format!(
+        "<table role='presentation'><tr>{}<td>&nbsp;</td>{}{}</tr></table>\
+         <table role='presentation'><tr><td><img src='{png}' width='80' alt='Story'></td><td><h3>Story</h3><p>Words</p></td></tr></table>",
+        cell("Jacket"),
+        cell("Boots"),
+        cell("Hat")
+    );
+    let out = sanitize(&html, &json!({"withReader": true})).unwrap();
+    let original = out["html"].as_str().unwrap();
+    assert_eq!(original.matches("<table").count(), 1, "{original}");
+    assert_eq!(original.matches("<td").count(), 4, "{original}");
+    assert!(original.contains("<td align=\"center\">"), "{original}");
+    let reader = out["reader"]["html"].as_str().unwrap();
+    assert_eq!(reader.matches("<table").count(), 1, "{reader}");
+    // The spacer cell leaves; the story row (a heading and prose) reads as blocks.
+    assert_eq!(reader.matches("<td").count(), 3, "{reader}");
+    assert!(reader.contains("Jacket $19"), "{reader}");
+}
