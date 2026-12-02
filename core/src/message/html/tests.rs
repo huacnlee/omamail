@@ -412,3 +412,20 @@ fn table_parts_stay_in_their_own_table() {
         "<table><tr><td><table><tr><td>x</td></tr></table></td><td>y</td></tr></table>"
     );
 }
+
+#[test]
+fn a_centred_picture_cell_keeps_its_centring_when_its_table_flattens() {
+    let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    let html = format!(
+        "<table><tr><td align='center'><a href='https://example.com'><img src='{png}' width='120' height='30' alt='Logo'></a></td></tr>\
+         <tr><td style='text-align:center'>Some words</td></tr>\
+         <tr><td><img src='{png}' width='120' height='30' alt='Left'></td></tr></table>"
+    );
+    let out = sanitize(&html, &json!({})).unwrap();
+    let html = out["html"].as_str().unwrap();
+    assert!(
+        html.contains("<table><tr><td align=\"center\"><a href=\"https://example.com\"><img"),
+        "{html}"
+    );
+    assert_eq!(html.matches("<table").count(), 1, "{html}");
+}

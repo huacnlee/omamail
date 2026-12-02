@@ -104,9 +104,48 @@ fn as_block(n: &mut Node) {
         n.set("style", &style)
     }
 }
+/// A centred cell that holds one picture (a logo, a banner, a button), with
+/// at most its link around it: it keeps its centring as a one-cell table.
+fn centred_picture(n: &Node) -> bool {
+    fn pictures(n: &Node) -> Option<usize> {
+        let mut count = 0;
+        for c in &n.children {
+            if c.kind == "text" {
+                if !c.text.trim().is_empty() {
+                    return None;
+                }
+                continue;
+            }
+            match c.name.as_str() {
+                "img" => count += 1,
+                "a" | "span" | "div" | "p" | "center" => count += pictures(c)?,
+                _ => return None,
+            }
+        }
+        Some(count)
+    }
+    let align = n.attr("align").trim().eq_ignore_ascii_case("center")
+        || declarations(n.attr("style"))
+            .iter()
+            .any(|(k, v)| k == "text-align" && v.trim().eq_ignore_ascii_case("center"));
+    matches!(n.name.as_str(), "td" | "th") && align && pictures(n) == Some(1)
+}
+fn as_centred_table(n: &mut Node) {
+    let mut cell = Node::element("td");
+    cell.set("align", "center");
+    cell.children = std::mem::take(&mut n.children);
+    let mut row = Node::element("tr");
+    row.children = vec![cell];
+    *n = Node::element("table");
+    n.children = vec![row];
+}
 fn flatten_parts(n: &mut Node) {
     for c in &mut n.children {
         if c.kind == "text" || c.name == "table" {
+            continue;
+        }
+        if centred_picture(c) {
+            as_centred_table(c);
             continue;
         }
         flatten_parts(c);

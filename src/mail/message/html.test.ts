@@ -251,6 +251,27 @@ test("a layout cell holding only a picture keeps it, and a blank cell leaves not
   expect(out).toBe('<div><img src="' + tinyPng + '" alt="Logo" width="40"></div>');
 });
 
+test("a row of captioned pictures keeps its columns and alignment, borderless", () => {
+  const product = (name: string) => el("td", { align: "center" }, el("a", { href: "https://shop.example.com/" + name }, el("img", { src: tinyPng, alt: name, width: "160" })), el("br", {}), name);
+  const out = html.toHtml(root(el("table", { role: "presentation" }, el("tr", {}, product("Lamp"), el("td", {}, ""), product("Chair")))));
+  expect(out.startsWith('<table><tr><td align="center"><a href="https://shop.example.com/Lamp"><img')).toBe(true);
+  expect(out.includes("<td></td>")).toBe(true);
+  expect(out.endsWith("Chair</td></tr></table>")).toBe(true);
+});
+
+test("a lone centred picture stays centred; a row with prose or nested tables reads as blocks", () => {
+  const logo = el("table", {}, el("tr", {}, el("td", { style: "text-align: center" }, el("img", { src: tinyPng, alt: "Logo", width: "40" }))));
+  expect(html.toHtml(root(logo))).toBe('<table><tr><td align="center"><img src="' + tinyPng + '" alt="Logo" width="40"></td></tr></table>');
+  const long = "A long story paragraph that is far too long to be a caption under a product picture in a grid.";
+  const story = el("table", {}, el("tr", {},
+    el("td", {}, el("img", { src: tinyPng, alt: "a" }), long),
+    el("td", {}, el("img", { src: tinyPng, alt: "b" }), el("table", {}, el("tr", {}, el("td", {}, "x")))),
+  ));
+  expect(html.toHtml(root(story)).startsWith("<div>")).toBe(true);
+  const left = el("table", {}, el("tr", {}, el("td", {}, el("img", { src: tinyPng, alt: "Left" }))));
+  expect(html.toHtml(root(left)).startsWith("<div>")).toBe(true);
+});
+
 test("raster bytes say their own size, so a picture with none given still has one", () => {
   // 60 x 30 PNG, 3 x 2 GIF, 5 x 7 baseline JPEG header, 4 x 3 BMP header.
   const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAAeCAIAAAD/+uoYAAAAQUlEQVR4nO3OAQ0AIADDsPs3DTI2wpIK6M72HH5QWowflBbjB6XF+EFpMX5QWowflBbjB6XF+EFpMX5QWowflBbjB6XF+EFpMX5QWowf/JK+tyQBYpVCpq0AAAAASUVORK5CYII=";
