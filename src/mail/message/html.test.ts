@@ -96,7 +96,10 @@ test("the serializer keeps structure and drops every value it does not name", ()
     ),
   );
   const out = html.toHtml(tree);
-  expect(out).toBe("<div><p>Hello <b>you</b></p>no link<a href=\"https://example.com/x\">link</a>plain</div>");
+  // Centring is the one value that leaves, as a checked box around the paragraph.
+  expect(out).toBe(
+    "<div><div><omamail-box align=\"center\"><p>Hello <b>you</b></p></omamail-box></div>no link<a href=\"https://example.com/x\">link</a>plain</div>",
+  );
 });
 
 test("text cannot become markup on the way out", () => {
