@@ -187,3 +187,22 @@ test('unsubscribe: the ported cases', () => {
   // reaches a header, and no encoded word that names nobody is sent instead.
   // (Send-payload checks live with the compose module, which owns building mail.)
 });
+
+test('unsubscribe: a failed one-click POST falls back to what the header also named', () => {
+  const both = unsub.from("<https://list.example.com/u/1>, <mailto:bye@example.com>", "List-Unsubscribe=One-Click")
+  assert.strictEqual(unsub.plan(both, true), "post")
+  const rest = unsub.withoutOneClick(both)
+  assert.strictEqual(rest.oneClick, false)
+  assert.strictEqual(rest.postUrl, "")
+  assert.strictEqual(unsub.plan(rest, true), "mail", "an account that can send mails the list")
+  assert.strictEqual(unsub.plan(rest, false), "browser", "otherwise the list's page")
+  assert.strictEqual(unsub.label(rest, false), "Unsubscribe...")
+
+  const pageOnly = unsub.withoutOneClick(unsub.from("<https://list.example.com/u/1>", "List-Unsubscribe=One-Click"))
+  assert.strictEqual(unsub.plan(pageOnly, true), "browser", "the POST URL is still a page to visit")
+  assert.strictEqual(pageOnly.available, true)
+
+  assert.strictEqual(unsub.postFailure("public_http_timeout"), "The list did not answer the unsubscribe request in time")
+  assert.strictEqual(unsub.postFailure("public_destination_refused"), "The unsubscribe address does not lead to a public server")
+  assert.strictEqual(unsub.postFailure("Backend unavailable"), "The unsubscribe request could not be sent")
+});

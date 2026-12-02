@@ -785,32 +785,48 @@ async function runUnsubscribe(confirm: (target: string) => Promise<boolean>) {
     return;
   }
   if (!Unsub.isPostableUrl(info.postUrl)) {
-    note("That unsubscribe address is not one this can post to");
+    oneClickFailed(info, "That unsubscribe address is not one this can post to");
     return;
   }
   const mine = serial;
   unsubscribing.set(true);
   let status = 0;
-  let failedCall = false;
+  let failure = "";
   try {
     const result: any = await call("public.unsubscribe", { url: String(info.postUrl) });
     status = Number(result?.status ?? 0) || 0;
-  } catch {
-    failedCall = true;
+  } catch (problem) {
+    failure = String((problem as Error)?.message ?? problem);
+    // The host only: the rest of the address is the recipient's token.
+    console.warn(`omamail: unsubscribe POST to ${hostOf(info.postUrl)} failed: ${failure}`);
   }
   if (mine !== serial) return;
   unsubscribing.set(false);
-  if (failedCall || status === 0) {
-    note("The unsubscribe request could not be sent");
+  if (failure !== "" || status === 0) {
+    oneClickFailed(info, Unsub.postFailure(failure));
     return;
   }
   if (status >= 200 && status < 300) {
     unsubscribeDone.set("Unsubscribed from this list");
     return;
   }
-  note(status >= 300 && status < 400
+  oneClickFailed(info, status >= 300 && status < 400
     ? "This list answered with a redirect instead of unsubscribing (" + status + ")"
     : "This list refused the unsubscribe request (" + status + ")");
+}
+
+function hostOf(url: string): string {
+  const match = /^https?:\/\/([^/?#]+)/i.exec(String(url ?? ""));
+  return match ? match[1] : "";
+}
+
+// A one-click POST that did not take is not the end of it: the list's mail
+// address or page, from the same header, becomes the button's next press, and
+// the notice beside it says which.
+function oneClickFailed(info: Unsub.UnsubscribeInfo, reason: string) {
+  const rest = Unsub.withoutOneClick(info);
+  if (rest.available) unsubscribe.set(rest);
+  note(reason);
 }
 
 /** What the button says, and the sentence beside it (Unsubscribe.js). */

@@ -33,7 +33,15 @@ impl Resolve for PublicResolver {
     }
 }
 
-fn checked_addresses(ips: Vec<IpAddr>) -> Result<Vec<SocketAddr>, &'static str> {
+fn checked_addresses(mut ips: Vec<IpAddr>) -> Result<Vec<SocketAddr>, &'static str> {
+    // With IPv6 on, a fake-IP proxy (Clash/mihomo on a phone) pairs each fake
+    // IPv4 answer with a fake IPv6 one from a unique-local range, such as
+    // fdfe:dcba:9876::/64. That twin is the proxy's, not the sender's: drop it
+    // and connect through the fake IPv4 answer, which the proxy routes by name.
+    // Only the twin goes; any other private answer still refuses the lookup.
+    if ips.iter().any(|ip| is_fake_ip(*ip)) {
+        ips.retain(|ip| !is_unique_local_v6(*ip));
+    }
     if ips.is_empty() || ips.iter().any(|ip| !is_public(*ip) && !is_fake_ip(*ip)) {
         return Err("public_destination_refused");
     }
@@ -47,6 +55,11 @@ fn checked_addresses(ips: Vec<IpAddr>) -> Result<Vec<SocketAddr>, &'static str> 
 /// is still refused by `is_public`, since no proxy maps it back to a name.
 fn is_fake_ip(ip: IpAddr) -> bool {
     matches!(ip, IpAddr::V4(ip) if ip.octets()[0] == 198 && matches!(ip.octets()[1], 18 | 19))
+}
+
+/// fc00::/7, where fake-IP proxies hand out their IPv6 answers.
+fn is_unique_local_v6(ip: IpAddr) -> bool {
+    matches!(ip, IpAddr::V6(ip) if (ip.segments()[0] & 0xfe00) == 0xfc00)
 }
 
 /// Conservative global-unicast policy, including transition mechanisms that
@@ -149,6 +162,22 @@ fn client() -> Result<&'static Client, &'static str> {
         .map_err(|error| *error)
 }
 
+/// The reason a request never got an answer, kept apart where the reader
+/// tells it apart: a refused lookup, a timeout, or anything else.
+fn send_failure(error: reqwest::Error) -> &'static str {
+    if error.is_timeout() {
+        return "public_http_timeout";
+    }
+    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(&error);
+    while let Some(cause) = source {
+        if cause.to_string() == "public_destination_refused" {
+            return "public_destination_refused";
+        }
+        source = cause.source();
+    }
+    "public_http_failed"
+}
+
 pub struct Response {
     pub status: u16,
     pub content_type: String,
@@ -169,7 +198,7 @@ async fn execute(
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .body("List-Unsubscribe=One-Click");
         }
-        let mut response = request.send().await.map_err(|_| "public_http_failed")?;
+        let mut response = request.send().await.map_err(send_failure)?;
         let status = response.status().as_u16();
         let content_type = response
             .headers()
