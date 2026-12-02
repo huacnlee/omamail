@@ -506,11 +506,74 @@ export function isDataTable(table: HtmlNode): boolean {
   return numbers * 2 >= all.length;
 }
 
-/** A layout table as its cells, in reading order, each a block. */
+/** Text short enough to caption a picture in a grid cell. */
+const CAPTION_LIMIT = 80;
+/** What a picture cell may hold besides its picture: links and inline text. */
+const PICTURE_CELL_CONTENT: Record<string, true> = {
+  img: true, a: true, br: true, span: true, b: true, strong: true, i: true, em: true, small: true, font: true, p: true, div: true,
+};
+
+function imagesIn(node: HtmlNode, depth = 0): number {
+  if (depth > MAX_DEPTH) return 0;
+  if (nameOf(node) === "img") return 1;
+  return (node.children ?? []).reduce((n, c) => n + imagesIn(c, depth + 1), 0);
+}
+
+/** Only pictures, links and inline text: nothing that lays out blocks of its own. */
+function holdsOnlyPictureContent(node: HtmlNode, depth = 0): boolean {
+  if (depth > MAX_DEPTH) return false;
+  for (const child of node.children ?? []) {
+    if (child.type === "text") continue;
+    if (child.type !== "element") continue;
+    if (!PICTURE_CELL_CONTENT[nameOf(child)]) return false;
+    if (!holdsOnlyPictureContent(child, depth + 1)) return false;
+  }
+  return true;
+}
+
+/** A cell of a picture grid: a picture with at most a short caption. */
+function isPictureCell(cell: HtmlNode): boolean {
+  return imagesIn(cell) > 0 && holdsOnlyPictureContent(cell) && decodeReferences(textOf(cell)).trim().length <= CAPTION_LIMIT;
+}
+
+function cellAlign(cell: HtmlNode): string {
+  const align = attributeValue(cell, "align").trim().toLowerCase();
+  if (align === "center" || align === "right") return align;
+  const style = /(?:^|;)\s*text-align\s*:\s*(center|right)\b/i.exec(attributeValue(cell, "style"));
+  return style ? style[1].toLowerCase() : "";
+}
+
+function isEmptyCell(cell: HtmlNode): boolean {
+  return textOf(cell).trim() === "" && !holdsLayout(cell, 0);
+}
+
+/**
+ * A row that keeps its columns: two or more cells side by side, each a
+ * picture with a short caption (a product grid; spacer cells aside), or a single centred
+ * picture (a logo, a banner). Everything else reads as blocks.
+ */
+function isPictureRow(cells: HtmlNode[]): boolean {
+  if (cells.length >= 2) return cells.every((cell) => isEmptyCell(cell) || isPictureCell(cell)) && cells.filter(isPictureCell).length >= 2;
+  return cells.length === 1 && cellAlign(cells[0]) === "center" && isPictureCell(cells[0]);
+}
+
+/** A layout table as its cells, in reading order, each a block; picture rows stay rows. */
 function serializeLayoutTable(table: HtmlNode, state: SerializeState, depth: number) {
   for (const row of ownRows(table)) {
-    for (const cell of cellsOf(row)) {
-      if (textOf(cell).trim() === "" && !holdsLayout(cell, 0)) continue;
+    const cells = cellsOf(row);
+    if (isPictureRow(cells)) {
+      state.out.push("<table><tr>");
+      for (const cell of cells) {
+        const align = cellAlign(cell);
+        state.out.push("<td" + (align !== "" ? attribute("align", align) : "") + ">");
+        serializeChildren(cell, state, depth + 2);
+        state.out.push("</td>");
+      }
+      state.out.push("</tr></table>");
+      continue;
+    }
+    for (const cell of cells) {
+      if (isEmptyCell(cell)) continue;
       state.out.push("<div>");
       serializeChildren(cell, state, depth + 2);
       state.out.push("</div>");

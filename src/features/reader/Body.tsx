@@ -152,8 +152,12 @@ export function Body(props: BodyProps) {
       code: "font-mono bg-muted",
       codeBlock: "font-mono bg-muted rounded-(--radius) p-3",
       rule: "bg-border",
-      tableCell: "border border-border px-2 py-1",
-      tableHeaderCell: "border border-border px-2 py-1 font-semibold",
+      // Mail tables carry no borders, as a browser draws them: a picture grid
+      // is columns, not boxes. A data table reads by its tinted header row.
+      tableGrid: "border-0",
+      tableRow: "border-0",
+      tableCell: "border-0 px-2 py-1",
+      tableHeaderCell: "border-0 px-2 py-1 font-semibold bg-muted",
       listMarker: "text-text-secondary",
     };
   });
