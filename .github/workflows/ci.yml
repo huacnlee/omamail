@@ -60,15 +60,15 @@ jobs:
       - run: cargo test --locked
 
   # The TSX app: type checks, the key and native-member drift checks, and
-  # the headless `nsh test` suite. The CLI is nsh's rolling nightly build,
-  # as release.yml packages with; its assets are replaced every night, so the
-  # download is checked against the `.sha256` published beside it.
+  # the headless `nsh test` suite. The CLI is the nsh release that
+  # release.yml packages with (repository variable NSH_VERSION, default
+  # nightly); the download is checked against the `.sha256` beside it.
   nsh-app:
     name: NSH app (check and tests)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      NSH_VERSION: nightly
+      NSH_VERSION: ${{ vars.NSH_VERSION || 'nightly' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
