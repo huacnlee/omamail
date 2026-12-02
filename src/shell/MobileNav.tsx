@@ -21,7 +21,7 @@ import { actionName } from "../mail/listModel";
 import { badgeText, type Label } from "../mail/labels";
 import type { MailboxEntry } from "../mail/mailboxes";
 import { hasCommand, keyReport, registerCommand, registerEscape, runCommand } from "../keys/commands";
-import { Button, cx, DURATION, FILL, GlassGroup, Menu, MenuItem, MenuLabel, MenuSeparator, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
+import { Button, cx, DURATION, FILL, GlassGroup, Menu, MenuItem, MenuSeparator, MenuSubmenu, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
 import { icons, type IconKey } from "../ui/Icon";
 import { accountTitle } from "./AccountMenu";
 import { AppMenu } from "./AppMenu";
@@ -240,15 +240,23 @@ function AccountSheet() {
   );
 }
 
-/** The open view's mailboxes, then its labels, as a menu; the place the list shows is checked. */
+/** The open view's mailboxes, Calendar, and its labels behind one row, as a
+ * menu; the place the window shows is checked. The labels are a submenu so
+ * the sheet stays short however many the account has. */
 function MailboxMenu(props: { title: string }) {
   const unread = () => {
     if (app.unified()) return app.accounts().reduce((n, a) => n + mailboxStore.inboxUnread(a.id), 0);
     return app.account() ? mailboxStore.inboxUnread(app.account()!.id) : 0;
   };
   const currentLabel = () => labelIdOfMailbox(app.mailbox());
-  const atMailbox = (key: string) => currentLabel() === "" && app.query() === "" && app.mailbox() === key;
+  const atMailbox = (key: string) =>
+    currentLabel() === "" && app.query() === "" && app.mailbox() === key && !app.calendarVisible();
   const labelName = (label: Label) => label.name || label.rawName || label.id;
+  const chosenLabel = () => {
+    const id = currentLabel();
+    const label = id === "" ? undefined : mailboxStore.visibleLabels().find((l) => l.id === id);
+    return label ? labelName(label) : null;
+  };
   return (
     <Menu
       testID="mobile-mailboxes-menu"
@@ -288,22 +296,35 @@ function MailboxMenu(props: { title: string }) {
           />
         )}
       </Each>
-      <If when={mailboxStore.visibleLabels().length > 0}>
+      <If when={keyReport().calendarAvailable !== false || mailboxStore.visibleLabels().length > 0}>
         <MenuSeparator />
-        <MenuLabel label="Labels" />
-        <Each of={mailboxStore.visibleLabels()} key={(label: Label) => label.id}>
-          {(label: () => Label) => (
-            <MenuItem
-              testID={"label-" + label().id}
-              label={labelName(label())}
-              glyph="label"
-              trailing={(label().unread ?? 0) > 0 ? badgeText(label().unread ?? 0) : null}
-              checked={currentLabel() === label().id}
-              closeOnSelect
-              onSelect={() => mailboxStore.selectLabel(label().id)}
-            />
-          )}
-        </Each>
+      </If>
+      <If when={keyReport().calendarAvailable !== false}>
+        <MenuItem
+          testID="mailbox-calendar"
+          label="Calendar"
+          glyph="calendar"
+          checked={app.calendarVisible()}
+          closeOnSelect
+          onSelect={() => app.openPage("calendar")}
+        />
+      </If>
+      <If when={mailboxStore.visibleLabels().length > 0}>
+        <MenuSubmenu testID="mailbox-labels" label="Labels" glyph="label" trailing={chosenLabel()}>
+          <Each of={mailboxStore.visibleLabels()} key={(label: Label) => label.id}>
+            {(label: () => Label) => (
+              <MenuItem
+                testID={"label-" + label().id}
+                label={labelName(label())}
+                glyph="label"
+                trailing={(label().unread ?? 0) > 0 ? badgeText(label().unread ?? 0) : null}
+                checked={currentLabel() === label().id}
+                closeOnSelect
+                onSelect={() => mailboxStore.selectLabel(label().id)}
+              />
+            )}
+          </Each>
+        </MenuSubmenu>
       </If>
     </Menu>
   );
