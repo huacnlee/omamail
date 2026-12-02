@@ -29,7 +29,7 @@ env:
   # main, as ci.yml uses. Its assets are replaced every night, so each is
   # checked against the `.sha256` published beside it (integrity of the
   # download, not a digest pinned here).
-  NSH_VERSION: nightly
+  NSH_VERSION: v0.8.0
 
 jobs:
   prepare:
