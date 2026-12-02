@@ -132,6 +132,22 @@ test("pictures: only data, numbered as documentImages numbers them", () => {
   expect(html.toHtml(tree)).not.toContain("omarchy-image:");
 });
 
+test("reading borrows each picture's alt from the sender's document", () => {
+  const otherPng = "data:image/png;base64,iVBORw0KGgoAAAA=";
+  // What the backend sends: the sanitized document keeps alt, the reading
+  // document (core/src/message/html/reader.rs) is rebuilt without it.
+  const sender = root(el("p", {}, el("img", { src: tinyPng, alt: "Product &amp; price" }), el("img", { src: otherPng })));
+  const reading = root(el("p", {}, el("img", { src: tinyPng, width: "180" })), el("p", {}, el("img", { src: otherPng })));
+  const alts = html.imageAlts(sender);
+  expect(alts.get(tinyPng)).toBe("Product & price");
+  expect(alts.has(otherPng)).toBe(false);
+  const out = html.toHtml(reading, { alts });
+  expect(out).toContain("<img src=\"" + tinyPng + "\" alt=\"Product &amp; price\" width=\"180\">");
+  expect(out).toContain("<img src=\"" + otherPng + "\">");
+  // A picture's own alt wins over a borrowed one.
+  expect(html.toHtml(root(el("img", { src: tinyPng, alt: "Own" })), { alts })).toContain("alt=\"Own\"");
+});
+
 test("plain text: markers and addresses become links, nothing becomes markup", () => {
   const doc = html.plainDocument("Hi\n[image 1]  spaced\n<b>not bold</b>\n\nSee https://example.com/a. and http://127.0.0.1/x");
   expect(doc.blocks.length).toBe(2);

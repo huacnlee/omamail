@@ -4,10 +4,10 @@ import { mergeWindowPrefs, paneWidth, prefs, resetPrefsForTests, stringList, WIN
 test("a stored file reads back normalized as Model.windowPrefs does", () => {
   expect(windowPrefs(JSON.stringify({
     sidebarCollapsed: true, sidebarWidth: 200, listWidth: 380.6, collapsedFolders: ["Work", "", "Work", 3],
-    bodyZoom: 1.23, bodyMode: "original", alwaysShowImages: true, headerDetails: true, windowOpen: true,
+    bodyZoom: 1.23, bodyMode: "original", headerDetails: true, windowOpen: true,
   }))).toEqual({
     sidebarCollapsed: true, sidebarWidth: 200, listWidth: 380, collapsedFolders: ["Work", "3"],
-    bodyZoom: 1.25, bodyMode: "original", alwaysShowImages: true, headerDetails: true, windowOpen: true,
+    bodyZoom: 1.25, bodyMode: "original", headerDetails: true, windowOpen: true,
   });
 });
 
@@ -32,7 +32,7 @@ test("a write keeps the keys the window does not own", () => {
   expect(mergeWindowPrefs(file, value)).toEqual({
     calendarsShown: true,
     sidebarCollapsed: false, sidebarWidth: 210, listWidth: 0, collapsedFolders: ["Archive"],
-    bodyZoom: 1, bodyMode: "original", alwaysShowImages: false, headerDetails: false, windowOpen: false,
+    bodyZoom: 1, bodyMode: "original", headerDetails: false, windowOpen: false,
   });
 });
 

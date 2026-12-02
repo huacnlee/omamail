@@ -64,11 +64,6 @@ function confirmLink(target: string): Promise<boolean> {
 
 // ------------------------------------------------------------------ notices
 
-export function blockedText(count: number): string {
-  return (count === 1 ? "1 image is blocked" : count + " images are blocked")
-    + ": loading them tells the sender this message was opened";
-}
-
 export function unloadedText(count: number): string {
   return (count === 1 ? "1 image" : count + " images") + " could not be loaded";
 }
@@ -92,15 +87,6 @@ const notices = computed<NoticeItem[]>(() => {
       id: "no-text", tone: "info", text: "This message has no text to show",
       shortText: "No text to show",
       action: reader.canOpenOnWeb() ? { label: "Open on the web...", shortLabel: "Web...", onPress: () => void listStore.openInBrowser(reader.id()) } : undefined,
-    });
-  }
-  if (reader.shownMode() !== "plain" && !reader.remoteAllowed() && reader.blockedCount() > 0) {
-    out.push({
-      id: "blocked-images", tone: "info", icon: "eyeOff", text: blockedText(reader.blockedCount()),
-      // On a phone: the count, and the two answers in a word each; screen readers hear the whole.
-      shortText: reader.blockedCount() === 1 ? "1 blocked" : reader.blockedCount() + " blocked",
-      secondaryAction: { label: "Show images", shortLabel: "Show", onPress: () => reader.showMessageImages() },
-      action: { label: "Always show", shortLabel: "Always", onPress: () => reader.alwaysShowImages() },
     });
   }
   if (reader.remoteAllowed() && reader.remoteLoading()) {
@@ -129,7 +115,6 @@ const NOTICE_TITLE: Record<string, string> = {
   heavy: "Large message",
   "empty-reading": "Reader view",
   "no-text": "Message",
-  "blocked-images": "Remote images",
   "loading-images": "Remote images",
   "failed-images": "Remote images",
   unsubscribe: "Mailing list",
