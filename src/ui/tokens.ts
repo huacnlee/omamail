@@ -22,6 +22,9 @@ export const FILL = {
   hover: "hover:bg-surface-raised",
   pressed: "active:bg-selection",
   selected: "bg-selection",
+  /** A list row's selection: a half-strength fill, so a wide row next to the
+   * sidebar's hairline does not swallow it (the rail keeps the full fill). */
+  rowSelected: "bg-selection/50",
   /** The selected fill as a Button's `selected:` state. */
   selectedState: "selected:bg-selection",
   /** Popups, dialogs, toasts and tooltips. */
