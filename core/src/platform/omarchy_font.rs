@@ -62,10 +62,9 @@ fn parse(text: &str) -> Value {
             out.insert("family".into(), Value::String(family.to_owned()));
         }
     }
-    let base = font.get("base-size").and_then(|v| {
-        v.as_float()
-            .or_else(|| v.as_integer().map(|i| i as f64))
-    });
+    let base = font
+        .get("base-size")
+        .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)));
     if let Some(base) = base.filter(|b| b.is_finite() && (MIN_BASE..=MAX_BASE).contains(b)) {
         if let Some(n) = serde_json::Number::from_f64(base) {
             out.insert("baseSize".into(), Value::Number(n));
@@ -82,7 +81,10 @@ mod tests {
     #[test]
     fn reads_family_and_base_size() {
         let v = parse("[font]\nfamily = \"JetBrainsMono Nerd Font\"\nbase-size = 15\n");
-        assert_eq!(v, json!({ "family": "JetBrainsMono Nerd Font", "baseSize": 15.0 }));
+        assert_eq!(
+            v,
+            json!({ "family": "JetBrainsMono Nerd Font", "baseSize": 15.0 })
+        );
     }
 
     #[test]

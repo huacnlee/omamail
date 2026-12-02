@@ -102,9 +102,15 @@ pub fn grid(n: &Node) -> bool {
 /// Original sizes the painted box by.
 fn as_block(n: &mut Node, centring: bool) {
     let style = n.attr("style").to_owned();
-    let bg = n.attr("bgcolor").to_owned();
+    // Backgrounds and centring both belong to the reader layout; without it
+    // (signature import, the migration oracle) a block keeps only its style.
+    let bg = if centring {
+        n.attr("bgcolor").to_owned()
+    } else {
+        String::new()
+    };
     let centred = centring && re!(r"(?i)^\s*center\b").is_match(n.attr("align"));
-    let painted = painted(n);
+    let painted = centring && painted(n);
     let width = n.attr("width").to_owned();
     let table = n.name == "table" || n.has("data-table");
     n.name = "div".into();

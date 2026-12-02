@@ -89,11 +89,7 @@ fn fake_ip_proxy_answers_pass_but_literals_do_not() {
     // A unique-local answer alone, or next to a real public one, is still refused.
     assert!(checked_addresses(vec!["fdfe:dcba:9876::5".parse().unwrap()]).is_err());
     assert!(
-        checked_addresses(vec![
-            "8.8.8.8".parse().unwrap(),
-            "fd00::1".parse().unwrap()
-        ])
-        .is_err()
+        checked_addresses(vec!["8.8.8.8".parse().unwrap(), "fd00::1".parse().unwrap()]).is_err()
     );
     // Any other private answer next to a fake one still refuses the lookup.
     assert!(
@@ -907,8 +903,10 @@ struct RefusingResolver;
 impl reqwest::dns::Resolve for RefusingResolver {
     fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
         Box::pin(async {
-            Err(Box::new(std::io::Error::other("public_destination_refused"))
-                as Box<dyn std::error::Error + Send + Sync>)
+            Err(
+                Box::new(std::io::Error::other("public_destination_refused"))
+                    as Box<dyn std::error::Error + Send + Sync>,
+            )
         })
     }
 }

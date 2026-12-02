@@ -186,7 +186,7 @@ pub fn import_html(source: &str, options: &Value) -> Result<Value, &'static str>
     }
     let cleaned = html::sanitize(
         source,
-        &json!({"allowRemoteImages":false,"keepColors":true}),
+        &json!({"allowRemoteImages":false,"keepColors":true,"dropCentring":true}),
     )?;
     let mut ctx = Context {
         dropped: source_removals(source) + cleaned["blockedImages"].as_u64().unwrap_or(0) as usize,
