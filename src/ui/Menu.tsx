@@ -9,7 +9,7 @@
 // press outside close it, the focus goes back to the trigger. This file
 // draws: the popup (surface, one border, 4pt padding, a short fade and rise),
 // rows (the hover / cursor wash with accent text, the pressed fill, dimmed
-// when disabled), the shortcut at the row's end, an accent check on a
+// when disabled), the shortcut at the row's end as muted text (no key cap), an accent check on a
 // checked row (kept invisible while unchecked so labels do not shift),
 // a 1pt divider and a group heading.
 //
@@ -254,9 +254,9 @@ export function MenuItem(props: MenuItemProps) {
         <Text class={cx(menuIsSheet() ? TYPE.body : TYPE.md, "pl-3 text-text-secondary")}>{props.trailing}</Text>
       </If>
       <If when={props.shortcut && !menuIsSheet()}>
-        <View class="pl-4">
-          <KeyCaps shortcut={props.shortcut!} />
-        </View>
+        <Text class={cx(TYPE.sm, TEXT.mono, "pl-4 text-text-secondary")} accessibilityLabel={keyCapLabel(props.shortcut!)}>
+          {keyCapParts(props.shortcut!).join(" ")}
+        </Text>
       </If>
       <If when={checkable()}>
         <View class={cx("pl-4 items-center text-primary", props.checked ? "opacity-100" : "opacity-0")}>
@@ -334,8 +334,8 @@ export function MenuSeparator(props: { testID?: string; class?: string }) {
 
 /**
  * One key cap: mono caption on `surface-raised`, one border, 20 tall, at
- * least 20 wide. (The ui `Kbd` draws the same; this one serves menus and
- * tooltips.)
+ * least 20 wide. (The ui `Kbd` draws the same; this one serves
+ * tooltips; menu rows write their shortcut as muted text instead.)
  */
 export function MenuKey(props: { label: string }) {
   return (
