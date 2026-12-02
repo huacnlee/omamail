@@ -140,6 +140,22 @@ test("Search opens a search row with Cancel; Cancel clears the query and closes 
   await app.waitUntil(() => title(app) === "Inbox");
 });
 
+test("the phone's search field is iOS's: a short placeholder and the clear button inside the field", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-search");
+  await app.press("id:mobile-search");
+  await app.waitFor("id:header-search-field");
+  expect(app.shows("id:header-search-clear")).toBe(false);
+  await app.type("id:header-search", "invoice");
+  await app.waitFor("id:header-search-clear");
+  const field = app.layout("id:header-search-field")!;
+  const clear = app.layout("id:header-search-clear")!;
+  expect(clear.x >= field.x && clear.x + clear.width <= field.x + field.width).toBe(true);
+  await app.press("id:header-search-clear");
+  await app.waitUntil(() => app.value("id:header-search") === "");
+  expect(app.shows("id:header-search")).toBe(true);
+});
+
 test("/ on a hardware keyboard opens the search row", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
   await app.waitFor("id:mobile-search");
