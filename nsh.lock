@@ -33,10 +33,10 @@
     },
     {
       "name": "nsmetry",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": "crates.io",
-      "checksum": "sha256-af276faced021a9b34d191574b326a03ad5654808823edd9ed6a7506a5046dcd",
-      "dir": "nsmetry/0.1.0",
+      "checksum": "sha256-a8aac7b7185bd1605eca2297af29d7c0775ded53e7a601568fb5c51d4dce1a5e",
+      "dir": "nsmetry/0.1.1",
       "module": "nsmetry/native",
       "exports": {
         "nsmetry": "src/index.ts"

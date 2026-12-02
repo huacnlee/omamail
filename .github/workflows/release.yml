@@ -25,11 +25,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The nsh CLI that packages the app: the rolling nightly build of nsh's
-  # main, as ci.yml uses. Its assets are replaced every night, so each is
-  # checked against the `.sha256` published beside it (integrity of the
-  # download, not a digest pinned here).
-  NSH_VERSION: v0.8.0
+  # The nsh release that packages the app, as ci.yml uses: the repository
+  # variable NSH_VERSION (`v0.8.0`, `nightly`, ...; defaults to `v0.8.0`), so switching needs no
+  # commit: `gh variable set NSH_VERSION -R huacnlee/omamail -b v0.8.1`.
+  # Each asset is checked against the `.sha256` published beside it
+  # (integrity of the download, not a digest pinned here).
+  NSH_VERSION: ${{ vars.NSH_VERSION || 'v0.8.0' }}
 
 jobs:
   prepare:
@@ -314,7 +315,7 @@ jobs:
           python -c 'import shutil,sys; shutil.unpack_archive(sys.argv[1], sys.argv[2])' "$work/$NSH_ASSET" "$RUNNER_TEMP"
           chmod +x "$RUNNER_TEMP/nsh/bin/"* || true
           echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
-          # The phone runtimes are components of the same nightly, which nsh
+          # The phone runtimes are components of the same release, which nsh
           # downloads from its own release and checks against their
           # `.sha256` as above; added here so a failure names them.
           "$RUNNER_TEMP/nsh/bin/nsh" --version
