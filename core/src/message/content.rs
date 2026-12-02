@@ -27,15 +27,7 @@ fn collapse(s: &str) -> String {
 fn is_invisible(c: char) -> bool {
     matches!(
         c,
-        '\u{00AD}'
-            | '\u{034F}'
-            | '\u{115F}'
-            | '\u{1160}'
-            | '\u{180E}'
-            | '\u{200B}'
-            | '\u{200C}'
-            | '\u{200E}'
-            | '\u{200F}'
+        '\u{00AD}' | '\u{034F}' | '\u{115F}' | '\u{1160}' | '\u{180E}' | '\u{200B}' | '\u{200C}' | '\u{200E}' | '\u{200F}'
             | '\u{2060}'..='\u{2064}' | '\u{2800}' | '\u{3164}' | '\u{FEFF}' | '\u{FFA0}'
     )
 }
@@ -805,8 +797,7 @@ mod content_id_tests {
 mod collapse_tests {
     #[test]
     fn drops_preheader_padding() {
-        let padded =
-            "\u{200C}\u{00A0}\u{034F} \u{FEFF}\u{200B}Transaction Ref:\u{200C} FT123 \u{00AD}";
+        let padded = "\u{200C}\u{00A0}\u{034F} \u{FEFF}\u{200B}Transaction Ref:\u{200C} FT123 \u{00AD}";
         assert_eq!(super::collapse(padded), "Transaction Ref: FT123");
     }
 }

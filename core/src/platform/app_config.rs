@@ -10,12 +10,7 @@ use std::io::Read;
 use super::{dirs, private_fs};
 
 /// The files the UI may read and write.
-pub const NAMES: &[&str] = &[
-    "credentials.json",
-    "window.json",
-    "calendars.json",
-    "analytics.json",
-];
+pub const NAMES: &[&str] = &["credentials.json", "window.json", "calendars.json", "analytics.json"];
 /// Files the UI may only read: the Omarchy plugin's settings, handed over
 /// once by `omarchy/notice/omamail-app.sh export-settings` for the app to
 /// import on its first launch. Never written from here.
@@ -23,19 +18,11 @@ pub const READ_ONLY_NAMES: &[&str] = &["plugin-settings.json"];
 const MAX_BYTES: u64 = 1024 * 1024;
 
 fn allowed(name: &str) -> Result<(), &'static str> {
-    if NAMES.contains(&name) {
-        Ok(())
-    } else {
-        Err("config_name_refused")
-    }
+    if NAMES.contains(&name) { Ok(()) } else { Err("config_name_refused") }
 }
 
 fn readable(name: &str) -> Result<(), &'static str> {
-    if NAMES.contains(&name) || READ_ONLY_NAMES.contains(&name) {
-        Ok(())
-    } else {
-        Err("config_name_refused")
-    }
+    if NAMES.contains(&name) || READ_ONLY_NAMES.contains(&name) { Ok(()) } else { Err("config_name_refused") }
 }
 
 /// The file's text, or `None` when it does not exist.
@@ -55,9 +42,7 @@ pub fn read(name: &str) -> Result<Option<String>, &'static str> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err("config_too_large");
     }
-    String::from_utf8(bytes)
-        .map(Some)
-        .map_err(|_| "config_unreadable")
+    String::from_utf8(bytes).map(Some).map_err(|_| "config_unreadable")
 }
 
 /// Replaces the file with `text`, owner-only, atomically.
@@ -79,22 +64,14 @@ mod tests {
     #[test]
     fn plugin_settings_are_read_only() {
         // Judged by name only: the test reads and writes no real config.
-        assert_eq!(
-            write("plugin-settings.json", "{}"),
-            Err("config_name_refused")
-        );
+        assert_eq!(write("plugin-settings.json", "{}"), Err("config_name_refused"));
         assert_eq!(readable("plugin-settings.json"), Ok(()));
         assert_eq!(allowed("plugin-settings.json"), Err("config_name_refused"));
     }
 
     #[test]
     fn refuses_names_outside_the_allowlist() {
-        for name in [
-            "accounts.json",
-            "../credentials.json",
-            "credentials.json/x",
-            "",
-        ] {
+        for name in ["accounts.json", "../credentials.json", "credentials.json/x", ""] {
             assert_eq!(read(name), Err("config_name_refused"));
             assert_eq!(write(name, "{}"), Err("config_name_refused"));
         }
