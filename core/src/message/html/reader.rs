@@ -385,7 +385,37 @@ fn data_table(n: &Node, ctx: &mut Images<'_>) -> Option<Node> {
 fn broken(n: &[Node]) -> bool {
     n.iter().any(|n| n.name == "br" || broken(&n.children))
 }
+/// A row of captioned pictures (a product grid's) keeps its columns: a
+/// one-row table of its cells, each its picture and caption.
+fn picture_table(n: &Node, ctx: &mut Images<'_>) -> Option<Node> {
+    if !picture_row(n) {
+        return None;
+    }
+    let mut row = Node::element("tr");
+    for c in &n.children {
+        // Spacer cells (blank, or a lone `&nbsp;`) leave.
+        if c.kind == "text" || !contains_image(&c.children) {
+            continue;
+        }
+        let mut cell = Node::element("td");
+        if c.attr("align").trim().eq_ignore_ascii_case("center")
+            || re!(r"(?i)text-align\s*:\s*center").is_match(c.attr("style"))
+        {
+            cell.set("align", "center");
+        }
+        cell.children = inline_or_blocks(build(c, ctx, false));
+        row.children.push(cell)
+    }
+    let mut table = Node::element("table");
+    table.children = vec![row];
+    Some(table)
+}
 fn row(n: &Node, s: &mut State, ctx: &mut Images<'_>, tables: bool) -> bool {
+    if tables && let Some(table) = picture_table(n, ctx) {
+        s.flush("p");
+        s.blocks.push(table);
+        return true;
+    }
     let mut cells = vec![];
     for c in &n.children {
         if c.kind == "text" {
