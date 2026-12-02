@@ -25,10 +25,10 @@
     },
     {
       "name": "nsh-omarchy",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "source": "crates.io",
-      "checksum": "sha256-37d1743c20d5a3bed636655848610482be9928d47838de4ea511dfd938e3c799",
-      "dir": "nsh-omarchy/0.2.0",
+      "checksum": "sha256-4a601b86e41696d0c3b2d6656831a1e0bd1e1f477e34391356658cf8190ea611",
+      "dir": "nsh-omarchy/0.3.0",
       "module": "nsh-omarchy"
     },
     {
