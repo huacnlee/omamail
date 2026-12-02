@@ -26,11 +26,11 @@ concurrency:
 
 env:
   # The nsh release that packages the app, as ci.yml uses: the repository
-  # variable NSH_VERSION (`v0.8.0`, `nightly`, ...), so switching needs no
+  # variable NSH_VERSION (`v0.8.0`, `nightly`, ...; defaults to `v0.8.0`), so switching needs no
   # commit: `gh variable set NSH_VERSION -R huacnlee/omamail -b v0.8.1`.
   # Each asset is checked against the `.sha256` published beside it
   # (integrity of the download, not a digest pinned here).
-  NSH_VERSION: ${{ vars.NSH_VERSION || 'nightly' }}
+  NSH_VERSION: ${{ vars.NSH_VERSION || 'v0.8.0' }}
 
 jobs:
   prepare:
