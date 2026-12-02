@@ -561,6 +561,27 @@ function isPictureCell(cell: HtmlNode): boolean {
   return imagesIn(cell) > 0 && holdsOnlyPictureContent(cell) && decodeReferences(textOf(cell)).trim().length <= CAPTION_LIMIT;
 }
 
+/** Text a story cell may carry under its picture: a heading and a line or two. */
+const STORY_TEXT_LIMIT = 240;
+const HEADINGS: Record<string, true> = { h1: true, h2: true, h3: true, h4: true, h5: true, h6: true };
+
+/** Only pictures, links, inline text and headings. */
+function holdsOnlyStoryContent(node: HtmlNode, depth = 0): boolean {
+  if (depth > MAX_DEPTH) return false;
+  for (const child of node.children ?? []) {
+    if (child.type !== "element") continue;
+    const name = nameOf(child);
+    if (!PICTURE_CELL_CONTENT[name] && !HEADINGS[name]) return false;
+    if (!holdsOnlyStoryContent(child, depth + 1)) return false;
+  }
+  return true;
+}
+
+/** A cell of a story row: a picture with its heading and a short text. */
+function isStoryCell(cell: HtmlNode): boolean {
+  return imagesIn(cell) > 0 && holdsOnlyStoryContent(cell) && decodeReferences(textOf(cell)).trim().length <= STORY_TEXT_LIMIT;
+}
+
 function cellAlign(cell: HtmlNode): string {
   const align = attributeValue(cell, "align").trim().toLowerCase();
   if (align === "center" || align === "right") return align;
@@ -574,12 +595,16 @@ function isEmptyCell(cell: HtmlNode): boolean {
 
 /**
  * A row that keeps its columns: two or more cells side by side, each a
- * picture with a short caption (a product grid; spacer cells aside), or a single centred
- * picture (a logo, a banner). Everything else reads as blocks.
+ * picture with a short caption (a product grid; spacer cells aside), or two
+ * or three stories, each a picture with its heading and a short text.
+ * Everything else reads as blocks.
  */
 function isPictureRow(cells: HtmlNode[]): boolean {
-  if (cells.length >= 2) return cells.every((cell) => isEmptyCell(cell) || isPictureCell(cell)) && cells.filter(isPictureCell).length >= 2;
-  return false;
+  if (cells.length < 2) return false;
+  if (cells.every((cell) => isEmptyCell(cell) || isPictureCell(cell)) && cells.filter(isPictureCell).length >= 2) return true;
+  // A newsletter's story row: two or three stories side by side, as the sanitizer keeps them.
+  const stories = cells.filter(isStoryCell).length;
+  return cells.every((cell) => isEmptyCell(cell) || isStoryCell(cell)) && stories >= 2 && stories <= 3;
 }
 
 /** A layout table as its cells, in reading order, each a block; picture rows stay rows. */
@@ -648,9 +673,15 @@ interface BoxContext {
   senderFg: string;
   /** "center", "right", or "" for the start. */
   align: string;
+  /**
+   * The alignment came from an `align` attribute or `<center>`: a browser
+   * reads it as `-webkit-center`, which a table inside resets to the start
+   * (and which centres the tables inside, as `text-align` does not).
+   */
+  byAttribute: boolean;
 }
 
-const NO_BOX: BoxContext = { bg: "", fg: "", senderFg: "", align: "" };
+const NO_BOX: BoxContext = { bg: "", fg: "", senderFg: "", align: "", byAttribute: false };
 
 function hex2(n: number): string {
   return Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
@@ -735,6 +766,7 @@ function paddingOf(node: HtmlNode): string {
 }
 
 function alignOf(node: HtmlNode): string {
+  if (nameOf(node) === "center") return "center";
   const value = (styleValue(node, "text-align") || attributeValue(node, "align")).trim().toLowerCase();
   if (value === "center" || value === "middle" || value === "-webkit-center") return "center";
   if (value === "right" || value === "end") return "right";
@@ -754,13 +786,21 @@ function inBox(node: HtmlNode, state: SerializeState, body: () => void) {
   const table = name === "table" || hasAttribute(node, "data-table");
   const bg = backgroundOf(node);
   const own = alignOf(node);
-  // A table's `align` places the table; its text keeps the alignment around it.
-  const align = table ? outer.align : own === "left" ? "" : own || outer.align;
+  // A table's `align` places the table; its text keeps a `text-align` around
+  // it but starts over from an `align` attribute's centring, as Chrome does.
+  const reset = table && outer.byAttribute;
+  const align = table ? (reset ? "" : outer.align) : own === "left" ? "" : own || outer.align;
+  const byAttribute = table ? false : own !== "" ? styleValue(node, "text-align") === "" : outer.byAttribute;
   const senderFg = cssColor(styleValue(node, "color") || attributeValue(node, "color")) || outer.senderFg;
   const paint = bg || outer.bg;
-  const box: BoxContext = { bg: paint, fg: paint ? readableOn(paint, senderFg) : "", senderFg, align };
-  const centred = (table && own === "center") || (bg !== "" && outer.align === "center");
+  const box: BoxContext = { bg: paint, fg: paint ? readableOn(paint, senderFg) : "", senderFg, align, byAttribute };
+  // A table as wide as the page fills it, as a block does.
+  const fills = table && /^100(?:\.0+)?%$/.test((attributeValue(node, "width") || styleValue(node, "width")).trim());
+  // A block fills the width around it; only a table, as wide as it says, is
+  // placed: centred by its own `align` or an `align` attribute's centring around it.
+  const centred = table && !fills && (own === "center" || (outer.align === "center" && outer.byAttribute));
   if (bg === "" && !centred && box.align === outer.align && box.fg === outer.fg) {
+    // Nothing to draw, but what passes down (an attribute's centring) may differ.
     state.box = box;
     body();
     state.box = outer;
@@ -779,7 +819,7 @@ function inBox(node: HtmlNode, state: SerializeState, body: () => void) {
     if (radius > 0) open += attribute("radius", String(radius));
     const width = numeric(attributeValue(node, "width"), 4096) || String(pixels(styleValue(node, "width"), 4096) || "");
     if (width !== "" && width !== "0") open += attribute("width", width);
-    if (table) open += attribute("table", "");
+    if (table && !fills) open += attribute("table", "");
   }
   // Alone in a block, so TextView reads it as a block of its own: next to
   // text or another box it would be an inline node, its blocks run together.
@@ -827,6 +867,13 @@ function serializeNode(node: HtmlNode, state: SerializeState, depth: number) {
   if (DROPPED_ELEMENTS[name]) return;
   if (!KEPT_ELEMENTS[name]) {
     inBox(node, state, () => serializeChildren(node, state, depth));
+    return;
+  }
+  if (HEADINGS[name] && state.insideCell > 0) {
+    // TextView reads a cell's heading as plain text: a story's heading keeps its weight.
+    state.out.push("<p><b>");
+    serializeChildren(node, state, depth + 1);
+    state.out.push("</b></p>");
     return;
   }
   if (name === "table" && !isDataTable(node)) {

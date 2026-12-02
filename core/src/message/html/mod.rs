@@ -170,6 +170,11 @@ fn as_centred_table(n: &mut Node) {
 /// Images in `n`, or `None` when it holds anything but pictures, links and
 /// inline text (a block, a list, a nested table): a cell of a picture grid.
 fn picture_content(n: &Node) -> Option<usize> {
+    cell_content(n, false)
+}
+/// Images in `n` when it holds only pictures, links, inline text and, with
+/// `headings`, headings: what a picture grid's or a story row's cell holds.
+fn cell_content(n: &Node, headings: bool) -> Option<usize> {
     let mut count = 0;
     for c in &n.children {
         if c.kind == "text" {
@@ -178,11 +183,40 @@ fn picture_content(n: &Node) -> Option<usize> {
         match c.name.as_str() {
             "img" => count += 1,
             "a" | "span" | "b" | "strong" | "i" | "em" | "small" | "font" | "br" | "p" | "div"
-            | "center" => count += picture_content(c)?,
+            | "center" => count += cell_content(c, headings)?,
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if headings => {
+                count += cell_content(c, headings)?
+            }
             _ => return None,
         }
     }
     Some(count)
+}
+/// Text a story cell may carry under its picture: a heading and a line or two.
+const STORY_TEXT_LIMIT: usize = 240;
+/// A row of two or three stories side by side, each a picture with its
+/// heading and a short text (a newsletter's story row). A browser keeps
+/// them as columns, so Original does; Reading mode reads them in turn.
+fn story_row(n: &Node) -> bool {
+    if n.name != "tr" {
+        return false;
+    }
+    let mut stories = 0;
+    for c in &n.children {
+        if c.kind == "text" {
+            continue;
+        }
+        if !matches!(c.name.as_str(), "td" | "th") {
+            return false;
+        }
+        let text = decode(&text_of(c)).trim().chars().count();
+        match cell_content(c, true) {
+            Some(0) if text == 0 => {}
+            Some(n) if n > 0 && text <= STORY_TEXT_LIMIT => stories += 1,
+            _ => return false,
+        }
+    }
+    (2..=3).contains(&stories)
 }
 /// A row of two or more pictures side by side, each with at most a short
 /// caption (a product grid's row; blank spacer cells aside).
@@ -272,7 +306,7 @@ fn flatten_parts(n: &mut Node, centring: bool) {
         if c.kind == "text" || c.name == "table" {
             continue;
         }
-        if picture_row(c) {
+        if picture_row(c) || (centring && story_row(c)) {
             as_picture_table(c);
             continue;
         }

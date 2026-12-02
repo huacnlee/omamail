@@ -502,3 +502,35 @@ fn original_keeps_the_senders_centring_and_with_colors_its_backgrounds() {
     );
     assert!(html.contains("<p align=\"center\">"), "{html}");
 }
+
+#[test]
+fn original_keeps_a_row_of_stories_as_columns() {
+    let story = |name: &str| {
+        format!(
+            "<td valign='top'><img src='data:image/png;base64,iVBORw0KGgo=' width='280' alt='{name}'><h3>{name}</h3><p>Five routes for short days.</p></td>"
+        )
+    };
+    let source = format!(
+        "<table role='presentation'><tr>{}{}</tr></table>",
+        story("Winter"),
+        story("Gear")
+    );
+    let kept = sanitize(&source, &json!({"withReader":true})).unwrap();
+    let html = kept["html"].as_str().unwrap();
+    assert!(html.contains("<table><tr><td"), "{html}");
+    assert!(html.contains("<h3>Gear</h3>"), "{html}");
+    // The migration oracle (no reader layout) still reads them in turn.
+    let oracle = sanitize(&source, &json!({"dropCentring":true})).unwrap();
+    assert!(
+        !oracle["html"].as_str().unwrap().contains("<table"),
+        "{oracle}"
+    );
+    // A row with an article in it is not a story row.
+    let long = format!(
+        "<table><tr>{}<td><img src='data:image/png;base64,iVBORw0KGgo=' alt='x'><p>{}</p></td></tr></table>",
+        story("Winter"),
+        "word ".repeat(60)
+    );
+    let flat = sanitize(&long, &json!({})).unwrap();
+    assert!(!flat["html"].as_str().unwrap().contains("<table"), "{flat}");
+}
