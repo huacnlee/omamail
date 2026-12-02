@@ -161,18 +161,39 @@ function BodyBox(props: { node: TextViewCustomNode; text: BodyText }) {
   const width = points(a.width)[0] ?? 0;
   const radius = points(a.radius)[0] ?? 0;
   const place = a.place === "center" ? "center" : a.table !== undefined ? "flex-start" : "stretch";
-  const column = width > 0 ? Math.min(width, props.text.column) : props.text.column;
   const textStyle = { ...(fg ? { color: fg } : {}), ...(own ? { textAlign: own } : {}) };
-  const s = props.text.styles;
-  const styles: TextViewStyles = {
-    ...s,
-    root: [s.root, textStyle],
-    paragraph: [s.paragraph, textStyle],
-    heading: [s.heading, textStyle],
-    listItem: [s.listItem, textStyle],
-    link: fg ? [s.link, { color: fg }] : s.link,
+  const styles = computed<TextViewStyles>(() => {
+    const s = props.text.styles;
+    return {
+      ...s,
+      root: [s.root, textStyle],
+      paragraph: [s.paragraph, textStyle],
+      heading: [s.heading, textStyle],
+      listItem: [s.listItem, textStyle],
+      link: fg ? [s.link, { color: fg }] : s.link,
+    };
+  });
+  // Read on use, not once: the body measures its column after the first
+  // frame (80 until then), and the zoom changes the styles.
+  const text: BodyText = {
+    get classes() {
+      return props.text.classes;
+    },
+    get styles() {
+      return styles();
+    },
+    get column() {
+      const around = props.text.column;
+      return (width > 0 ? Math.min(width, around) : around) - (pad[1] ?? 0) - (pad[3] ?? 0);
+    },
+    align,
+    get onLink() {
+      return props.text.onLink;
+    },
+    get onSelection() {
+      return props.text.onSelection;
+    },
   };
-  const text: BodyText = { ...props.text, styles, align, column: column - (pad[1] ?? 0) - (pad[3] ?? 0) };
   return (
     <View
       style={{
