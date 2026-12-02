@@ -9,7 +9,7 @@
 // press outside close it, the focus goes back to the trigger. This file
 // draws: the popup (surface, one border, 4pt padding, a short fade and rise),
 // rows (the hover / cursor wash with accent text, the pressed fill, dimmed
-// when disabled), the shortcut at the row's end, an accent check on a
+// when disabled), the shortcut at the row's end in muted text, an accent check on a
 // checked row (kept invisible while unchecked so labels do not shift),
 // a 1pt divider and a group heading.
 //
@@ -254,9 +254,7 @@ export function MenuItem(props: MenuItemProps) {
         <Text class={cx(menuIsSheet() ? TYPE.body : TYPE.md, "pl-3 text-text-secondary")}>{props.trailing}</Text>
       </If>
       <If when={props.shortcut && !menuIsSheet()}>
-        <View class="pl-4">
-          <KeyCaps shortcut={props.shortcut!} />
-        </View>
+        <MenuShortcut keys={props.shortcut!} />
       </If>
       <If when={checkable()}>
         <View class={cx("pl-4 items-center text-primary", props.checked ? "opacity-100" : "opacity-0")}>
@@ -342,6 +340,19 @@ export function MenuKey(props: { label: string }) {
     <View class={cx("h-5 min-w-5 px-1.25 items-center justify-center bg-surface-raised", RADIUS, LINE.border)}>
       <Text class={cx(TYPE.sm, TEXT.mono, "text-foreground")}>{props.label}</Text>
     </View>
+  );
+}
+
+/**
+ * A menu row's shortcut at its end: plain muted text, no cap (a menu lists
+ * many shortcuts, and caps on every row read as buttons), as the platform
+ * writes it (`"mod-s"` is "⌘S" on macOS, "Ctrl+S" elsewhere).
+ */
+export function MenuShortcut(props: { keys: string; testID?: string }) {
+  return (
+    <Text testID={props.testID} class={cx(TYPE.md, "pl-4 text-text-secondary")} accessibilityLabel={keyCapLabel(props.keys)}>
+      {keyCapLabel(props.keys)}
+    </Text>
   );
 }
 

@@ -72,7 +72,7 @@ export { OverlayPanel, type OverlayPanelProps } from "./OverlayPanel";
 export { SettingSection, SettingRow, Hint, Disclosure, type SettingSectionProps, type SettingRowProps, type HintProps, type DisclosureProps } from "./Settings";
 export { Popover, HoverCard, type PopoverProps, type HoverCardProps } from "./Popover";
 export { ScrollBox, type ScrollBoxProps } from "./ScrollBox";
-export { Menu, ContextMenu, MenuItem, MenuLabel, MenuSeparator, MenuSubmenu, KeyCaps, type MenuProps, type ContextMenuProps, type MenuItemProps, type MenuSubmenuProps } from "./Menu";
+export { Menu, ContextMenu, MenuItem, MenuLabel, MenuSeparator, MenuSubmenu, MenuShortcut, KeyCaps, type MenuProps, type ContextMenuProps, type MenuItemProps, type MenuSubmenuProps } from "./Menu";
 export { Stepper, type StepperProps } from "./Stepper";
 export { Titled, FinderPanel, type TitledProps, type TitledSurface, type FinderPanelProps } from "./Titled";
 export { StatusPill, type StatusPillProps, type StatusPillTone } from "./StatusPill";

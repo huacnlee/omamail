@@ -8,7 +8,7 @@ import { app } from "../app/store";
 import { hasCommand, keyReport, pushKeyLayer, registerEscape, runCommand } from "../keys/commands";
 import { chordLabel } from "../keys/labels";
 import type { IconName } from "nsh-omarchy";
-import { Kbd, Menu, MenuItem, MenuSeparator, NavRow, Popover, Separator, sizedBox, ToolButton, touchUI, type IconKey, cx } from "../ui";
+import { Menu, MenuItem, MenuShortcut, MenuSeparator, NavRow, Popover, Separator, sizedBox, ToolButton, touchUI, type IconKey, cx } from "../ui";
 import { nextSelectable } from "./menuCursor";
 import { checkForUpdates } from "./updates";
 
@@ -156,7 +156,7 @@ export function AppMenu(props: AppMenuProps) {
                   icon={row().icon}
                   selected={cursor() === index()}
                   dimmed={!row().enabled}
-                  trailing={row().keys ? <Kbd keys={chordLabel(row().keys!)} /> : undefined}
+                  trailing={row().keys ? <MenuShortcut keys={chordLabel(row().keys!)} /> : undefined}
                   onPress={() => choose(row())}
                 />
               </If>
