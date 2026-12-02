@@ -198,3 +198,20 @@ test("the accounts' Microsoft 365 check without an Archive folder drops that row
 });
 
 const JANE_ID = "jane@example.com";
+
+test("All mailboxes lists each account's labels and a press opens that account's label", async () => {
+  const { app } = await start(TWO);
+  await app.waitFor("id:label-Bills");
+  await app.press("id:account-footer");
+  await app.waitFor("id:account-row-unified");
+  await app.keyboard.press("down");
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => app.accessibility("id:account-footer")?.label?.startsWith("All mailboxes") === true);
+  // The combined view keeps the labels (one account has any: one "Labels" group).
+  await app.waitFor("id:label-Bills", { state: "gone" });
+  await app.waitFor("text:Bills");
+  await app.press("text:Bills");
+  await app.waitFor("id:label-Bills");
+  await app.waitUntil(() => app.accessibility("id:label-Bills")?.selected === true);
+});
