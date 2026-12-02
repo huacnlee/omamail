@@ -54,8 +54,19 @@ export interface BodyProps {
  * when the sender gave neither. Never no size: the native platforms draw an
  * image with no size at none. The width and the aspect ratio, not a fixed
  * height, so a picture narrowed to the column keeps its shape.
+ *
+ * A width wider than the column is narrowed to it here, not only by the
+ * image's `maxWidth`: the layout takes a picture's height in a column from
+ * its width before `maxWidth` narrows it (DioxusLabs/taffy#1398), so an 800
+ * wide picture in a 545 column kept 600 of height, a gap under the picture.
  */
-export function bodyImageBox(image: TextViewImage): { width?: number; aspectRatio?: number } {
+export function bodyImageBox(image: TextViewImage, column = 0): { width?: number; aspectRatio?: number } {
+  const box = naturalImageBox(image);
+  if (column > 0 && box.width !== undefined && box.width > column) box.width = Math.floor(column);
+  return box;
+}
+
+function naturalImageBox(image: TextViewImage): { width?: number; aspectRatio?: number } {
   const natural = Html.rasterSize(image.src);
   const w = typeof image.width === "number" && image.width > 0 ? image.width : 0;
   const h = typeof image.height === "number" && image.height > 0 ? image.height : 0;
@@ -68,7 +79,7 @@ export function bodyImageBox(image: TextViewImage): { width?: number; aspectRati
 }
 
 /** A picture the body may draw: raster bytes already here, nothing else. */
-function BodyImage(props: { image: TextViewImage }) {
+function BodyImage(props: { image: TextViewImage; column: number }) {
   return (
     <If
       when={Html.isRasterDataImage(props.image.src)}
@@ -82,7 +93,7 @@ function BodyImage(props: { image: TextViewImage }) {
       <Image
         src={props.image.src}
         accessibilityLabel={props.image.alt || "Image"}
-        style={{ ...bodyImageBox(props.image), maxWidth: "100%" }}
+        style={{ ...bodyImageBox(props.image, props.column), maxWidth: "100%" }}
       />
     </If>
   );
@@ -180,7 +191,7 @@ export function Body(props: BodyProps) {
             links="report"
             classes={classes()}
             styles={styles()}
-            renderImage={(image) => <BodyImage image={image} />}
+            renderImage={(image) => <BodyImage image={image} column={measure()} />}
             onLinkPress={(e) => props.onLink(e.url)}
             onImagePress={(e) => {
               // Numbered as the viewer numbers the body's pictures.
