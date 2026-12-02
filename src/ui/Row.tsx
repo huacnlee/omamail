@@ -473,7 +473,7 @@ export function ListRow(props: ListRowProps) {
         // Selected wins over hover: the selection fill, never the hover wash.
         // A keyboard cursor away from the selection takes the hover fill
         // (a ring would read as a second selection).
-        props.selected ? FILL.selected : props.cursor ? FILL.raised : FILL.hover,
+        props.selected ? FILL.rowSelected : props.cursor ? FILL.raised : FILL.hover,
         FILL.pressed,
         CLASS.wash,
       )}
