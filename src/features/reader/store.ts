@@ -336,7 +336,8 @@ function applyRendered(ready: Rendered) {
     render.set(ready);
     if (ready.plainText) plainImages.set(ready.plainText.images);
   });
-  if (untracked(() => remoteAllowed()) && !untracked(() => remoteLoading()) && ready.remoteImageSources.length > 0) {
+  // A pinned preview has no backend: it shows the pictures it was given.
+  if (!pinned && untracked(() => remoteAllowed()) && !untracked(() => remoteLoading()) && ready.remoteImageSources.length > 0) {
     setTimeout(prepareRemoteImages, 0);
   }
 }
