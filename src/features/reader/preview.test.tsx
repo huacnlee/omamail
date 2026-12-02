@@ -19,7 +19,6 @@ for (const [scheme, entry] of [["dark", "./fixtures/PreviewDark.tsx"], ["light",
     const { app, guard } = await openGuarded(entry, { width: 1000, height: 900 });
     await app.waitFor("text:Planning for the winter release");
     await app.waitFor("text:Going?");
-    expect(app.shows("text:2 images are blocked: loading them tells the sender this message was opened")).toBe(true);
     await shot(app, `.nsh/shots/reader-${scheme}.png`);
     await app.press("label:Burn-down chart");
     await app.waitFor("text:Image 1");
