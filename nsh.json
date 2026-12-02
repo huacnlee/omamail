@@ -1,8 +1,8 @@
 {
   "name": "Omamail",
   "id": "dev.huacnlee.omamail",
-  "version": "0.14.4",
-  "build": 6,
+  "version": "0.15.0",
+  "build": 7,
   "icon": "assets/icon.png",
   "nsh": ">=0.8",
   "theme": "theme.json",
