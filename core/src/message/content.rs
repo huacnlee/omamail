@@ -14,8 +14,22 @@ fn number(v: &Value) -> f64 {
         .filter(|n| n.is_finite())
         .unwrap_or(0.0)
 }
+/// Collapses whitespace, treating the invisible characters that mail
+/// preheaders pad with (zero-width spaces and joiners, the combining grapheme
+/// joiner, soft hyphens (not the zero-width joiner emoji sequences need), blank fillers) as whitespace too, so a snippet never
+/// starts with a blank run.
 fn collapse(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
+    s.split(|c: char| c.is_whitespace() || is_invisible(c))
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+fn is_invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}' | '\u{034F}' | '\u{115F}' | '\u{1160}' | '\u{180E}' | '\u{200B}' | '\u{200C}' | '\u{200E}' | '\u{200F}'
+            | '\u{2060}'..='\u{2064}' | '\u{2800}' | '\u{3164}' | '\u{FEFF}' | '\u{FFA0}'
+    )
 }
 pub fn header(message: &Value, name: &str) -> String {
     part_header(&message["payload"], name)
@@ -776,5 +790,14 @@ mod content_id_tests {
         assert_eq!(content_id("ab日"), "ab日");
         assert_eq!(content_id("cid:日本語"), "日本語");
         assert_eq!(content_id(" CID:<Logo%40Example> "), "logo@example");
+    }
+}
+
+#[cfg(test)]
+mod collapse_tests {
+    #[test]
+    fn drops_preheader_padding() {
+        let padded = "\u{200C}\u{00A0}\u{034F} \u{FEFF}\u{200B}Transaction Ref:\u{200C} FT123 \u{00AD}";
+        assert_eq!(super::collapse(padded), "Transaction Ref: FT123");
     }
 }
