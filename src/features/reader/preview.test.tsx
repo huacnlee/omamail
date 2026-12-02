@@ -124,7 +124,7 @@ for (const palette of ["ink", "paper", "omarchy-dark", "omarchy-light"] as const
       const storage = { "preview.palette": palette, "preview.base": base };
       const { app, guard } = await openGuarded("./fixtures/Preview.tsx", { width: 1000, height: 820, storage });
       await app.waitFor("text:Planning for the winter release");
-      for (const selector of ["id:reader-subject", "id:reader-time", "id:notice-blocked-images", "id:eventCard", "id:reader-actions"]) unclipped(app, selector);
+      for (const selector of ["id:reader-subject", "id:reader-time", "id:eventCard", "id:reader-actions"]) unclipped(app, selector);
       await shot(app, `.nsh/shots/v2/reader-${palette}-${base}.png`);
       await app.press("label:Burn-down chart");
       await app.waitFor("text:Image 1");

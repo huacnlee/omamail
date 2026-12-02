@@ -5,9 +5,8 @@
 // the backend methods and params those send.
 //
 // Nothing here fetches a sender's resource itself. Remote pictures go through
-// `public.image` (the backend's public-host worker) only after the person
-// said yes, for this message ("Show images") or for all of them ("Always
-// show"); everything that reaches the body is data the backend prepared.
+// `public.image` (the backend's public-host worker); every message shows its
+// pictures, and everything that reaches the body is data the backend prepared.
 import { batch, cleanup, computed, effect, openUrl, signal, untracked } from "nsh";
 import { Backend } from "omamail-native";
 import { app } from "../../app/store";
@@ -171,9 +170,13 @@ function note(text: string) {
   app.setNotice(text);
 }
 
+// A newsletter easily carries more than the backend's default of 24 pictures;
+// the reader asks for its ceiling so the whole message shows.
+const MAX_IMAGES = 256;
+
 function readerOptions() {
   const allowed = untracked(() => remoteAllowed());
-  return { allowRemoteImages: allowed, remoteImageData: allowed ? untracked(() => remoteData()) : null, withReader: true };
+  return { allowRemoteImages: allowed, remoteImageData: allowed ? untracked(() => remoteData()) : null, withReader: true, maxImages: MAX_IMAGES };
 }
 
 // ------------------------------------------------------------------ opening
@@ -194,7 +197,7 @@ function reset() {
     unsubscribe.set(Unsub.empty());
     unsubscribing.set(false);
     unsubscribeDone.set("");
-    remoteAllowed.set(untracked(() => readerPrefs.alwaysShowImages()));
+    remoteAllowed.set(true);
     remoteData.set({});
     remoteLoading.set(false);
     remoteFailed.set(0);
@@ -437,23 +440,6 @@ function prepareRemoteImages() {
     });
   };
   next();
-}
-
-/** "Show images": this message only; nothing is remembered. */
-function showMessageImages() {
-  if (untracked(() => remoteAllowed()) || untracked(() => readerKey()) === "") return;
-  batch(() => {
-    remoteAllowed.set(true);
-    remoteData.set({});
-    remoteFailed.set(0);
-  });
-  renderSource();
-}
-
-/** "Always show": the standing answer, turned off again in Settings. */
-function alwaysShowImages() {
-  readerPrefs.setAlwaysShowImages(true);
-  showMessageImages();
 }
 
 /** One picture for a plain-text marker or the viewer: bytes already here, or
@@ -1164,26 +1150,6 @@ export function useReader() {
     const signedIn = account.signedIn !== false;
     if (account.provider === "jmap") untracked(() => askJmapSession(account.id, signedIn));
   });
-  // The standing answer changed in Settings (or here): the open message follows.
-  let wasAlways = untracked(() => readerPrefs.alwaysShowImages());
-  effect(() => {
-    const always = readerPrefs.alwaysShowImages();
-    untracked(() => {
-      if (always === wasAlways) return;
-      wasAlways = always;
-      if (openId() === "") return;
-      if (always) showMessageImages();
-      else if (remoteAllowed()) {
-        stopImages();
-        batch(() => {
-          remoteAllowed.set(false);
-          remoteData.set({});
-          remoteLoading.set(false);
-        });
-        renderSource();
-      }
-    });
-  });
 }
 
 /** Shows `resource` (a `reader.open` answer) as message `id` without asking
@@ -1221,8 +1187,6 @@ export const reader = {
   canOpenOnWeb,
   forceRich: () => forceRich.set(true),
   // Pictures
-  showMessageImages,
-  alwaysShowImages,
   displayImage,
   attachmentImage,
   savePicture,

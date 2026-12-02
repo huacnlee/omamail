@@ -141,13 +141,6 @@ export function ReadingSection() {
         </View>
       </SettingRow>
       <CheckRow
-        testID="settings-always-show-images"
-        title="Always show remote images"
-        description="Loading an image tells its host that this address opened the message, and when"
-        checked={settings.alwaysShowImages()}
-        onChange={(e) => settings.setAlwaysShowImages(e.checked)}
-      />
-      <CheckRow
         testID="settings-always-render-heavy"
         title="Always render heavy messages"
         description="Renders without falling back first; layout can stall the shell while it works"

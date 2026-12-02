@@ -29,14 +29,13 @@ function expectSharedSpines(app: { layout(selector: string): { x: number; y: num
   const titles = [
     "Show messages as",
     "Text size",
-    "Always show remote images",
     "Always render heavy messages",
     "Message direction",
     "Suggest calendar events from mail",
     "New mail notifications",
   ].map((title) => at("text:" + title).x);
   for (const x of titles) expect(Math.abs(x - titles[0]!)).toBeLessThan(0.5);
-  const checks = ["settings-always-show-images", "settings-always-render-heavy", "settings-suggest-events", "settings-notify-new-mail"];
+  const checks = ["settings-always-render-heavy", "settings-suggest-events", "settings-notify-new-mail"];
   const rowEnd = (id: string) => at("id:" + id + "-row").x + at("id:" + id + "-row").width;
   const end = rowEnd(checks[0]!);
   for (const id of checks) {

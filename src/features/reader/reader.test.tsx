@@ -63,18 +63,17 @@ async function openReader(storage: Record<string, string> = {}, resource: Record
   return { app, log };
 }
 
-test("a message opens on its reading, header first, with nothing remote fetched", async () => {
+test("a message opens on its reading, header first, and asks for every picture", async () => {
   const { app, log } = await openReader();
   await app.waitFor("text:Reading body");
   expect(app.shows("text:Ann Lee <ann@example.com>")).toBe(true);
   expect(app.shows("text:To: jane@example.com")).toBe(true);
   expect(app.shows("text:Nov 27, 2026 09:30")).toBe(true);
-  expect(app.shows("text:2 images are blocked: loading them tells the sender this message was opened")).toBe(true);
+  expect(app.shows("id:notice-blocked-images")).toBe(false);
   const opened = log.filter((r) => r.method === "reader.open");
   expect(opened.length).toBe(2);
-  expect(opened[0].params).toMatchObject({ accountId: "jane@example.com", id: "m1", cacheOnly: true, options: { allowRemoteImages: false, withReader: true } });
+  expect(opened[0].params).toMatchObject({ accountId: "jane@example.com", id: "m1", cacheOnly: true, options: { allowRemoteImages: true, withReader: true, maxImages: 256 } });
   expect(opened[1].params.cacheOnly).toBe(false);
-  expect(log.some((r) => r.method === "public.image")).toBe(false);
 });
 
 test("the recipients fold into one line until asked, and the choice is remembered", async () => {
@@ -108,16 +107,12 @@ test("the mode picker switches the body and remembers the choice", async () => {
   await app.waitUntil(() => windowFile().includes('"bodyMode":"plain"'));
 });
 
-test("Show images grants this message only, through the backend's worker", async () => {
+test("remote images load on open, through the backend's worker", async () => {
   const { app, log } = await openReader();
-  await app.press("text:Show images");
   await app.waitUntil(() => log.some((r) => r.method === "public.image"));
   const fetched = log.find((r) => r.method === "public.image")!;
   expect(fetched.params).toEqual({ url: "https://cdn.example.com/a.png" });
-  const rendered = log.filter((r) => r.method === "reader.render");
-  expect(rendered[0].params).toMatchObject({ accountId: "jane@example.com", id: "m1", readerKey: "k1", options: { allowRemoteImages: true } });
-  await app.waitFor("text:2 images are blocked: loading them tells the sender this message was opened", { state: "gone" });
-  expect(windowFile().includes('"alwaysShowImages":true')).toBe(false);
+  expect(app.shows("text:Show images")).toBe(false);
 });
 
 test("images the worker could not fetch are reported, not dropped silently", async () => {
@@ -126,15 +121,8 @@ test("images the worker could not fetch are reported, not dropped silently", asy
       throw new Error("public_destination_refused");
     },
   });
-  await app.press("text:Show images");
   await app.waitUntil(() => log.some((r) => r.method === "public.image"));
   await app.waitFor("text:1 image could not be loaded");
-});
-
-test("Always show is the standing answer", async () => {
-  const { app } = await openReader();
-  await app.press("text:Always show");
-  await app.waitUntil(() => windowFile().includes('"alwaysShowImages":true'));
 });
 
 test("a link opens only after the real address was shown and accepted", async () => {
