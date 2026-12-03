@@ -185,9 +185,9 @@ test("structural dividers are subtle on ink and paper and the border on Omarchy"
   expect(fill("swatch-border").startsWith("#232838")).toBe(true);
   await app.press("id:theme-light");
   await app.waitUntil(() => fill("swatch-divider").startsWith("#e9e9e4"));
-  expect(fill("swatch-border").startsWith("#d9dae0")).toBe(true);
+  expect(fill("swatch-border").startsWith("#d9d9d2")).toBe(true);
   await app.press("id:theme-omarchy");
-  await app.waitUntil(() => !fill("swatch-border").startsWith("#d9dae0") && fill("swatch-divider") === fill("swatch-border"));
+  await app.waitUntil(() => !fill("swatch-border").startsWith("#d9d9d2") && fill("swatch-divider") === fill("swatch-border"));
 });
 
 test("the first frame already has every role (no gap at startup)", async () => {
