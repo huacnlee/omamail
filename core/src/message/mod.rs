@@ -136,7 +136,7 @@ fn entity(
 // Match the existing byte-string adapter: unfold whitespace, but leave encoded
 // words intact. The reader owns RFC 2047 decoding and must not decode twice.
 fn unfold_header(raw: &[u8]) -> String {
-    let mut result = String::new();
+    let mut result = Vec::new();
     let mut index = 0;
     while index < raw.len() {
         let newline = if raw[index..].starts_with(b"\r\n") {
@@ -155,12 +155,18 @@ fn unfold_header(raw: &[u8]) -> String {
             while raw.get(index).is_some_and(|b| matches!(b, b' ' | b'\t')) {
                 index += 1;
             }
-            result.push(' ');
+            result.push(b' ');
         } else {
-            result.push(char::from(raw[index]));
+            result.push(raw[index]);
             index += 1;
         }
     }
+    // RFC 6532 allows raw UTF-8 in headers; legacy 8-bit headers that are not
+    // valid UTF-8 keep the old Latin-1 reading.
+    let result = match String::from_utf8(result) {
+        Ok(text) => text,
+        Err(err) => err.into_bytes().into_iter().map(char::from).collect(),
+    };
     result.trim().to_string()
 }
 

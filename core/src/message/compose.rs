@@ -57,6 +57,30 @@ fn phrase(value: &str) -> Result<String> {
     }
     Ok(quoted_phrase(value, true))
 }
+/// `name=` and `filename=` parameter values for an attachment. ASCII names are
+/// quoted strings; other names use RFC 2231 `name*`/`filename*`. An encoded
+/// word is not valid in a parameter, and readers that decode it before
+/// splitting parameters break on names holding `"`.
+fn file_params(value: &str) -> Result<(String, String)> {
+    let value = header(value)?;
+    let value = match value.trim() {
+        "" => "attachment",
+        v => v,
+    };
+    if value.is_ascii() && !value.contains("=?") {
+        let quoted = quoted_phrase(value, true);
+        return Ok((format!("name={quoted}"), format!("filename={quoted}")));
+    }
+    let mut extended = String::from("UTF-8''");
+    for b in value.bytes() {
+        if b.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&b) {
+            extended.push(char::from(b));
+        } else {
+            extended.push_str(&format!("%{b:02X}"));
+        }
+    }
+    Ok((format!("name*={extended}"), format!("filename*={extended}")))
+}
 fn fold(name: &str, value: &str) -> Result<String> {
     let value = header(value)?;
     Ok(if value.is_ascii() {
@@ -444,20 +468,15 @@ pub fn build(fields: &Value) -> Result<Value> {
         ]);
         body_part(&mut lines, fields, &nested(&boundary))?;
         for file in included {
-            let name = if field(file, "filename").is_empty() {
-                "attachment"
-            } else {
-                field(file, "filename")
-            };
-            let name = phrase(name)?;
+            let (name, filename) = file_params(field(file, "filename"))?;
             lines.extend([
                 format!("--{boundary}"),
                 format!(
-                    "Content-Type: {}; name={name}",
+                    "Content-Type: {}; {name}",
                     mime_type(field(file, "mimeType"))
                 ),
                 "Content-Transfer-Encoding: base64".into(),
-                format!("Content-Disposition: attachment; filename={name}"),
+                format!("Content-Disposition: attachment; {filename}"),
                 String::new(),
                 base64(&attachment_bytes(field(file, "data"))?),
             ]);

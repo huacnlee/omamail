@@ -228,3 +228,41 @@ fn rfc2231_chinese_attachment_name_is_read() {
     let shown = super::content::prepare(&message, 0).unwrap();
     assert_eq!(shown["attachments"][0]["filename"], "季度报告.pdf");
 }
+
+#[test]
+fn raw_utf8_headers_are_decoded_as_utf8() {
+    // RFC 6532 / SMTPUTF8 example from #591.
+    let raw = "From: José <jose@example.com>\r\nSubject: Reunião — café\r\n\tfolded\r\n\r\nHello";
+    let payload = super::parse(raw.as_bytes()).unwrap();
+    assert_eq!(payload["headers"][0]["value"], "José <jose@example.com>");
+    assert_eq!(payload["headers"][1]["value"], "Reunião — café folded");
+}
+
+#[test]
+fn non_utf8_header_bytes_fall_back_to_latin1() {
+    let raw = b"Subject: caf\xe9\r\n\r\nHello";
+    let payload = super::parse(raw).unwrap();
+    assert_eq!(payload["headers"][0]["value"], "café");
+}
+
+#[test]
+fn non_ascii_attachment_filenames_use_valid_mime_parameters() {
+    use serde_json::json;
+    for (filename, expected) in [("relatório.pdf", "relatório.pdf"), ("   ", "attachment")] {
+        let fields = json!({"body":"x","boundary":"b","attachments":[
+            {"filename":filename,"mimeType":"application/pdf","data":"AA"}]});
+        let output = super::compose::build(&fields).unwrap();
+        let raw = URL_SAFE_NO_PAD
+            .decode(output["raw"].as_str().unwrap())
+            .unwrap();
+        let wire = String::from_utf8(raw.clone()).unwrap();
+        assert!(!wire.contains("name=="), "{wire}");
+        assert!(!wire.contains("name=\r\n"), "{wire}");
+        assert!(!wire.contains("name=;"), "{wire}");
+        let parsed = super::parse(&raw).unwrap();
+        assert_eq!(parsed["parts"][1]["filename"], expected, "{wire}");
+        let mail = mailparse::parse_mail(&raw).unwrap();
+        let disposition = mail.subparts[1].get_content_disposition();
+        assert_eq!(disposition.params["filename"], expected, "{wire}");
+    }
+}
