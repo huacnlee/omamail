@@ -2,7 +2,7 @@
 // context through `keymap.bind`, and only those, so a key that does nothing
 // here is not consumed and reaches the focused control. Port of
 // omarchy/ui/components/KeyRouter.qml and App.qml's goBack (docs/KEYS.md).
-import { computed, effect, keymap as nshKeymap, untracked } from "nsh";
+import { cleanup, computed, effect, keymap as nshKeymap, signal, untracked } from "nsh";
 import { focusedWindow } from "nsh/desktop";
 import { chooseMailbox } from "../app/bootstrap";
 import { app } from "../app/store";
@@ -167,35 +167,76 @@ export function isPlainKey(keystroke: string): boolean {
   return k === "space" || k === "shift+space";
 }
 
+/** How many mounted components run the router (`useKeyRouter`). */
+const routers = signal(0);
+
+/** What the router binds right now (reactive): every live keystroke and the
+ * row it runs, after the input method, the focused field, the open key
+ * layer and the shortcut sheet have taken theirs. The application menu
+ * (src/shell/menuBar.ts) reads the same map, so an item is enabled exactly
+ * when its shortcut works. */
+export const liveBindings = computed(() => {
+  const keys = new Map<string, Keys.SequenceEntry>();
+  const layer = keyLayer();
+  // No window has the router: nothing is bound (a hidden window, a test).
+  if (routers() === 0) return { keys, layer: null, typing: false, fieldActive: false };
+  // An input method is composing (pinyin, kana, hangul): Return picks a
+  // candidate and Escape cancels it, so no shortcut is bound at all, not
+  // even a layer's or Escape. They come back when the composition ends.
+  if (imeComposing()) return { keys, layer: null, typing: false, fieldActive: false };
+  // A text field has the focus: its letters are being typed, so the plain
+  // single-key shortcuts stand aside even where they would be "always".
+  const fieldActive = textInputActive();
+  const context = keyContext();
+  const overlay = app.helpOpen();
+  const entries = liveEntries(context, overlay, (id) => id in SHELL || hasCommand(id));
+  const typing = (Keys.TEXT_CONTEXTS as readonly string[]).includes(context);
+  const taken = new Set(layer ? Object.keys(layer) : []);
+  // The shortcut sheet's content scrolls itself on these while it has the
+  // focus; an app binding of them would take them first.
+  if (overlay) for (const key of SHEET_KEYS) taken.add(key);
+  for (const { keystroke, entry } of entries) {
+    if (taken.has(keystroke) || (fieldActive && isPlainKey(keystroke))) continue;
+    keys.set(keystroke, entry);
+  }
+  return { keys, layer, typing, fieldActive };
+});
+
+/** Whether a bound key fires over a focused field (`when: "always"`): in a
+ * context made for typing its few keys win over the field; Escape wins
+ * everywhere, since leaving is never the field's to refuse. */
+function firesOverField(typing: boolean, entry: Keys.SequenceEntry): boolean {
+  return typing || entry.sequence === "Escape";
+}
+
+/** Whether `id`'s key `sequence` (as the table spells it) reaches the router
+ * right now (reactive): bound, and not left to a focused field that uses it
+ * (an arrow, Ctrl+A in a popup's filter line). */
+export function isLive(id: string, sequence: string): boolean {
+  const { keys, typing, fieldActive } = liveBindings();
+  const entry = keys.get(Keys.nshKeystroke(sequence));
+  return !!entry && entry.id === id && (!fieldActive || firesOverField(typing, entry));
+}
+
+/** Runs `id` as its key `sequence` would, if that key reaches the router now. */
+export function runLive(id: string, sequence: string): boolean {
+  if (!untracked(() => isLive(id, sequence))) return false;
+  dispatch(untracked(() => liveBindings().keys.get(Keys.nshKeystroke(sequence)))!);
+  return true;
+}
+
 /** Binds the router for as long as the calling component is mounted. Call it
  * from a component inside the window. */
 export function useKeyRouter(): void {
+  routers.update((n) => n + 1);
+  cleanup(() => routers.update((n) => n - 1));
   effect(() => {
-    // An input method is composing (pinyin, kana, hangul): Return picks a
-    // candidate and Escape cancels it, so no shortcut is bound at all, not
-    // even a layer's or Escape. They come back when the composition ends.
-    if (imeComposing()) return;
-    // A text field has the focus: its letters are being typed, so the plain
-    // single-key shortcuts stand aside even where they would be "always".
-    const fieldActive = textInputActive();
-    const context = keyContext();
-    const overlay = app.helpOpen();
-    const entries = liveEntries(context, overlay, (id) => id in SHELL || hasCommand(id));
-    const typing = (Keys.TEXT_CONTEXTS as readonly string[]).includes(context);
-    const layer = keyLayer();
-    const taken = new Set(layer ? Object.keys(layer) : []);
-    const layerUnbinds = untracked(() => [...taken].map((keystroke) =>
+    const { keys, layer, typing } = liveBindings();
+    const layerUnbinds = untracked(() => Object.keys(layer ?? {}).map((keystroke) =>
       nshKeymap.bind(keystroke, () => layer![keystroke](), { when: "always", repeat: true })));
-    // The shortcut sheet's content scrolls itself on these while it has the
-    // focus; an app binding of them would take them first.
-    if (overlay) for (const key of SHEET_KEYS) taken.add(key);
-    const unbinds = untracked(() => entries.filter(({ keystroke }) => !taken.has(keystroke)
-      && !(fieldActive && isPlainKey(keystroke))).map(({ keystroke, entry }) => {
-      // In a context made for typing, its few keys win over the field; Escape
-      // wins everywhere, since leaving is never the field's to refuse.
-      const always = typing || entry.sequence === "Escape";
+    const unbinds = untracked(() => [...keys].map(([keystroke, entry]) => {
       return nshKeymap.bind(keystroke, () => dispatch(entry), {
-        when: always ? "always" : undefined,
+        when: firesOverField(typing, entry) ? "always" : undefined,
         repeat: REPEATS.has(entry.id),
       });
     }));
