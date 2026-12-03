@@ -913,8 +913,7 @@ function completePendingSend(sendId: string) {
   const draft = takeParked(sendId, true);
   if (!draft) return;
   owned(draft.draftAttachments);
-  if (openedSignal() || parkedSignal().length > 0) scheduleRecovery();
-  else clearRecovery();
+  saveRecovery();
 }
 
 /** A send that did not happen, or was undone: its draft comes back in front of the writer. */
