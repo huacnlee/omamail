@@ -54,6 +54,8 @@ export interface ComposeRequest {
     summary?: any;
     /** Its body text. */
     body?: string;
+    /** The passage selected in the reader, for a reply. */
+    selectedText?: string;
     /** Its parts, for a forward. */
     attachments?: any[];
   };
@@ -264,7 +266,7 @@ function fromCandidates(accountId: string): { email: string; isDefault?: boolean
 }
 
 /** Rebuilds the sign-off and quote around what the user wrote first (`message.composeText`). */
-function placeBody(summary: any, originalBody: string, prefix = "") {
+function placeBody(summary: any, quotedText: string | undefined, prefix = "") {
   const serial = ++composeTextSerial;
   const d = draftSignal();
   const account = d.accountId;
@@ -274,7 +276,7 @@ function placeBody(summary: any, originalBody: string, prefix = "") {
   const params: Record<string, unknown> = { signature: composeHost().signatureFor(account).text, quote: d.bodyQuote };
   if (summary) {
     params.summary = summary;
-    params.body = originalBody;
+    if (quotedText !== undefined) params.body = quotedText;
   }
   call<{ body?: string; quote?: string; replySubject?: string }>("message.composeText", params).then(
     (result) => {
@@ -511,7 +513,9 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
   if (!d.fromWasChosen) d.fromEmail = "";
   draftSignal.set(d);
   ensureFrom();
-  placeBody(summary, body);
+  const selected = reply.selectedText;
+  const quote = selected?.trim() ? selected : undefined;
+  placeBody(summary, d.mode === "forward" ? body : quote);
   if (d.mode === "forward" && d.originalAttachments.length > 0) loadForwardAttachments();
 }
 

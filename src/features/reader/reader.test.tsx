@@ -107,6 +107,36 @@ test("the mode picker switches the body and remembers the choice", async () => {
   await app.waitUntil(() => windowFile().includes('"bodyMode":"plain"'));
 });
 
+for (const action of ["Reply", "Reply all"]) {
+  test(action + " quotes only the selected passage", async () => {
+    const { app, log } = await openReader({ "harness.selection": "Reading" });
+    await app.press("label:Select sample passage");
+    await app.press("label:" + action);
+    const request = () => log.find((entry) => entry.method === "message.composeText");
+    await app.waitUntil(() => request() !== undefined);
+    expect(request()?.params.body).toBe("Reading");
+  });
+}
+
+test("a reply without a selection passes no quoted body", async () => {
+  const { app, log } = await openReader();
+  await app.waitFor("text:Reading body");
+  await app.press("label:Reply");
+  const request = () => log.find((entry) => entry.method === "message.composeText");
+  await app.waitUntil(() => request() !== undefined);
+  expect(request()?.params.body).toBe(undefined);
+  expect(request()?.params.summary.subject).toBe("Quarterly report");
+});
+
+test("forward uses the complete message body even when text is selected", async () => {
+  const { app, log } = await openReader({ "harness.selection": "Reading" });
+  await app.press("label:Select sample passage");
+  await app.press("label:Forward");
+  const request = () => log.find((entry) => entry.method === "message.composeText");
+  await app.waitUntil(() => request() !== undefined);
+  expect(request()?.params.body).toBe("Plain body");
+});
+
 test("remote images load on open, through the backend's worker", async () => {
   const { app, log } = await openReader();
   await app.waitUntil(() => log.some((r) => r.method === "public.image"));

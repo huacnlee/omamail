@@ -8,15 +8,18 @@
 import { mount, signal, Storage } from "nsh";
 import { Window } from "nsh/desktop";
 import { app } from "../../../app/store";
-import { Omarchy } from "../../../ui";
+import { Button, Omarchy } from "../../../ui";
 import { MovePicker } from "../../mailbox";
 import { verifyM365Account } from "../../../mail/providers/m365-check";
 import { runner } from "../../assistant/service";
 import { Reader } from "../index";
+import { reader } from "../store";
 
 mount(() => {
   Omarchy.followSystem();
   const compact = signal(false);
+  const sampleSelection = signal<string | null>(null);
+  void Storage.getItem("harness.selection").then(sampleSelection.set);
   void Storage.getItem("harness.compact").then((v) => compact.set(v === "1"));
   void Storage.getItem("harness.provider").then((provider) => {
     app.setAccounts([{ id: "jane@example.com", email: "jane@example.com", provider: provider || "gmail", label: "Jane" }]);
@@ -33,6 +36,9 @@ mount(() => {
         <>
           <Reader onBack={compact() ? () => app.select("") : undefined} />
           <MovePicker />
+          <If when={sampleSelection() !== null}>
+            <Button label="Select sample passage" onPress={() => reader.setBodySelection(sampleSelection() ?? "")} />
+          </If>
         </>
       )}
     </Window>

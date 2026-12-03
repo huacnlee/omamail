@@ -4,7 +4,7 @@
 // drawn, the invitation and the agent's findings, the body, its attachments,
 // and the action bar on the reader's lower edge (MessageReader.qml,
 // ReaderNotice.qml, ReaderBlankSlate.qml, ReaderSkeleton.qml).
-import { computed, effect, reduceMotion, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
+import { cleanup, computed, effect, reduceMotion, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
 import {
   ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, Button, Tooltip, confirmAction, EmptyPane, Icon, Kbd,
   MenuButton, MenuItem, MenuLabel, MenuSeparator,
@@ -423,6 +423,12 @@ function Message() {
     });
   });
 
+  effect(() => {
+    reader.shownMode();
+    reader.setBodySelection("");
+  });
+  cleanup(() => reader.setBodySelection(""));
+
   function scrollBy(steps: number) {
     if (!scroll) return;
     const step = Math.max(40, Math.round(viewport() * 0.15));
@@ -431,13 +437,13 @@ function Message() {
     scroll.scrollTo({ y: offset, animated: !reduceMotion() });
   }
   // Answering the open message (KEYS.md): a draft is continued, not answered.
-  const answer = (mode: "reply" | "replyAll" | "forward") => () => {
+  function answer(mode: "reply" | "replyAll" | "forward") {
     if (reader.summary()?.isDraft === true) reader.compose("draft");
     else reader.compose(mode);
-  };
-  registerCommand("reply", answer("reply"));
-  registerCommand("replyAll", answer("replyAll"));
-  registerCommand("forward", answer("forward"));
+  }
+  registerCommand("reply", () => answer("reply"));
+  registerCommand("replyAll", () => answer("replyAll"));
+  registerCommand("forward", () => answer("forward"));
   registerCommand("scrollDown", () => scrollBy(1));
   registerCommand("scrollUp", () => scrollBy(-1));
 
@@ -516,7 +522,12 @@ function Message() {
             />
           </If>
           <If when={reader.painted()} else={<ReaderSkeleton testID="reader-body-skeleton" />}>
-            <Body width={bodyWidth()} onLink={onLink} />
+            <Body
+              width={bodyWidth()}
+              onLink={onLink}
+              onSelection={reader.setBodySelection}
+              onReply={reader.summary()?.isDraft ? undefined : answer}
+            />
           </If>
           <Attachments onOpen={openAttachment} />
         </View>
