@@ -20,7 +20,8 @@ Borrow its materials and proportions; Omamail stays a mail client.
     outer rule `#2E3448`, foreground `#D6DAE4`, muted text `#8B93A6`, faint `#7C8497`,
     primary `#6C9EFF` (hover `#8DB4FF`), on-primary `#0A0C11`, selection `#2A3150`,
     danger `#F2777A`, warning `#E5C07B`, success `#A7D46F`, violet `#C39BFF`, orange `#FFA266`.
-  - Light "paper": background `#FAFAF7`, muted `#F0F0EB`, raised `#ECEDF2`, border `#D9DAE0`,
+  - Light "paper": background `#FAFAF7`, muted `#F0F0EB`, raised `#EAEAE4`, border `#D9D9D2`,
+    outer rule `#C4C4BC` (every neutral on the same warm paper hue, never a cool grey),
     foreground `#1F2330`, muted text `#5B6273`, primary `#2F5FD0`, selection `#D3DDF8`,
     danger `#B83A3E`, warning `#8A6200`, success `#39761D`.
 - Settings → Appearance → Theme offers **System / Light / Dark / Omarchy**.
