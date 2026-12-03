@@ -1,17 +1,20 @@
 //! Native action planning and submission. Mutations are never retried.
-use super::read::{Mailboxes, mailboxes, message_id, resolve};
+use super::read::{Mailboxes, mailboxes, resolve};
 use super::*;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use std::collections::BTreeMap;
-fn ids(p: &Value) -> Result<BTreeMap<String, Vec<u32>>> {
+fn ids(p: &Value) -> Result<BTreeMap<(String, u32), Vec<u32>>> {
     let entries = p["ids"].as_array().ok_or("invalid_params")?;
     if entries.len() > 500 {
         return Err("invalid_params");
     }
-    let mut groups: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+    let mut groups: BTreeMap<(String, u32), Vec<u32>> = BTreeMap::new();
     for id in entries {
-        let (uid, folder) = message_id(id.as_str().ok_or("invalid_params")?)?;
-        groups.entry(folder).or_default().push(uid);
+        let id = message_id(id.as_str().ok_or("invalid_params")?)?;
+        groups
+            .entry((id.folder.to_owned(), id.validity))
+            .or_default()
+            .push(id.uid);
     }
     Ok(groups)
 }
@@ -224,7 +227,13 @@ pub(super) fn validate(method: &str, p: &Value) -> Result<()> {
             {
                 let id = value.as_str().ok_or("invalid_params")?;
                 if !id.is_empty() {
-                    message_id(id)?;
+                    // A legacy draft may be saved as a new copy. Its old UID
+                    // is never used for cleanup.
+                    if let Err(error) = message_id(id)
+                        && error != "imap_message_expired"
+                    {
+                        return Err(error);
+                    }
                 }
             }
             if method == "imap.send" {
@@ -248,7 +257,7 @@ pub(super) async fn call_planned(
     p: &Value,
     sent: &std::sync::atomic::AtomicBool,
     planned: Option<&Mailboxes>,
-    mut completed_folders: Option<&mut Vec<String>>,
+    mut completed_folders: Option<&mut Vec<(String, u32)>>,
 ) -> Result<Value> {
     if method == "imap.send" {
         let body = raw(p)?;
@@ -334,8 +343,8 @@ pub(super) async fn call_planned(
         };
         if let Some(groups) = groups {
             let (add, remove, destination) = plan(method, p, &boxes)?;
-            for (folder, uids) in groups {
-                command(&mut w, &format!("SELECT {}", quote(&folder)?)).await?;
+            for ((folder, validity), uids) in groups {
+                select_current(&mut w, &folder, validity).await?;
                 let set = uids
                     .iter()
                     .map(u32::to_string)
@@ -373,7 +382,7 @@ pub(super) async fn call_planned(
                 // outside this future so later errors and deadline cancellation
                 // cannot discard earlier successes or invite their retry.
                 if let Some(completed) = completed_folders.as_mut() {
-                    completed.push(folder);
+                    completed.push((folder, validity));
                 }
             }
             json!({})
@@ -381,19 +390,21 @@ pub(super) async fn call_planned(
             let folder = resolve(&boxes, "\\Drafts")?;
             append(&mut w, &folder, &body, "\\Draft").await?;
             let warning = if let Some(id) = p["draftId"].as_str().filter(|id| !id.is_empty()) {
-                if let Ok((uid, previous_folder)) = message_id(id)
-                    && previous_folder == folder
+                if let Ok(previous) = message_id(id)
+                    && previous.folder == folder
                 {
                     let cleanup = async {
-                        command(&mut w, &format!("SELECT {}", quote(&folder)?)).await?;
-                        delete_uid(&mut w, uid).await
+                        select_current(&mut w, &folder, previous.validity).await?;
+                        delete_uid(&mut w, previous.uid).await
                     }
                     .await;
-                    if cleanup.is_ok() {
-                        ""
-                    } else {
-                        "The updated draft was saved, but the old copy could not be removed"
+                    if cleanup.is_err() {
+                        // A failed command can leave unread replies on this wire.
+                        return Ok(
+                            json!({"saved":true,"warning":"The updated draft was saved, but the old copy could not be removed"}),
+                        );
                     }
+                    ""
                 } else {
                     "The updated draft was saved, but the old copy could not be identified"
                 }
@@ -401,9 +412,9 @@ pub(super) async fn call_planned(
                 ""
             };
             json!({"saved":true,"warning":warning})
-        } else if let Some((uid, folder)) = deleting {
-            command(&mut w, &format!("SELECT {}", quote(&folder)?)).await?;
-            delete_uid(&mut w, uid).await?;
+        } else if let Some(id) = deleting {
+            select_current(&mut w, id.folder, id.validity).await?;
+            delete_uid(&mut w, id.uid).await?;
             json!({})
         } else {
             return Err("method_not_found");

@@ -61,7 +61,7 @@ pub(super) fn call_at(root: &Path, method: &str, params: &Value) -> Result<Value
         return Ok(json!({"cleared":true}));
     }
     let id = field(params, "id")?;
-    let name = body_name(id)?;
+    let name = body_name(field(params, "accountId")?, id)?;
     let Some(mut file) = regular(&dir, &name, false)? else {
         return Ok(Value::Null);
     };
@@ -103,7 +103,7 @@ fn put_at(root: &Path, params: &Value, live: &Mutex<bool>) -> Result<Value> {
         return Err("cache_body_too_large");
     }
     let account = account_name(field(params, "accountId")?)?;
-    let name = body_name(id)?;
+    let name = body_name(field(params, "accountId")?, id)?;
     let dir =
         directories(root, &["omamail", "resources", &account], true)?.ok_or("cache_unavailable")?;
     regular(&dir, &name, false)?;
@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn full_resource_roundtrip_scoped_identity_corrupt_and_cancelled() {
         let temp = super::super::tests::Temp::new();
-        let params = json!({"accountId":"imap:one@example.org","id":"12:INBOX","resource":{"id":"12:INBOX","payload":{"headers":[],"body":{"data":"SGVsbG8"}}}});
+        let params = json!({"accountId":"imap:one@example.org","id":"1.12:INBOX","resource":{"id":"1.12:INBOX","payload":{"headers":[],"body":{"data":"SGVsbG8"}}}});
         call_at(&temp.0, "cache.resourcePut", &params).unwrap();
         assert_eq!(
             call_at(&temp.0, "cache.resourceRead", &params).unwrap(),
@@ -168,7 +168,7 @@ mod tests {
             .0
             .join("omamail/resources")
             .join(account_name(params["accountId"].as_str().unwrap()).unwrap())
-            .join(body_name("12:INBOX").unwrap());
+            .join(body_name("imap:one@example.org", "1.12:INBOX").unwrap());
         std::fs::write(&path, b"{invalid").unwrap();
         assert!(
             call_at(&temp.0, "cache.resourceRead", &params)
