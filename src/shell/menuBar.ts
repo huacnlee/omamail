@@ -12,7 +12,7 @@
 // and a live key is the router's before it is the menu's (NSH's keymap runs
 // first). Only the keys that walk a popup's rows (`OFF_MENU`) stay off the
 // menu: they belong to the popup on screen.
-import { effect, openUrl } from "nsh";
+import { computed, effect, openUrl } from "nsh";
 import { isAvailable as hasMenuBar, Menu, type MenuItem } from "nsh/desktop";
 import { app } from "../app/store";
 import { mailboxStore } from "../features/mailbox";
@@ -84,10 +84,13 @@ function openExternal(url: string) {
   openUrl(url).catch(() => app.setNotice("Could not open " + url));
 }
 
+// What `e` and `d` will ask for changes as the cursor moves; read through
+// these, the menu is rebuilt only when the answer does, not on every row.
+const unarchives = computed(() => keyReport().actions?.archive === "unarchive");
+const untrashes = computed(() => keyReport().actions?.trash === "untrash");
+
 /** The application menu for the window's state now (reactive). */
 export function menuBar(): MenuItem[] {
-  const report = keyReport();
-  const actions = report.actions ?? {};
   const appearance = settings.appearance();
   const appearances = (["System", "Light", "Dark", "Omarchy"] as const)
     .filter((mode) => mode !== "Omarchy" || isOmarchyDesktop() || appearance === "Omarchy");
@@ -167,8 +170,8 @@ export function menuBar(): MenuItem[] {
         command("Reply All", "replyAll"),
         command("Forward", "forward"),
         SEP,
-        command(actions.archive === "unarchive" ? "Move to Inbox" : "Archive", "archive"),
-        command(actions.trash === "untrash" ? "Restore" : "Move to Trash", "trash"),
+        command(unarchives() ? "Move to Inbox" : "Archive", "archive"),
+        command(untrashes() ? "Restore" : "Move to Trash", "trash"),
         command("Move To...", "moveToLabel"),
         SEP,
         command("Star or Unstar", "star"),
