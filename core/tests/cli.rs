@@ -1230,6 +1230,98 @@ async fn one_shot_send_owns_delivery_until_durable_terminal_result() {
 }
 
 #[tokio::test]
+async fn smtp_refusals_before_data_are_recoverable_failed_sends() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    for stop_at in ["greeting", "AUTH PLAIN ", "RCPT TO:"] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let fixture = mail_list_fixture(9, true);
+        let config = config_root(&fixture.0).join("omamail/accounts.json");
+        let mut registry: Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
+        let settings = &mut registry["accounts"][1]["imap"];
+        settings["smtpHost"] = serde_json::json!("127.0.0.1");
+        settings["smtpPort"] = serde_json::json!(listener.local_addr().unwrap().port());
+        fs::write(&config, registry.to_string()).unwrap();
+        let peer = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            if stop_at == "greeting" {
+                return;
+            }
+            let (reader, mut writer) = socket.into_split();
+            let mut reader = BufReader::new(reader);
+            writer.write_all(b"220 ready\r\n").await.unwrap();
+            for (prefix, reply) in [
+                ("EHLO ", "250 ready"),
+                ("AUTH PLAIN ", "235 authenticated"),
+                ("MAIL FROM:", "250 sender"),
+                ("RCPT TO:", "250 recipient"),
+            ] {
+                let mut line = String::new();
+                reader.read_line(&mut line).await.unwrap();
+                assert!(line.starts_with(prefix));
+                if prefix == stop_at {
+                    writer.write_all(b"550 refused\r\n").await.unwrap();
+                    assert_eq!(
+                        reader.read_line(&mut line).await.unwrap(),
+                        0,
+                        "client continued after refusal"
+                    );
+                    return;
+                }
+                writer
+                    .write_all(format!("{reply}\r\n").as_bytes())
+                    .await
+                    .unwrap();
+            }
+        });
+        let root = fixture.0.clone();
+        let output = tokio::task::spawn_blocking(move || {
+            root_mail(
+                &root,
+                &[
+                    "send",
+                    "--account",
+                    "imap:imap@example.org",
+                    "--to",
+                    "one@example.org",
+                    "--execute",
+                    "--json",
+                ],
+                b"private body",
+            )
+        })
+        .await
+        .unwrap();
+        let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            value["result"]["outbox"]["entries"][0]["state"], "failed",
+            "{stop_at}: {value}"
+        );
+        assert_eq!(value["error"]["code"], "outbox_send_refused");
+        let durable: Value = serde_json::from_slice(
+            &fs::read(state_root(&fixture.0).join("omamail/outbox.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(durable[0]["state"], "failed");
+        assert!(durable[0]["payload"]["raw"].is_string());
+        let receipt =
+            serde_json::json!({"accountId":"imap:imap@example.org","sendId":durable[0]["id"]});
+        let ack = root_mail(
+            &fixture.0,
+            &["call", "outbox.forget", "--json"],
+            receipt.to_string().as_bytes(),
+        );
+        assert!(ack.status.success(), "{ack:?}");
+        let acknowledged: Value = serde_json::from_slice(
+            &fs::read(state_root(&fixture.0).join("omamail/outbox.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(acknowledged[0]["acknowledged"], true);
+        assert!(acknowledged[0].get("payload").is_none());
+        peer.await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn concurrent_send_uses_idle_serve_owner_and_survives_owner_crash_or_smtp_ack_loss() {
     for (acknowledge, crash) in [(true, false), (false, false), (false, true)] {
         real_smtp_send(false, acknowledge, true, crash, false).await;

@@ -3,6 +3,7 @@ mod cancel;
 pub(crate) mod idle;
 mod mutation;
 mod read;
+use super::SendPhase;
 use base64::{Engine, engine::general_purpose::STANDARD};
 pub(crate) use read::message_id;
 use serde_json::{Value, json};
@@ -542,7 +543,7 @@ pub(crate) async fn execute_planned_action(
         mutation::call_planned(
             method,
             &params,
-            &std::sync::atomic::AtomicBool::new(false),
+            &mut SendPhase::default(),
             boxes.as_ref(),
             Some(&mut completed),
         )
@@ -563,6 +564,7 @@ pub(crate) async fn execute_planned_action(
 pub async fn call(method: &str, p: &Value) -> Result<Value> {
     read::validate(method, p)?;
     mutation::validate(method, p)?;
+    let mut phase = SendPhase::default();
     if method == "imap.cancel" {
         return cancel::cancel(p).await;
     }
@@ -576,20 +578,28 @@ pub async fn call(method: &str, p: &Value) -> Result<Value> {
             | "imap.attachment"
             | "imap.check"
     ) {
-        return cancel::run(p, call_inner(method, p)).await;
+        return cancel::run(p, call_inner(method, p, &mut phase)).await;
     }
-    call_inner(method, p).await
+    call_inner(method, p, &mut phase).await
 }
-async fn call_inner(method: &str, p: &Value) -> Result<Value> {
-    let sent = std::sync::atomic::AtomicBool::new(false);
+pub(crate) async fn send_queued(p: &Value, phase: &mut SendPhase) -> Result<Value> {
+    let result = async {
+        mutation::validate("imap.send", p)?;
+        call_inner("imap.send", p, phase).await
+    }
+    .await;
+    phase.queued_result(result)
+}
+
+async fn call_inner(method: &str, p: &Value, phase: &mut SendPhase) -> Result<Value> {
     match tokio::time::timeout(CALL_BUDGET, async {
         let resolved = resolve_account(p, method).await?;
-        execute(method, &resolved, &sent).await
+        execute(method, &resolved, phase).await
     })
     .await
     {
         Ok(result) => result,
-        Err(_) if sent.load(std::sync::atomic::Ordering::SeqCst) => Ok(
+        Err(_) if *phase == SendPhase::Accepted => Ok(
             json!({"sent":true,"warning":"Sent, but the copy for the Sent folder could not be saved"}),
         ),
         Err(_) if matches!(method, "smtp.send" | "imap.send") => Err("smtp_delivery_unknown"),
@@ -669,7 +679,7 @@ fn unsafe_fetch(command: &str) -> bool {
         .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
         .any(|part| matches!(part, "RFC822" | "RFC822.TEXT" | "BODY"))
 }
-async fn execute(method: &str, p: &Value, sent: &std::sync::atomic::AtomicBool) -> Result<Value> {
+async fn execute(method: &str, p: &Value, phase: &mut SendPhase) -> Result<Value> {
     credentials(p)?;
     if matches!(
         method,
@@ -694,7 +704,7 @@ async fn execute(method: &str, p: &Value, sent: &std::sync::atomic::AtomicBool) 
             | "imap.deleteDraft"
             | "imap.send"
     ) {
-        return mutation::call(method, p, sent).await;
+        return mutation::call(method, p, phase).await;
     }
     // Validate the entire batch and envelope before opening any socket.
     credentials(p)?;
@@ -746,7 +756,7 @@ async fn execute(method: &str, p: &Value, sent: &std::sync::atomic::AtomicBool) 
         return Err("invalid_params");
     }
     if method == "smtp.send" {
-        return send(p).await;
+        return send(p, phase).await;
     }
     if !matches!(method, "imap.request" | "imap.append" | "imap.check") {
         return Err("method_not_found");
@@ -831,26 +841,41 @@ fn inbox_status(data: &[u8]) -> Result<(u64, String)> {
         .ok_or("imap_invalid_response")?;
     Ok((unseen, STANDARD.encode(status.trim_end())))
 }
-async fn smtp_response(w: &mut Wire, wanted: u16) -> Result<()> {
+async fn smtp_reply_code(w: &mut Wire) -> Result<u16> {
     let mut total = 0;
+    let mut first = None;
     loop {
-        let l = line(w).await?;
-        total += l.len();
-        if total > 65536 || l.len() < 5 {
+        let line = line(w).await?;
+        total += line.len();
+        let reply = line.strip_suffix(b"\r\n").ok_or("smtp_invalid_response")?;
+        if total > 65536
+            || reply.len() < 3
+            || !reply[..3].iter().all(u8::is_ascii_digit)
+            || reply[3..]
+                .iter()
+                .any(|b| b.is_ascii_control() && *b != b'\t')
+        {
             return Err("smtp_invalid_response");
         }
-        let code = std::str::from_utf8(&l[..3])
-            .ok()
-            .and_then(|s| s.parse::<u16>().ok())
-            .ok_or("smtp_invalid_response")?;
-        if code != wanted {
-            return Err("smtp_command_failed");
+        let code = u16::from(reply[0] - b'0') * 100
+            + u16::from(reply[1] - b'0') * 10
+            + u16::from(reply[2] - b'0');
+        if first.get_or_insert(code) != &code {
+            return Err("smtp_invalid_response");
         }
-        match l[3] {
-            b' ' => return Ok(()),
-            b'-' => {}
+        match reply.get(3) {
+            None | Some(b' ') => return Ok(code),
+            Some(b'-') => {}
             _ => return Err("smtp_invalid_response"),
         }
+    }
+}
+
+async fn smtp_response(w: &mut Wire, wanted: u16) -> Result<()> {
+    if smtp_reply_code(w).await? == wanted {
+        Ok(())
+    } else {
+        Err("smtp_command_failed")
     }
 }
 async fn smtp_cmd(w: &mut Wire, cmd: &str, code: u16) -> Result<()> {
@@ -881,7 +906,7 @@ fn smtp_data(body: &[u8]) -> Result<Vec<u8>> {
     encoded.extend_from_slice(b".\r\n");
     Ok(encoded)
 }
-async fn send(p: &Value) -> Result<Value> {
+async fn send(p: &Value, phase: &mut SendPhase) -> Result<Value> {
     let body = STANDARD
         .decode(string(p, "body")?)
         .map_err(|_| "invalid_params")?;
@@ -929,13 +954,20 @@ async fn send(p: &Value) -> Result<Value> {
     }
     smtp_cmd(&mut w, "DATA", 354).await?;
     // After DATA starts, a failed final reply cannot prove the message was not delivered.
+    *phase = SendPhase::AwaitingReply;
     write(&mut w, &encoded)
         .await
         .map_err(|_| "smtp_delivery_unknown")?;
-    smtp_response(&mut w, 250)
-        .await
-        .map_err(|_| "smtp_delivery_unknown")?;
-    Ok(json!({"sent":true}))
+    match smtp_reply_code(&mut w).await {
+        Ok(250) => Ok(json!({"sent":true})),
+        Ok(400..=599) => {
+            // A complete negative completion reply after the final dot refuses
+            // this message. Preserve the existing direct SMTP RPC error code.
+            *phase = SendPhase::NotSent;
+            Err("smtp_delivery_unknown")
+        }
+        _ => Err("smtp_delivery_unknown"),
+    }
 }
 #[cfg(test)]
 mod tests;

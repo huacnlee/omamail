@@ -297,6 +297,24 @@ async fn sequential_requests_reuse_authenticated_connection() {
     server.await.unwrap();
 }
 #[tokio::test]
+async fn outlook_graph_preflight_fails_before_submission() {
+    // The IMAP adapter selects consumer Graph for this account, but Graph
+    // refuses the missing account identifier before token lookup or its POST.
+    let mut p = params(1);
+    p["oauth"] = json!(true);
+    p["settings"]["send"] = json!("graph");
+    p["raw"] = json!(
+        base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(b"From: sender@example.org\r\nTo: one@example.org\r\n\r\nhello")
+    );
+    assert_eq!(call("imap.send", &p).await, Err("invalid_params"));
+    assert_eq!(
+        send_queued(&p, &mut SendPhase::default()).await,
+        Err("outbox_send_refused")
+    );
+}
+
+#[tokio::test]
 async fn smtp_native_submission_dot_stuffs_and_never_retries() {
     let (listener, port) = server().await;
     let server = tokio::spawn(async move {
