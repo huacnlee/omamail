@@ -26,6 +26,7 @@ import { Header } from "./Header";
 import { EdgeSwipeBack, MobileNavBar, MobileToolbar } from "./MobileNav";
 import { migrateLegacyMailClient, startLaunchLinks } from "./launch";
 import { bodyFor, LIST, listWidthFor, modeFor, SIDEBAR, sidebarVisible, sidebarWidthFor, type BodyState } from "./layout";
+import { useMenuBar } from "./menuBar";
 import { animateNextLayout } from "./motion";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { hidesOnClose } from "./windowFocus";
@@ -46,6 +47,7 @@ export interface ShellProps {
 export function Shell(props: ShellProps) {
   persistPrefs();
   useKeyRouter();
+  useMenuBar();
   rememberMailboxChoice();
   void loadAccounts();
   // Stored settings (appearance, undo window, list paging) apply from the

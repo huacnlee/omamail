@@ -14,6 +14,7 @@ Everything follows from that:
 - Every binding lives in one table, `BINDINGS` in `src/keys/keymap.ts`. Nothing else describes a key. The shortcut sheet (`src/shell/ShortcutHelp.tsx`) and the status-bar hints render from that table.
 - `src/keys/router.ts` binds the keys that are live in the current context through NSH's `keymap.bind`, and runs what was pressed by id. Features answer an id with `registerCommand` from `src/keys/commands.ts`; the router itself answers the navigation ids no feature claims.
 - `Escape` is a binding like any other, not a field's own key handler, so it does not depend on who holds the focus.
+- The application menu (`src/shell/menuBar.ts`, the macOS menu bar) lists the same commands with their keys and runs them through the router (`runLive`). An item is enabled exactly when the router binds its key right now (`liveBindings`): AppKit's menus would otherwise take a bare letter typed into a field. Only the keys that walk a popup's own rows (`OFF_MENU`) stay off it.
 
 ## The contexts
 
@@ -265,8 +266,9 @@ A mouse with a back button takes the same step `Escape` takes — `goBack()`, so
 1. Add a row to `BINDINGS` in `src/keys/keymap.ts`. Name the contexts it means something in — that is the guard, and there is no other. A `display` string is how the sheet shows a range instead of enumerating every key.
 2. Answer its id with `registerCommand(id, ({ slot }) => ...)` from `src/keys/commands.ts`, in the feature that owns the action, or in `SHELL` in `src/keys/router.ts` when it is navigation. `slot` is which of the row's keys fired, which is how a row of several keys tells them apart — read it, never parse the sequence.
 3. Add the row to the table above. `node scripts/check-keys.ts` fails if you forget.
+4. Give it an item in `src/shell/menuBar.ts` (`command(label, id)`) under the menu people would look in. `src/shell/menuBar.test.ts` fails if a row is missing.
 
-That is all. The shortcut sheet and the status hints pick it up on their own.
+The shortcut sheet and the status hints pick it up on their own.
 
 ## Not here
 
