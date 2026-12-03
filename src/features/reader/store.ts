@@ -5,8 +5,8 @@
 // the backend methods and params those send.
 //
 // Nothing here fetches a sender's resource itself. Remote pictures go through
-// `public.image` (the backend's public-host worker); every message shows its
-// pictures, and everything that reaches the body is data the backend prepared.
+// `public.image` (the backend's public-host worker) only after the person
+// chooses to load them. The body receives data prepared by the backend.
 import { batch, cleanup, computed, effect, openUrl, signal, untracked } from "nsh";
 import { Backend } from "omamail-native";
 import { app } from "../../app/store";
@@ -121,7 +121,8 @@ function hydrate(raw: any): Partial<ReaderSummary> {
 
 // ------------------------------------------------------------------ state
 
-const openId = signal("");
+const openTarget = signal({ id: "", accountId: "", sourceId: "" });
+const openId = computed(() => openTarget().id);
 const detail = signal<Partial<ReaderSummary> | null>(null);
 const loading = signal(false);
 const painted = signal(false);
@@ -153,6 +154,7 @@ const threadDrafts = signal<ThreadDraft[]>([]);
 
 let serial = 0;
 let live = false;
+let remoteApprovalPending = false;
 let markedRead = false;
 let cancelCurrent: (() => void) | null = null;
 const requestPrefix = String(Date.now()) + "-" + String(Math.random()).slice(2);
@@ -179,10 +181,18 @@ const summaryOf = computed<ReaderSummary | null>(() => {
 
 /** Where the open message lives: the account and the id its provider uses. */
 function owner() {
-  const id = untracked(() => openId());
-  const found = listStore.ownerOf(id);
-  const account = untracked(() => app.accounts()).find((a) => a.id === found.accountId) ?? null;
-  return { id, accountId: found.accountId, sourceId: found.sourceId, provider: account?.provider ?? "", email: account?.email ?? "" };
+  const target = untracked(() => openTarget());
+  const account = untracked(() => app.accounts()).find((a) => a.id === target.accountId) ?? null;
+  return { ...target, provider: account?.provider ?? "", email: account?.email ?? "" };
+}
+
+function selectionStillOpen() {
+  return untracked(() => {
+    const id = app.selectedId();
+    const selected = listStore.ownerOf(id);
+    const open = openTarget();
+    return id !== "" && id === open.id && selected.accountId === open.accountId && selected.sourceId === open.sourceId;
+  });
 }
 
 function note(text: string) {
@@ -208,6 +218,7 @@ function readerOptions() {
 // ------------------------------------------------------------------ opening
 
 function reset() {
+  remoteApprovalPending = false;
   batch(() => {
     detail.set(null);
     loading.set(false);
@@ -223,7 +234,7 @@ function reset() {
     unsubscribe.set(Unsub.empty());
     unsubscribing.set(false);
     unsubscribeDone.set("");
-    remoteAllowed.set(true);
+    remoteAllowed.set(false);
     remoteData.set({});
     remoteLoading.set(false);
     remoteFailed.set(0);
@@ -240,14 +251,16 @@ function reset() {
   stopImages();
 }
 
-function open(id: string) {
+function open(id: string, target = listStore.ownerOf(id)) {
   serial++;
   live = false;
   markedRead = false;
   if (cancelCurrent) cancelCurrent();
   cancelCurrent = null;
-  openId.set(id);
-  reset();
+  batch(() => {
+    openTarget.set({ id, ...target });
+    reset();
+  });
   if (id === "") return;
   const at = owner();
   if (at.accountId === "" || at.sourceId === "") {
@@ -380,6 +393,7 @@ function adopt(ready: Rendered, allowedAtRead: boolean) {
 }
 
 function applyRendered(ready: Rendered) {
+  remoteApprovalPending = false;
   const previous = untracked(() => render());
   if (previous && ready.revision !== "" && ready.revision === previous.revision) return;
   batch(() => {
@@ -399,18 +413,20 @@ function renderSource() {
   const at = owner();
   const mine = serial;
   const rendering = ++renderSerial;
+  const failed = () => {
+    if (mine !== serial || rendering !== renderSerial) return;
+    if (remoteApprovalPending) {
+      remoteApprovalPending = false;
+      remoteAllowed.set(false);
+    }
+    note("Could not prepare this message for display");
+  };
   call<any>("reader.render", { accountId: at.accountId, id: at.sourceId, readerKey: key, now: Date.now(), options: readerOptions() })
     .then((result) => {
       if (mine !== serial || rendering !== renderSerial) return;
-      if (!result || !result.nativeRender) {
-        note("Could not prepare this message for display");
-        return;
-      }
-      applyRendered(rendered(result.nativeRender));
-    }, () => {
-      if (mine !== serial || rendering !== renderSerial) return;
-      note("Could not prepare this message for display");
-    });
+      if (result?.nativeRender) applyRendered(rendered(result.nativeRender));
+      else failed();
+    }, failed);
 }
 
 // ------------------------------------------------------------------ remote images
@@ -451,11 +467,12 @@ function schedulePaint() {
 
 function prepareRemoteImages() {
   const ready = untracked(() => render());
-  if (!untracked(() => remoteAllowed()) || untracked(() => remoteLoading()) || !ready) return;
+  if (!untracked(() => remoteAllowed()) || untracked(() => remoteLoading()) || !ready || !selectionStillOpen()) return;
   const have = untracked(() => remoteData());
   const pending = ready.remoteImageSources.filter((source, i, all) => !attempted[source] && !have[source] && all.indexOf(source) === i);
   if (pending.length === 0) return;
   const mine = ++imageSerial;
+  const current = () => mine === imageSerial && selectionStillOpen();
   remoteLoading.set(true);
   paintWait = PAINT_MIN;
   const fail = (source: string, reason: string) => {
@@ -463,7 +480,7 @@ function prepareRemoteImages() {
     console.warn(`omamail: remote image ${source} not loaded: ${reason}`);
   };
   const next = () => {
-    if (mine !== imageSerial) return;
+    if (!current()) return;
     const source = pending.shift();
     if (source === undefined) {
       remoteLoading.set(false);
@@ -474,7 +491,7 @@ function prepareRemoteImages() {
     }
     attempted[source] = true;
     call<any>("public.image", { url: source }).then((result) => {
-      if (mine !== imageSerial) return;
+      if (!current()) return;
       const data = String(result?.data ?? "");
       if (Html.isRasterDataImage(data)) {
         remoteData.set({ ...untracked(() => remoteData()), [source]: data });
@@ -485,12 +502,20 @@ function prepareRemoteImages() {
       }
       next();
     }, (problem) => {
-      if (mine !== imageSerial) return;
+      if (!current()) return;
       fail(source, String((problem as Error)?.message ?? problem));
       next();
     });
   };
   next();
+}
+
+/** Permission applies only while this message is open. */
+function showMessageImages() {
+  if (pinned || untracked(() => remoteAllowed()) || untracked(() => readerKey()) === "" || !selectionStillOpen()) return;
+  remoteApprovalPending = true;
+  remoteAllowed.set(true);
+  renderSource();
 }
 
 /** One picture for a plain-text marker or the viewer: bytes already here, or
@@ -1135,7 +1160,7 @@ const shownImages = computed<string[]>(() => {
 /** The blocked pictures of the body actually on screen. */
 const blockedCount = computed(() => {
   const ready = render();
-  if (!ready) return 0;
+  if (!ready || pinned || ready.remoteImages === 0) return 0;
   return shownMode() === "reader" ? ready.reader?.blockedImages ?? 0 : ready.remoteImages;
 });
 
@@ -1164,8 +1189,12 @@ export function useReader() {
   void readerPrefs.load();
   effect(() => {
     const id = app.selectedId();
+    const target = listStore.ownerOf(id);
     untracked(() => {
-      if (!pinned && id !== openId()) open(id);
+      const current = openTarget();
+      if (!pinned && (id !== current.id || (id !== "" && (target.accountId !== current.accountId || target.sourceId !== current.sourceId)))) {
+        open(id, target);
+      }
     });
   });
   // A new message starts its own reconcile; the invitation arriving (or
@@ -1210,7 +1239,7 @@ export function previewMessage(id: string, resource: any) {
   serial++;
   live = false;
   markedRead = true;
-  openId.set(id);
+  openTarget.set({ id, ...listStore.ownerOf(id) });
   reset();
   // Read under the policy in force, so nothing asks to be rendered again.
   apply(resource, false, untracked(() => remoteAllowed()), serial);
@@ -1239,6 +1268,7 @@ export const reader = {
   canOpenOnWeb,
   forceRich: () => forceRich.set(true),
   // Pictures
+  showMessageImages,
   displayImage,
   attachmentImage,
   savePicture,
@@ -1273,7 +1303,10 @@ export const reader = {
   compose: composeFrom,
   // What the assistant found in the message (the assistant feature sets them).
   /** The open message's account and the id its provider uses. */
-  owner: computed(() => listStore.ownerOf(openId())),
+  owner: computed(() => {
+    const { accountId, sourceId } = openTarget();
+    return { accountId, sourceId };
+  }),
   /** The body as plain text (what an AI look reads beside the subject). */
   bodyText: () => body().text,
   /** The message came from a mailing list (it offers an unsubscribe). */
@@ -1291,7 +1324,6 @@ export const reader = {
   /** Reopens the message (the error's Try again). */
   retry() {
     const id = untracked(() => openId());
-    openId.set("");
     open(id);
   },
 };

@@ -325,7 +325,7 @@ The three are named rather than iconed, because no drawing distinguishes them an
 
 Notices form a stack with one shared component contract. A notice explains a condition and may expose one immediate action, or two when they are narrower and wider answers to the same question: an invitation offers its replies side by side. Structured content such as an invitation is a card because it adds actions and relationships not represented by ordinary prose; routine message metadata is not boxed merely to create visual variety.
 
-Remote images load as the message opens; while they are fetched the reader says "Loading images...", and pictures that fail are counted in a notice rather than silently missing. Neither notice may compete with the message.
+Remote images wait for **Show images** on the open message. A notice explains that fetching them can reveal the open. While they are fetched the reader says "Loading images...", and pictures that fail are counted in a notice. These notices stay secondary to the message.
 
 Bottom actions remain attached to the reader rather than the body scroll. They are available at a stable location and correspond to the current selected message. Destructive actions use the semantic danger role and an accurate label.
 
