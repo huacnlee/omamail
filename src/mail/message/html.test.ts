@@ -96,7 +96,10 @@ test("the serializer keeps structure and drops every value it does not name", ()
     ),
   );
   const out = html.toHtml(tree);
-  expect(out).toBe("<div><p>Hello <b>you</b></p>no link<a href=\"https://example.com/x\">link</a>plain</div>");
+  // Centring is the one value that leaves, as a checked box around the paragraph.
+  expect(out).toBe(
+    "<div><div><omamail-box align=\"center\"><p>Hello <b>you</b></p></omamail-box></div>no link<a href=\"https://example.com/x\">link</a>plain</div>",
+  );
 });
 
 test("text cannot become markup on the way out", () => {
@@ -275,9 +278,9 @@ test("a row of captioned pictures keeps its columns and alignment, borderless", 
   expect(out.endsWith("Chair</td></tr></table>")).toBe(true);
 });
 
-test("a lone centred picture stays centred; a row with prose or nested tables reads as blocks", () => {
+test("a lone centred picture is a centred box; a row with prose or nested tables reads as blocks", () => {
   const logo = el("table", {}, el("tr", {}, el("td", { style: "text-align: center" }, el("img", { src: tinyPng, alt: "Logo", width: "40" }))));
-  expect(html.toHtml(root(logo))).toBe('<table><tr><td align="center"><img src="' + tinyPng + '" alt="Logo" width="40"></td></tr></table>');
+  expect(html.toHtml(root(logo))).toBe('<div><omamail-box align="center"><div><img src="' + tinyPng + '" alt="Logo" width="40"></div></omamail-box></div>');
   const long = "A long story paragraph that is far too long to be a caption under a product picture in a grid.";
   const story = el("table", {}, el("tr", {},
     el("td", {}, el("img", { src: tinyPng, alt: "a" }), long),
@@ -315,4 +318,84 @@ test("html: bare web addresses in prose become links, anchors stay as sent", () 
   expect(out).not.toContain('href="http://10.0.0.1');
   // No anchor inside an anchor.
   expect(out).toContain('<a href="https://example.com/b">https://example.com/c</a>');
+});
+
+test("the sender's backgrounds and centring leave as boxes with checked values only", () => {
+  // As the sanitizer leaves a painted 640 wide card: a flattened table, centred.
+  const button = el("div", { bgcolor: "#e74c3c", style: "border-radius:4px;padding:12px 28px", "data-table": "" },
+    el("a", { href: "https://shop.example.com/" }, "Shop"));
+  const card = el("div", { bgcolor: "#FFF", align: "center", width: "640", "data-table": "" },
+    el("div", { style: "background-color: rgb(29, 42, 68); padding: 24px; color: #ffffff", align: "center" }, "Winter Sale"),
+    el("div", { align: "center" }, el("p", {}, "Up to 40% off"), button),
+  );
+  const out = html.toHtml(root(el("body", { bgcolor: "#1d2a44" }, card)));
+  // The page: dark, white text on it.
+  expect(out.startsWith('<div><omamail-box bg="#1d2a44" fg="#ffffff">')).toBe(true);
+  // The card: white, placed in the middle at its width; dark text on it.
+  expect(out.includes('<omamail-box bg="#ffffff" fg="#1a1a1a" place="center" width="640" table="">')).toBe(true);
+  // The header: the sender's white on its navy, centred, padded.
+  expect(out.includes('<omamail-box bg="#1d2a44" fg="#ffffff" align="center" padding="24 24 24 24"><div>Winter Sale</div></omamail-box></div><div><omamail-box align="center">')).toBe(true);
+  // Centred text without a colour of its own: only its alignment changes.
+  expect(out.includes('<omamail-box align="center"><div><p>Up to 40% off</p>')).toBe(true);
+  // The button shrinks to its label in the middle of the centred text; as a
+  // table, it starts its own text over from the attribute's centring.
+  expect(out.includes('<omamail-box bg="#e74c3c" fg="#ffffff" align="left" place="center" padding="12 28 12 28" radius="4" table="">')).toBe(true);
+});
+
+test("a row of stories, each a picture with its heading and text, keeps its columns", () => {
+  const story = (name: string) => el("td", { valign: "top" }, el("img", { src: tinyPng, alt: name, width: "280" }),
+    el("h3", {}, name + " guide"), el("p", {}, "Five routes for short days."));
+  const out = html.toHtml(root(el("table", {}, el("tr", {}, story("Winter"), story("Gear")))));
+  expect(out.startsWith('<table><tr><td><img src="' + tinyPng + '" alt="Winter" width="280"><p><b>Winter guide</b></p>')).toBe(true);
+  expect(out.endsWith("<p>Five routes for short days.</p></td></tr></table>")).toBe(true);
+  // Four stories, or a story with a long article, read as blocks.
+  const four = el("table", {}, el("tr", {}, story("A"), story("B"), story("C"), story("D")));
+  expect(html.toHtml(root(four)).startsWith("<div>")).toBe(true);
+  const article = el("td", {}, el("img", { src: tinyPng, alt: "x" }), el("p", {}, "word ".repeat(60)));
+  expect(html.toHtml(root(el("table", {}, el("tr", {}, story("A"), article)))).startsWith("<div>")).toBe(true);
+});
+
+test("a card centred by an align attribute sits in the middle, its text back at the start", () => {
+  // The newsletter: a page-wide grey table, a cell centring a 600 wide white card.
+  const card = el("div", { bgcolor: "#ffffff", width: "600", "data-table": "" },
+    el("div", { align: "center" }, "Logo"), el("h3", {}, "Winter trail guide"));
+  const page = el("div", { bgcolor: "#eeeeee", width: "100%", "data-table": "" }, el("div", { align: "center" }, card));
+  const out = html.toHtml(root(page));
+  // The page fills the width (no table mark), so the card has room to be centred in.
+  expect(out.startsWith('<div><omamail-box bg="#eeeeee" fg="#1a1a1a"><div>')).toBe(true);
+  expect(out.includes('<omamail-box bg="#ffffff" align="left" place="center" width="600" table="">')).toBe(true);
+  // Its own centred cell stays centred; the heading is at the start again, as Chrome draws it.
+  expect(out.includes('<omamail-box align="center"><div>Logo</div></omamail-box></div><h3>Winter trail guide</h3>')).toBe(true);
+  // `text-align` passes into a table, as CSS does: the card keeps it and is not placed.
+  const styled = html.toHtml(root(el("div", { style: "text-align:center" }, el("div", { bgcolor: "#ffffff", width: "600", "data-table": "" }, "Hi"))));
+  expect(styled.includes('<omamail-box bg="#ffffff" fg="#1a1a1a" width="600" table="">')).toBe(true);
+});
+
+test("a painted band in a centred card fills the card, as a block does", () => {
+  const band = el("div", { bgcolor: "#1d2a44", align: "center", style: "padding:24px;color:#ffffff" }, "Winter Sale");
+  const card = el("div", { bgcolor: "#ffffff", align: "center", width: "640", "data-table": "" }, band);
+  const out = html.toHtml(root(el("center", {}, card)));
+  expect(out.includes('<omamail-box bg="#1d2a44" fg="#ffffff" align="center" padding="24 24 24 24"><div>Winter Sale</div>')).toBe(true);
+  expect(out.includes('place="center" padding="24')).toBe(false);
+});
+
+test("sender colours are checked: no url, no unreadable text, nothing inside a link or a data cell", () => {
+  expect(html.cssColor("#abc")).toBe("#aabbcc");
+  expect(html.cssColor("RGB(255, 0, 10)")).toBe("#ff000a");
+  expect(html.cssColor("rgba(0,0,0,0)")).toBe("");
+  expect(html.cssColor("url(https://tracker.example/x)")).toBe("");
+  expect(html.cssColor("expression(alert(1))")).toBe("");
+  expect(html.cssColor("WhiteSmoke")).toBe("#f5f5f5");
+  // Grey on grey reads badly: dark text instead.
+  expect(html.readableOn("#eeeeee", "#dddddd")).toBe("#1a1a1a");
+  expect(html.readableOn("#eeeeee", "#333333")).toBe("#333333");
+  const tracked = el("div", { style: "background:url(https://tracker.example/x) #fff" }, "Hi");
+  expect(html.toHtml(root(tracked))).toBe('<div><omamail-box bg="#ffffff" fg="#1a1a1a"><div>Hi</div></omamail-box></div>');
+  const linked = el("a", { href: "https://example.com/" }, el("div", { bgcolor: "#ff0000" }, "Go"));
+  expect(html.toHtml(root(linked)).includes("omamail-box")).toBe(false);
+  const data = el("table", {}, el("tr", {}, el("th", {}, "Item"), el("th", {}, "Price")),
+    el("tr", {}, el("td", {}, el("p", { align: "center", bgcolor: "#ff0000" }, "Tea")), el("td", {}, "$3")));
+  expect(html.toHtml(root(data)).includes("omamail-box")).toBe(false);
+  // Text colours are only taken on a sender's background: on the theme's they are the theme's.
+  expect(html.toHtml(root(el("p", { style: "color:#777777" }, "Footer")))).toBe("<p>Footer</p>");
 });

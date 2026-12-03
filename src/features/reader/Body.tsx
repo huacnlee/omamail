@@ -7,7 +7,15 @@
 // bytes already here, links are only reported (`onLinkPress`), and what a link
 // may be was decided by the serializer and is checked again where it opens.
 import { computed, Image, Text, View } from "nsh";
-import { TextView, type TextViewImage, type TextViewRef, type TextViewStyles } from "../../ui";
+import {
+  TextView,
+  type TextViewClasses,
+  type TextViewCustomNode,
+  type TextViewDocument,
+  type TextViewImage,
+  type TextViewRef,
+  type TextViewStyles,
+} from "../../ui";
 import { Icon, TEXT, cx, scaled } from "../../ui";
 import * as Html from "../../mail/message/html";
 import { readerPrefs } from "./prefs";
@@ -79,7 +87,7 @@ function naturalImageBox(image: TextViewImage): { width?: number; aspectRatio?: 
 }
 
 /** A picture the body may draw: raster bytes already here, nothing else. */
-function BodyImage(props: { image: TextViewImage; column: number }) {
+function BodyImage(props: { image: TextViewImage; column: number; align?: string }) {
   return (
     <If
       when={Html.isRasterDataImage(props.image.src)}
@@ -93,9 +101,147 @@ function BodyImage(props: { image: TextViewImage; column: number }) {
       <Image
         src={props.image.src}
         accessibilityLabel={props.image.alt || "Image"}
-        style={{ ...bodyImageBox(props.image, props.column), maxWidth: "100%" }}
+        style={{
+          ...bodyImageBox(props.image, props.column),
+          maxWidth: "100%",
+          // A picture of its own line in a centred box sits in the middle, as text does.
+          alignSelf: props.align === "center" ? "center" : props.align === "right" ? "flex-end" : undefined,
+        }}
       />
     </If>
+  );
+}
+
+/** The sender's boxes, which `toHtml` writes as `<omamail-box>`. */
+const BOX_EXTENSIONS = [{ name: "box", tag: Html.BOX_TAG }];
+
+/** What the body's text views share, nested boxes included. */
+interface BodyText {
+  classes: TextViewClasses;
+  styles: TextViewStyles;
+  column: number;
+  /** The alignment around: what a picture of its own line follows. */
+  align?: "left" | "center" | "right";
+  onLink: (url: string) => void;
+  onSelection?: (text: string) => void;
+}
+
+function points(value: string | undefined): number[] {
+  return String(value ?? "")
+    .split(" ")
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v) && v >= 0);
+}
+
+/** A colour `toHtml` checked: `#rrggbb`, nothing else. */
+function boxColor(value: string | undefined): string | undefined {
+  return /^#[0-9a-f]{6}$/.test(String(value ?? "")) ? value : undefined;
+}
+
+/** The node's blocks: an element of its own line has blocks, one inside text only inline content. */
+function boxDocument(node: TextViewCustomNode): TextViewDocument {
+  if (node.children && node.children.length > 0) return { blocks: node.children };
+  if (node.content && node.content.length > 0) return { blocks: [{ type: "paragraph", content: node.content }] };
+  return { blocks: node.text ? [{ type: "paragraph", content: [{ type: "text", text: node.text }] }] : [] };
+}
+
+/**
+ * A box of the sender's (`<omamail-box>`): its background, padding and
+ * corners, its width, centred when the sender centred it, and its text in
+ * the colour and alignment `toHtml` worked out, as a browser draws it.
+ */
+function BodyBox(props: { node: TextViewCustomNode; text: BodyText }) {
+  const a = props.node.attributes ?? {};
+  const bg = boxColor(a.bg);
+  const fg = boxColor(a.fg);
+  // A box names only what changes: colour and alignment pass on from the box around.
+  const own: BodyText["align"] = a.align === "center" || a.align === "right" || a.align === "left" ? a.align : undefined;
+  const align = own ?? props.text.align;
+  const pad = points(a.padding);
+  const width = points(a.width)[0] ?? 0;
+  const radius = points(a.radius)[0] ?? 0;
+  const place = a.place === "center" ? "center" : a.table !== undefined ? "flex-start" : "stretch";
+  const textStyle = { ...(fg ? { color: fg } : {}), ...(own ? { textAlign: own } : {}) };
+  const styles = computed<TextViewStyles>(() => {
+    const s = props.text.styles;
+    return {
+      ...s,
+      root: [s.root, textStyle],
+      paragraph: [s.paragraph, textStyle],
+      heading: [s.heading, textStyle],
+      listItem: [s.listItem, textStyle],
+      link: fg ? [s.link, { color: fg }] : s.link,
+    };
+  });
+  // Read on use, not once: the body measures its column after the first
+  // frame (80 until then), and the zoom changes the styles.
+  const text: BodyText = {
+    get classes() {
+      return props.text.classes;
+    },
+    get styles() {
+      return styles();
+    },
+    get column() {
+      const around = props.text.column;
+      return (width > 0 ? Math.min(width, around) : around) - (pad[1] ?? 0) - (pad[3] ?? 0);
+    },
+    align,
+    get onLink() {
+      return props.text.onLink;
+    },
+    get onSelection() {
+      return props.text.onSelection;
+    },
+  };
+  return (
+    <View
+      style={{
+        backgroundColor: bg,
+        paddingTop: pad[0] ?? 0,
+        paddingRight: pad[1] ?? 0,
+        paddingBottom: pad[2] ?? 0,
+        paddingLeft: pad[3] ?? 0,
+        borderRadius: radius,
+        alignSelf: place,
+        width: width > 0 ? width : undefined,
+        maxWidth: "100%",
+      }}
+    >
+      <BodyTextView document={boxDocument(props.node)} text={text} />
+    </View>
+  );
+}
+
+/** One text view of the body: the whole message, or a box of the sender's inside it. */
+function BodyTextView(props: {
+  html?: string;
+  document?: TextViewDocument;
+  text: BodyText;
+  testID?: string;
+  textRef?: (ref: TextViewRef) => void;
+}) {
+  return (
+    <TextView
+      testID={props.testID}
+      html={props.html}
+      document={props.document}
+      selectable
+      links="report"
+      classes={props.text.classes}
+      styles={props.text.styles}
+      extensions={BOX_EXTENSIONS}
+      renderCustom={(node) => <BodyBox node={node} text={props.text} />}
+      renderImage={(image) => <BodyImage image={image} column={props.text.column} align={props.text.align} />}
+      onLinkPress={(e) => props.text.onLink(e.url)}
+      onImagePress={(e) => {
+        // Numbered as the viewer numbers the body's pictures.
+        const at = reader.shownImages().indexOf(e.image.src);
+        if (at >= 0) props.text.onLink(Html.imageLink(at + 1));
+      }}
+      onSelectionChange={(e) => props.text.onSelection?.(e.text)}
+      ref={(ref) => props.textRef?.(ref)}
+    />
   );
 }
 
@@ -186,22 +332,11 @@ export function Body(props: BodyProps) {
       <If
         when={mode() === "plain"}
         else={
-          <TextView
+          <BodyTextView
             testID="message-body-text"
             html={html()}
-            selectable
-            links="report"
-            classes={classes()}
-            styles={styles()}
-            renderImage={(image) => <BodyImage image={image} column={measure()} />}
-            onLinkPress={(e) => props.onLink(e.url)}
-            onImagePress={(e) => {
-              // Numbered as the viewer numbers the body's pictures.
-              const at = reader.shownImages().indexOf(e.image.src);
-              if (at >= 0) props.onLink(Html.imageLink(at + 1));
-            }}
-            onSelectionChange={(e) => props.onSelection?.(e.text)}
-            ref={(ref) => props.textRef?.(ref)}
+            text={{ classes: classes(), styles: styles(), column: measure(), onLink: props.onLink, onSelection: props.onSelection }}
+            textRef={props.textRef}
           />
         }
       >

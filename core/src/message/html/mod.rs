@@ -96,12 +96,40 @@ pub fn grid(n: &Node) -> bool {
         .count()
         >= 2
 }
-fn as_block(n: &mut Node) {
+/// A layout table or one of its cells as a block. It keeps what draws it:
+/// its style, its centring, and its background (only there when colours are
+/// kept); a painted table also its width and that it was a table, which
+/// Original sizes the painted box by.
+fn as_block(n: &mut Node, centring: bool) {
     let style = n.attr("style").to_owned();
+    // Backgrounds and centring both belong to the reader layout; without it
+    // (signature import, the migration oracle) a block keeps only its style.
+    let bg = if centring {
+        n.attr("bgcolor").to_owned()
+    } else {
+        String::new()
+    };
+    let centred = centring && re!(r"(?i)^\s*center\b").is_match(n.attr("align"));
+    let painted = centring && painted(n);
+    let width = n.attr("width").to_owned();
+    let table = n.name == "table" || n.has("data-table");
     n.name = "div".into();
     n.attrs.clear();
     if !style.is_empty() {
         n.set("style", &style)
+    }
+    if !bg.is_empty() {
+        n.set("bgcolor", &bg)
+    }
+    // A table's `align` places the table, which only shows when it is painted.
+    if centred && (!table || painted) {
+        n.set("align", "center")
+    }
+    if painted && table {
+        if !width.is_empty() {
+            n.set("width", &width)
+        }
+        n.set("data-table", "")
     }
 }
 /// A centred cell that holds one picture (a logo, a banner, a button), with
@@ -142,6 +170,11 @@ fn as_centred_table(n: &mut Node) {
 /// Images in `n`, or `None` when it holds anything but pictures, links and
 /// inline text (a block, a list, a nested table): a cell of a picture grid.
 fn picture_content(n: &Node) -> Option<usize> {
+    cell_content(n, false)
+}
+/// Images in `n` when it holds only pictures, links, inline text and, with
+/// `headings`, headings: what a picture grid's or a story row's cell holds.
+fn cell_content(n: &Node, headings: bool) -> Option<usize> {
     let mut count = 0;
     for c in &n.children {
         if c.kind == "text" {
@@ -150,11 +183,40 @@ fn picture_content(n: &Node) -> Option<usize> {
         match c.name.as_str() {
             "img" => count += 1,
             "a" | "span" | "b" | "strong" | "i" | "em" | "small" | "font" | "br" | "p" | "div"
-            | "center" => count += picture_content(c)?,
+            | "center" => count += cell_content(c, headings)?,
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if headings => {
+                count += cell_content(c, headings)?
+            }
             _ => return None,
         }
     }
     Some(count)
+}
+/// Text a story cell may carry under its picture: a heading and a line or two.
+const STORY_TEXT_LIMIT: usize = 240;
+/// A row of two or three stories side by side, each a picture with its
+/// heading and a short text (a newsletter's story row). A browser keeps
+/// them as columns, so Original does; Reading mode reads them in turn.
+fn story_row(n: &Node) -> bool {
+    if n.name != "tr" {
+        return false;
+    }
+    let mut stories = 0;
+    for c in &n.children {
+        if c.kind == "text" {
+            continue;
+        }
+        if !matches!(c.name.as_str(), "td" | "th") {
+            return false;
+        }
+        let text = decode(&text_of(c)).trim().chars().count();
+        match cell_content(c, true) {
+            Some(0) if text == 0 => {}
+            Some(n) if n > 0 && text <= STORY_TEXT_LIMIT => stories += 1,
+            _ => return false,
+        }
+    }
+    (2..=3).contains(&stories)
 }
 /// A row of two or more pictures side by side, each with at most a short
 /// caption (a product grid's row; blank spacer cells aside).
@@ -195,12 +257,56 @@ fn as_picture_table(n: &mut Node) {
     *n = Node::element("table");
     n.children = vec![row];
 }
-fn flatten_parts(n: &mut Node) {
+fn painted(n: &Node) -> bool {
+    !n.attr("bgcolor").is_empty()
+        || declarations(n.attr("style"))
+            .iter()
+            .any(|(k, _)| k == "background" || k == "background-color")
+}
+/// A one-cell table whose cell is painted (a button, a badge): the painted
+/// box is the table's, as wide as the table and no wider, so the cell takes
+/// the table's width and is marked as a table when it becomes a block.
+fn painted_button(table: &mut Node) {
+    let mut r = vec![];
+    rows(table, &mut r);
+    let one_cell = r.len() == 1
+        && r[0]
+            .children
+            .iter()
+            .filter(|c| matches!(c.name.as_str(), "td" | "th"))
+            .count()
+            == 1;
+    if !one_cell || painted(table) {
+        return;
+    }
+    let width = table.attr("width").to_owned();
+    fn cell(n: &mut Node) -> Option<&mut Node> {
+        for c in &mut n.children {
+            if c.kind == "text" || c.name == "table" {
+                continue;
+            }
+            if matches!(c.name.as_str(), "td" | "th") {
+                return Some(c);
+            }
+            if let Some(found) = cell(c) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    if let Some(c) = cell(table).filter(|c| painted(c)) {
+        c.set("data-table", "");
+        if !width.is_empty() && !c.has("width") {
+            c.set("width", &width)
+        }
+    }
+}
+fn flatten_parts(n: &mut Node, centring: bool) {
     for c in &mut n.children {
         if c.kind == "text" || c.name == "table" {
             continue;
         }
-        if picture_row(c) {
+        if picture_row(c) || (centring && story_row(c)) {
             as_picture_table(c);
             continue;
         }
@@ -208,26 +314,27 @@ fn flatten_parts(n: &mut Node) {
             as_centred_table(c);
             continue;
         }
-        flatten_parts(c);
+        flatten_parts(c, centring);
         if table_part(&c.name) {
-            as_block(c)
+            as_block(c, centring)
         }
     }
 }
-fn flatten_tables(n: &mut Node, limit: usize, depth: usize) {
+fn flatten_tables(n: &mut Node, limit: usize, depth: usize, centring: bool) {
     for c in &mut n.children {
         if c.kind == "text" {
             continue;
         }
         if c.name != "table" {
-            flatten_tables(c, limit, depth);
+            flatten_tables(c, limit, depth, centring);
             continue;
         }
         let keep = depth < limit && grid(c);
-        flatten_tables(c, limit, depth + usize::from(keep));
+        flatten_tables(c, limit, depth + usize::from(keep), centring);
         if !keep {
-            flatten_parts(c);
-            as_block(c)
+            painted_button(c);
+            flatten_parts(c, centring);
+            as_block(c, centring)
         }
     }
 }
@@ -290,8 +397,9 @@ fn resource(n: &str) -> bool {
             | "cite"
     )
 }
-fn clean_attrs(n: &mut Node, colors: bool, styles: Vec<(String, String)>) {
-    let centre = !matches!(n.name.as_str(), "td" | "th");
+fn clean_attrs(n: &mut Node, keep: Keep, styles: Vec<(String, String)>) {
+    let colors = keep.colors;
+    let uncentre = !keep.centring && !matches!(n.name.as_str(), "td" | "th");
     let mut seen = HashSet::new();
     let is_img = n.name == "img";
     let is_link = n.name == "a";
@@ -301,11 +409,11 @@ fn clean_attrs(n: &mut Node, colors: bool, styles: Vec<(String, String)>) {
             && !(a.name.ends_with(":href") || (a.name == "href" && !is_link))
             && !(a.name == "src" && !is_img)
             && !(colour_attr(&a.name) && !colors)
-            && !re!(r"^on[a-z]+$").is_match(&a.name)
-            && !(a.name == "href" && !safe_href(a.value.as_deref().unwrap_or("")))
-            && !(centre
+            && !(uncentre
                 && a.name == "align"
                 && re!(r"(?i)^center\b").is_match(a.value.as_deref().unwrap_or("")))
+            && !re!(r"^on[a-z]+$").is_match(&a.name)
+            && !(a.name == "href" && !safe_href(a.value.as_deref().unwrap_or("")))
             && seen.insert(a.name.clone())
     });
     if n.has("style") {
@@ -313,7 +421,7 @@ fn clean_attrs(n: &mut Node, colors: bool, styles: Vec<(String, String)>) {
             .into_iter()
             .filter(|(k, v)| {
                 !(!colors && colour_style(k))
-                    && !(centre && k == "text-align" && re!(r"(?i)^center\b").is_match(v))
+                    && !(uncentre && k == "text-align" && re!(r"(?i)^center\b").is_match(v))
                     && !v.to_ascii_lowercase().contains("url")
                     && !v.contains('\\')
             })
@@ -466,7 +574,16 @@ impl<'a> Images<'a> {
         }
     }
 }
-fn clean(n: &mut Node, images: &mut Images<'_>, colors: bool) {
+/// What of the sender's look the sanitized document keeps.
+#[derive(Clone, Copy)]
+struct Keep {
+    /// Colours and backgrounds (`keepColors`).
+    colors: bool,
+    /// Centring of blocks; cells always keep theirs. Off only for the
+    /// migration oracle (`dropCentring`), which predates it.
+    centring: bool,
+}
+fn clean(n: &mut Node, images: &mut Images<'_>, keep: Keep) {
     let mut kept = vec![];
     for mut c in std::mem::take(&mut n.children) {
         if c.kind == "text" {
@@ -477,7 +594,11 @@ fn clean(n: &mut Node, images: &mut Images<'_>, colors: bool) {
             continue;
         }
         if c.name == "center" {
-            c.name = "div".into()
+            // A `<center>` centres what it holds, as `align="center"` does.
+            c.name = "div".into();
+            if keep.centring && !c.has("align") {
+                c.set("align", "center")
+            }
         }
         let styles = declarations(c.attr("style"));
         if !tree::void(&c.name) && hidden(&styles) {
@@ -507,11 +628,11 @@ fn clean(n: &mut Node, images: &mut Images<'_>, colors: bool) {
                 c.set("dir", &value.trim().to_ascii_lowercase())
             }
         }
-        clean_attrs(&mut c, colors, styles);
+        clean_attrs(&mut c, keep, styles);
         if c.name == "img" && !images.keep(&mut c) {
             continue;
         }
-        clean(&mut c, images, colors);
+        clean(&mut c, images, keep);
         if c.children.iter().any(|c| c.name == "img") {
             let styles = declarations(c.attr("style"))
                 .into_iter()
@@ -673,12 +794,17 @@ pub fn sanitize(source: &str, options: &Value) -> Result<Value, &'static str> {
         Value::Null
     };
     let mut images = Images::new(options);
-    clean(&mut root, &mut images, options["keepColors"] == true);
+    let keep = Keep {
+        colors: options["keepColors"] == true,
+        centring: options["dropCentring"] != true,
+    };
+    clean(&mut root, &mut images, keep);
     if options["keepTables"] != true {
         flatten_tables(
             &mut root,
             bounded_option(options, "keepTableDepth", 2, 128),
             0,
+            keep.centring,
         )
     }
     collapse(&mut root);
