@@ -12,3 +12,4 @@ Required when touching native IMAP/SMTP transport, IMAP parsing, listing, paging
 - Use `UID EXPUNGE`, never bare `EXPUNGE`, which also deletes messages marked by other clients.
 - IDs are `<uid>:<folder>`; UIDs alone collide across folders.
 - Discover folders with LIST and SPECIAL-USE; do not guess localized/provider-specific names.
+- IMAP and Outlook folder moves, including archive and trash, do not offer Undo in the toast. The moved messages have destination UIDs, and the move result does not carry them. Undo is available for flag changes on the same IDs.

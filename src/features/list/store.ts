@@ -12,7 +12,7 @@ import { app, type AccountRef } from "../../app/store";
 import { call, on } from "../../backend/client";
 import { labelIdOfMailbox } from "../../mail/labels";
 import {
-  capabilitiesOf, clientFor, createClient, errorCode, sentenceFor, isSignedOut, mailboxQuery, providerName, setProviderContext, unreadQuery,
+  canUndoWithOriginalIds, capabilitiesOf, clientFor, createClient, errorCode, sentenceFor, isSignedOut, mailboxQuery, providerName, setProviderContext, unreadQuery,
   watchListsMessages, webMessageUrlAllowed, type MailClient, type ProviderContext,
 } from "../../mail/list/providers";
 import * as M from "../../mail/listModel";
@@ -372,6 +372,7 @@ effect(() => {
 
 interface Pending {
   accountId: string;
+  provider: string;
   /** The acted rows as they were, with the ids the merged list gives them. */
   rows: Summary[];
   /** The account's whole list before the action, in its own ids: where restored rows go. */
@@ -433,7 +434,8 @@ export function act(action: string, ids?: readonly string[], options: ActOptions
   const label = M.actionLabel(action, (target) => options.labelName || target);
   // The rows as they were, for undo and restore; the rows that will leave.
   const before: Pending[] = groups.map((g) => ({
-    accountId: g.accountId, rows: M.summariesById(list, g.ids), all: untracked(() => sourceOf(g.accountId)).rows.slice(),
+    accountId: g.accountId, provider: accountById(g.accountId)!.provider,
+    rows: M.summariesById(list, g.ids), all: untracked(() => sourceOf(g.accountId)).rows.slice(),
   }));
   const leaving: string[] = [];
   for (const group of before) {
@@ -564,7 +566,7 @@ function offerUndo(action: string, label: string, before: Pending[], count: numb
   const text = count > 1 ? M.batchNote(count, label) : label;
   app.setNotice(text);
   const inverse = M.inverseAction(action);
-  if (inverse === "") {
+  if (inverse === "" || !canUndoWithOriginalIds(action, before.map((group) => group.provider))) {
     toast({ title: text, kind: "success" });
     return;
   }
