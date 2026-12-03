@@ -48,10 +48,19 @@ fn refuses_nonpublic_and_transition_addresses() {
     assert!(checked_addresses(vec![]).is_err());
     assert!(
         checked_addresses(vec![
+            "127.0.0.1".parse().unwrap(),
+            "fd00::1".parse().unwrap()
+        ])
+        .is_err()
+    );
+    // A private answer next to a public one is dropped, never connected to.
+    assert_eq!(
+        checked_addresses(vec![
             "8.8.8.8".parse().unwrap(),
             "127.0.0.1".parse().unwrap()
         ])
-        .is_err()
+        .unwrap(),
+        vec!["8.8.8.8:0".parse::<std::net::SocketAddr>().unwrap()]
     );
     assert_eq!(
         checked_addresses(vec!["8.8.8.8".parse().unwrap()]).unwrap()[0],
@@ -69,12 +78,13 @@ fn fake_ip_proxy_answers_pass_but_literals_do_not() {
         );
     }
     assert!(checked_addresses(vec!["198.51.100.1".parse().unwrap()]).is_err());
-    assert!(
+    assert_eq!(
         checked_addresses(vec![
             "198.18.0.9".parse().unwrap(),
             "192.168.1.1".parse().unwrap()
         ])
-        .is_err()
+        .unwrap(),
+        vec!["198.18.0.9:0".parse::<std::net::SocketAddr>().unwrap()]
     );
     // With IPv6 enabled the proxy also answers from a unique-local range;
     // that twin is dropped and the fake IPv4 answer is used.
@@ -86,26 +96,42 @@ fn fake_ip_proxy_answers_pass_but_literals_do_not() {
         .unwrap(),
         vec!["198.18.0.9:0".parse::<std::net::SocketAddr>().unwrap()]
     );
-    // A unique-local answer alone, or next to a real public one, is still refused.
+    // A unique-local answer alone is refused; next to a usable one it is dropped.
     assert!(checked_addresses(vec!["fdfe:dcba:9876::5".parse().unwrap()]).is_err());
-    assert!(
-        checked_addresses(vec![
-            "8.8.8.8".parse().unwrap(),
-            "fd00::1".parse().unwrap()
-        ])
-        .is_err()
-    );
-    // Any other private answer next to a fake one still refuses the lookup.
-    assert!(
+    assert_eq!(
         checked_addresses(vec![
             "198.18.0.9".parse().unwrap(),
             "fdfe:dcba:9876::5".parse().unwrap(),
             "10.0.0.1".parse().unwrap()
         ])
-        .is_err()
+        .unwrap(),
+        vec!["198.18.0.9:0".parse::<std::net::SocketAddr>().unwrap()]
     );
     assert_eq!(
         parse_url("https://198.18.0.9/a.png", false),
+        Err("public_destination_refused")
+    );
+}
+
+#[test]
+fn nat64_answers_for_public_hosts_pass_but_literals_do_not() {
+    // An iPhone on an IPv6-only cellular network gets DNS64 answers.
+    assert_eq!(
+        checked_addresses(vec!["64:ff9b::808:808".parse().unwrap()]).unwrap(),
+        vec![
+            "[64:ff9b::808:808]:0"
+                .parse::<std::net::SocketAddr>()
+                .unwrap()
+        ]
+    );
+    for ip in ["64:ff9b::7f00:1", "64:ff9b::a00:1", "64:ff9b:1::808:808"] {
+        assert!(
+            checked_addresses(vec![ip.parse().unwrap()]).is_err(),
+            "{ip}"
+        );
+    }
+    assert_eq!(
+        parse_url("https://[64:ff9b::808:808]/", false),
         Err("public_destination_refused")
     );
 }
@@ -907,8 +933,10 @@ struct RefusingResolver;
 impl reqwest::dns::Resolve for RefusingResolver {
     fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
         Box::pin(async {
-            Err(Box::new(std::io::Error::other("public_destination_refused"))
-                as Box<dyn std::error::Error + Send + Sync>)
+            Err(
+                Box::new(std::io::Error::other("public_destination_refused"))
+                    as Box<dyn std::error::Error + Send + Sync>,
+            )
         })
     }
 }

@@ -33,19 +33,39 @@ impl Resolve for PublicResolver {
     }
 }
 
-fn checked_addresses(mut ips: Vec<IpAddr>) -> Result<Vec<SocketAddr>, &'static str> {
-    // With IPv6 on, a fake-IP proxy (Clash/mihomo on a phone) pairs each fake
-    // IPv4 answer with a fake IPv6 one from a unique-local range, such as
-    // fdfe:dcba:9876::/64. That twin is the proxy's, not the sender's: drop it
-    // and connect through the fake IPv4 answer, which the proxy routes by name.
-    // Only the twin goes; any other private answer still refuses the lookup.
-    if ips.iter().any(|ip| is_fake_ip(*ip)) {
-        ips.retain(|ip| !is_unique_local_v6(*ip));
-    }
-    if ips.is_empty() || ips.iter().any(|ip| !is_public(*ip) && !is_fake_ip(*ip)) {
+fn checked_addresses(ips: Vec<IpAddr>) -> Result<Vec<SocketAddr>, &'static str> {
+    // Only checked addresses are handed to the connector, so an answer that is
+    // not routable to the public internet is dropped rather than failing the
+    // whole lookup: phones commonly return a mix (a fake-IP proxy's IPv4 next
+    // to its unique-local IPv6 twin, or a NAT64-synthesized answer next to a
+    // real one). The lookup is refused only when nothing usable remains.
+    let fake = ips.iter().any(|ip| is_fake_ip(*ip));
+    let usable: Vec<SocketAddr> = ips
+        .into_iter()
+        .filter(|ip| is_public(*ip) || (fake && is_fake_ip(*ip)) || is_public_nat64(*ip))
+        .map(|ip| SocketAddr::new(ip, 0))
+        .collect();
+    if usable.is_empty() {
         return Err("public_destination_refused");
     }
-    Ok(ips.into_iter().map(|ip| SocketAddr::new(ip, 0)).collect())
+    Ok(usable)
+}
+
+/// An address an IPv6-only network (iPhone on cellular, DNS64) synthesized
+/// for a public IPv4 host, in the well-known prefix 64:ff9b::/96. The gateway
+/// only translates it to the embedded IPv4, so it is as public as that is.
+/// Only a resolver answer may use it; a literal in a URL is still refused.
+fn is_public_nat64(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] && {
+                let o = v6.octets();
+                is_public(IpAddr::from([o[12], o[13], o[14], o[15]]))
+            }
+        }
+        _ => false,
+    }
 }
 
 /// The RFC 2544 benchmarking block, 198.18.0.0/15. Fake-IP proxies (Clash,
@@ -55,11 +75,6 @@ fn checked_addresses(mut ips: Vec<IpAddr>) -> Result<Vec<SocketAddr>, &'static s
 /// is still refused by `is_public`, since no proxy maps it back to a name.
 fn is_fake_ip(ip: IpAddr) -> bool {
     matches!(ip, IpAddr::V4(ip) if ip.octets()[0] == 198 && matches!(ip.octets()[1], 18 | 19))
-}
-
-/// fc00::/7, where fake-IP proxies hand out their IPv6 answers.
-fn is_unique_local_v6(ip: IpAddr) -> bool {
-    matches!(ip, IpAddr::V6(ip) if (ip.segments()[0] & 0xfe00) == 0xfc00)
 }
 
 /// Conservative global-unicast policy, including transition mechanisms that
