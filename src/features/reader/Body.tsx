@@ -327,7 +327,7 @@ export function Body(props: BodyProps) {
       onSelectionChange={(e) => props.onSelection(e.text)}
       selectionMenu={props.onReply ? [
         { label: "Reply", onSelect: () => props.onReply?.("reply") },
-        { label: "Reply all", onSelect: () => props.onReply?.("replyAll") },
+        { label: "Reply All", onSelect: () => props.onReply?.("replyAll") },
       ] : undefined}
       style={{ marginLeft: offset(), width: measure(), direction: direction() === "rtl" ? "rtl" : "ltr" }}
     >

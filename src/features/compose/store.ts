@@ -543,6 +543,7 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
     if (draftSignal().draftKey !== key || !openedSignal()) return;
     cancelQuoteRead = undefined;
   }
+  // Keep any text the user typed while the original was loading.
   const prepared = placeBody(summary, quoteOriginal ? body || undefined : selection, draftSignal().body);
   if (d.mode === "forward" && d.originalAttachments.length > 0) loadForwardAttachments();
   await prepared;
