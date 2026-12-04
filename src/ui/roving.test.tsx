@@ -23,3 +23,13 @@ test("a move's focus-out before its focus-in (macOS's order) is no leaving: the 
   await app.wait(200);
   expect(app.texts()).toContain("Bound: yes");
 });
+
+test("a selection made elsewhere while the focus is in the list moves the focus to it: one active row", async () => {
+  const app = await open(APP, { width: 480, height: 320 });
+  await app.press("id:in");
+  await app.waitFor("Bound: yes");
+  await app.press("id:open-c");
+  await app.waitFor("Open: c");
+  await app.waitFor("Focused: c");
+  expect(app.texts()).toContain("Bound: yes");
+});
