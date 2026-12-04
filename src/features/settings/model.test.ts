@@ -9,6 +9,7 @@ test("stored settings are read through their own rules", () => {
     notifyNewMail: "Off",
     oauthPort: 80,
     undoSendSeconds: "75",
+    quoteOriginalOnReply: false,
     heavyMessageRendering: "Always render",
     suggestEvents: "yes",
   });
@@ -18,6 +19,8 @@ test("stored settings are read through their own rules", () => {
   expect(read.notifyNewMail).toBe("Off");
   expect(read.oauthPort).toBe(9481);
   expect(read.undoSendSeconds).toBe(60);
+  expect(read.quoteOriginalOnReply).toBe(false);
+  expect(Model.normalizeSettings({}).quoteOriginalOnReply).toBe(true);
   expect(read.heavyMessageRendering).toBe(Model.HEAVY_ALWAYS);
   expect(read.suggestEvents).toBe(false);
 });

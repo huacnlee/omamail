@@ -13,15 +13,28 @@ import { MovePicker } from "../../mailbox";
 import { verifyM365Account } from "../../../mail/providers/m365-check";
 import { runner } from "../../assistant/service";
 import { Reader } from "../index";
+import { settings } from "../../settings/store";
+import { QuoteOriginalRow } from "../../settings/sections";
+import { openCompose } from "../../compose/store";
+import { RESOURCE } from "../fixtures/sample";
 import { reader } from "../store";
+
+function replyFromList() {
+  openCompose({
+    accountId: "jane@example.com",
+    replyTo: { accountId: "jane@example.com", messageId: "m2", mode: "reply", summary: RESOURCE.nativeSummary },
+  });
+}
 
 mount(() => {
   Omarchy.followSystem();
   const compact = signal(false);
   const sampleSelection = signal<string | null>(null);
+  const writingControls = signal(false);
+  void Storage.getItem("harness.writing").then((value) => writingControls.set(value === "1"));
   void Storage.getItem("harness.selection").then(sampleSelection.set);
   void Storage.getItem("harness.compact").then((v) => compact.set(v === "1"));
-  void Storage.getItem("harness.provider").then((provider) => {
+  void Promise.all([Storage.getItem("harness.provider"), settings.load()]).then(([provider]) => {
     app.setAccounts([{ id: "jane@example.com", email: "jane@example.com", provider: provider || "gmail", label: "Jane" }]);
     app.openAccount("jane@example.com");
     app.select("m1");
@@ -36,6 +49,14 @@ mount(() => {
         <>
           <Reader onBack={compact() ? () => app.select("") : undefined} />
           <MovePicker />
+          <If when={writingControls()}>
+            <QuoteOriginalRow />
+            <Button label="Reply from list" onPress={replyFromList} />
+            <Button label="Replace a pending reply" onPress={() => {
+              replyFromList();
+              openCompose({ subject: "Replacement" });
+            }} />
+          </If>
           <If when={sampleSelection() !== null}>
             <Button label="Select sample passage" onPress={() => reader.setBodySelection(sampleSelection() ?? "")} />
           </If>

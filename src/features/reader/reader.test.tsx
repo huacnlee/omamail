@@ -109,7 +109,10 @@ test("the mode picker switches the body and remembers the choice", async () => {
 
 for (const action of ["Reply", "Reply all"]) {
   test(action + " quotes only the selected passage", async () => {
-    const { app, log } = await openReader({ "harness.selection": "Reading" });
+    const { app, log } = await openReader({
+      "harness.selection": "Reading",
+      "omamail.settings": JSON.stringify({ quoteOriginalOnReply: action === "Reply" }),
+    });
     await app.press("label:Select sample passage");
     await app.press("label:" + action);
     const request = () => log.find((entry) => entry.method === "message.composeText");
@@ -118,9 +121,20 @@ for (const action of ["Reply", "Reply all"]) {
   });
 }
 
-test("a reply without a selection passes no quoted body", async () => {
+test("a reply without a selection quotes the original by default", async () => {
   const { app, log } = await openReader();
   await app.waitFor("text:Reading body");
+  await app.press("label:Reply");
+  const request = () => log.find((entry) => entry.method === "message.composeText");
+  await app.waitUntil(() => request() !== undefined);
+  expect(request()?.params.body).toBe("Plain body");
+  expect(request()?.params.summary.subject).toBe("Quarterly report");
+});
+
+test("turning off the Writing switch opens replies without a quote", async () => {
+  const { app, log } = await openReader({ "harness.writing": "1" });
+  await app.waitFor("text:Reading body");
+  await app.press("id:settings-quote-original");
   await app.press("label:Reply");
   const request = () => log.find((entry) => entry.method === "message.composeText");
   await app.waitUntil(() => request() !== undefined);
@@ -128,8 +142,35 @@ test("a reply without a selection passes no quoted body", async () => {
   expect(request()?.params.summary.subject).toBe("Quarterly report");
 });
 
+test("replying from a list summary loads the original for the default quote", async () => {
+  const { app, log } = await openReader({ "harness.writing": "1" });
+  await app.press("label:Reply from list");
+  const request = () => log.find((entry) => entry.method === "message.composeText");
+  await app.waitUntil(() => request() !== undefined);
+  const original = log.find((entry) => entry.method === "reader.open" && entry.params.id === "m2");
+  expect(original?.params).toMatchObject({
+    accountId: "jane@example.com", cacheOnly: false, options: { allowRemoteImages: false },
+  });
+  expect(typeof original?.params.now).toBe("number");
+  expect(request()?.params.body).toBe("Plain body");
+});
+
+test("a reply replaced during the original read cannot quote into the next draft", async () => {
+  const { app, log } = await openReader({ "harness.writing": "1" });
+  await app.press("label:Replace a pending reply");
+  const original = () => log.find((entry) => entry.method === "reader.open" && entry.params.id === "m2");
+  await app.waitUntil(() => original() !== undefined);
+  await app.waitUntil(() => log.some((entry) => entry.method === "message.composeText"));
+  expect(log.some((entry) => entry.method === "reader.cancel" &&
+    entry.params.requestId === original()?.params.requestId)).toBe(true);
+  expect(log.filter((entry) => entry.method === "message.composeText").map((entry) => entry.params.body)).toEqual([undefined]);
+});
+
 test("forward uses the complete message body even when text is selected", async () => {
-  const { app, log } = await openReader({ "harness.selection": "Reading" });
+  const { app, log } = await openReader({
+    "harness.selection": "Reading",
+    "omamail.settings": JSON.stringify({ quoteOriginalOnReply: false }),
+  });
   await app.press("label:Select sample passage");
   await app.press("label:Forward");
   const request = () => log.find((entry) => entry.method === "message.composeText");

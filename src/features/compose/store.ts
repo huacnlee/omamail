@@ -104,6 +104,7 @@ const windowedSignal = signal(false);
 const focusRequestSignal = signal(0);
 
 let composeTextSerial = 0;
+let cancelQuoteRead: (() => void) | undefined;
 let forwardLoadSerial = 0;
 const sendSession = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
 let sendSequence = 0;
@@ -138,8 +139,8 @@ export const compose = {
     const host = composeHost();
     return host.aliasesFor(d.accountId).map((alias) => ({ accountId: d.accountId, email: alias.email, displayName: alias.displayName ?? "" }));
   }),
-  /** Sending is held while forwarded originals are still loading or failed. */
-  canSend: computed(() => openedSignal() && !forwardLoadingSignal() && forwardErrorSignal() === "" && !attachingSignal() && draftSignal().fromEmail !== ""),
+  /** Hold sending until the draft and any forwarded attachments are ready. */
+  canSend: computed(() => openedSignal() && !busySignal() && !forwardLoadingSignal() && forwardErrorSignal() === "" && !attachingSignal() && draftSignal().fromEmail !== ""),
   /** Why Send is held for want of a sender, or "" (the other holds show their own state). */
   sendBlockedReason: computed(() => {
     if (!openedSignal() || draftSignal().fromEmail !== "") return "";
@@ -278,14 +279,14 @@ function placeBody(summary: any, quotedText: string | undefined, prefix = "") {
     params.summary = summary;
     if (quotedText !== undefined) params.body = quotedText;
   }
-  call<{ body?: string; quote?: string; replySubject?: string }>("message.composeText", params).then(
+  return call<{ body?: string; quote?: string; replySubject?: string }>("message.composeText", params).then(
     (result) => {
       const now = draftSignal();
       if (serial !== composeTextSerial || account !== now.accountId || !openedSignal()) return;
       if (now.body !== previous || now.bodyWasEdited !== previouslyEdited) return;
       const placed = prefix + String(result?.body || "");
       const patch: Partial<ComposeDraft> = { bodyQuote: String(result?.quote || ""), placedBody: placed, body: placed };
-      if (summary && Draft.isReply(now.mode) && now.subject === previousSubject) {
+      if (summary && Draft.isReply(now.mode) && now.subject === previousSubject && previousSubject === String(summary.subject || "")) {
         patch.subject = String(result?.replySubject || previousSubject);
       }
       draftSignal.set({ ...now, ...patch });
@@ -327,7 +328,10 @@ function clearCurrent(forgetAttachments: boolean) {
   const d = draftSignal();
   composeTextSerial++;
   forwardLoadSerial++;
+  cancelQuoteRead?.();
+  cancelQuoteRead = undefined;
   batch(() => {
+    busySignal.set(false);
     draftSignal.set(Draft.emptyDraft());
     forwardLoadingSignal.set(false);
     forwardErrorSignal.set("");
@@ -467,7 +471,11 @@ async function reopenSavedDraft(accountId: string, messageId: string) {
 async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, accountId: string) {
   const key = draftSignal().draftKey;
   let summary = reply.summary;
-  let body = String(reply.body ?? "");
+  const selected = reply.mode === "forward" ? undefined : reply.selectedText;
+  const selection = selected?.trim() ? selected : undefined;
+  const quoteOriginal = reply.mode === "forward" ||
+    (selection === undefined && (composeHost().quoteOriginalOnReply?.() ?? true));
+  let body = reply.body;
   let attachments = Array.isArray(reply.attachments) ? reply.attachments : [];
   if (!summary) {
     const host = composeHost();
@@ -485,7 +493,7 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
       if (draftSignal().draftKey === key) fail(String((error as Error)?.message || "That message could not be read"));
       return;
     } finally {
-      busySignal.set(false);
+      if (draftSignal().draftKey === key) busySignal.set(false);
     }
     if (draftSignal().draftKey !== key || !openedSignal()) return;
   }
@@ -513,10 +521,32 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
   if (!d.fromWasChosen) d.fromEmail = "";
   draftSignal.set(d);
   ensureFrom();
-  const selected = reply.selectedText;
-  const quote = selected?.trim() ? selected : undefined;
-  placeBody(summary, d.mode === "forward" ? body : quote);
+  // A list row has a summary but no body. Read the original only when this
+  // draft needs it, without opening it in the reader or loading remote images.
+  if (reply.mode !== "forward" && quoteOriginal && body === undefined) {
+    const requestId = "compose-" + key;
+    cancelQuoteRead = () => { void call("reader.cancel", { accountId, requestId }).catch(() => {}); };
+    busySignal.set(true);
+    try {
+      const original = await call<any>("reader.open", {
+        accountId,
+        id: Draft.sourceIdOf(reply.messageId),
+        requestId,
+        now: Date.now(),
+        cacheOnly: false,
+        options: { allowRemoteImages: false },
+      });
+      body = original?.nativeRender?.plainText?.text ?? original?.nativeContent?.body?.text;
+    } catch (error) {
+      if (draftSignal().draftKey === key) fail(String((error as Error)?.message || "That message could not be read"));
+    }
+    if (draftSignal().draftKey !== key || !openedSignal()) return;
+    cancelQuoteRead = undefined;
+  }
+  const prepared = placeBody(summary, quoteOriginal ? body || undefined : selection, draftSignal().body);
   if (d.mode === "forward" && d.originalAttachments.length > 0) loadForwardAttachments();
+  await prepared;
+  if (draftSignal().draftKey === key) busySignal.set(false);
 }
 
 function readParts(accountId: string, messageId: string, listed: any[]) {

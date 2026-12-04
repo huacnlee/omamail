@@ -1061,7 +1061,7 @@ function composeFrom(mode: "reply" | "replyAll" | "forward" | "draft") {
     accountId: at.accountId,
     replyTo: {
       accountId: at.accountId, messageId: at.sourceId, mode,
-      summary: untracked(() => summaryOf()), body: untracked(() => body()).text,
+      summary: untracked(summaryOf), body: untracked(() => painted() ? body().text : undefined),
       attachments: untracked(() => attachments()),
       selectedText: selectedBodyText,
     },
