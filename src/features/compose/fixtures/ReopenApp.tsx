@@ -87,6 +87,7 @@ function Harness() {
         <Button testID="fail-file" label="Fail the file" onPress={() => failFile()} />
         <Button testID="from-jane" label="Send from Jane" onPress={() => chooseFrom({ accountId: JANE.id, email: JANE.email, displayName: "Jane Doe" })} />
         <Button testID="attach-note" label="Attach a note" onPress={() => update({ draftAttachments: [...compose.draft().draftAttachments, NOTE] })} />
+        <Button testID="forward-row" label="Forward from the list" onPress={() => openCompose({ accountId: SAM.id, replyTo: { accountId: SAM.id, messageId: "9", mode: "forward", summary: { subject: "Row subject", from: { name: "Sam Roe", email: SAM.email } } } })} />
         <Button testID="reopen" label="Continue editing" onPress={() => openCompose({ accountId: SAM.id, draftId: DRAFT_ID })} />
       </View>
       <View class="flex-1">

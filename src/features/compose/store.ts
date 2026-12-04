@@ -467,7 +467,9 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
   let summary = reply.summary;
   let body = String(reply.body ?? "");
   let attachments = Array.isArray(reply.attachments) ? reply.attachments : [];
-  if (!summary) {
+  // A list row's summary has headers only: without the body the quote and the
+  // forwarded files would be empty, so the message is read first.
+  if (!summary || reply.body === undefined) {
     const host = composeHost();
     if (!host.readMessage) {
       fail("That message could not be read");
@@ -679,7 +681,7 @@ export function saveAndLeave(force = false) {
     return;
   }
   const saved = Draft.snapshot(d);
-  const revision = saveRecovery(saved);
+  let revision = saveRecovery(saved);
   // Detach: close (or reopen what was held) without forgetting the files the save needs.
   clearCurrent(false);
   const held = interruptedSignal();
@@ -689,13 +691,13 @@ export function saveAndLeave(force = false) {
   } else {
     close();
     // close() cleared recovery; the record must hold this draft until the save lands.
-    saveRecovery(saved);
+    revision = saveRecovery(saved);
   }
   saveProviderDraft(Draft.fieldsForDraft(saved)).then(
     (result) => {
       owned(saved.draftAttachments);
       if (openedSignal() || parkedSignal().length > 0) scheduleRecovery();
-      else clearRecovery(revision + 1);
+      else clearRecovery(revision);
       const warning = String(result?.warning || "");
       toast({ title: warning === "" ? "Draft saved" : warning, kind: warning === "" ? "success" : "warning", id: "draft-saved" });
     },

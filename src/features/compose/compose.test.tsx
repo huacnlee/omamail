@@ -126,6 +126,21 @@ test("Back on a changed draft asks; Save draft saves through its mailbox", async
   expect(saved[0]!.params.accountId).toBe("jane@example.com");
 });
 
+test("A saved draft clears crash recovery, so it does not reopen on the next launch", async () => {
+  const recovery = { record: { version: 1, active: false } as any };
+  const { app } = await start(recovery);
+  await app.press("id:new-message");
+  await app.waitFor("id:compose");
+  await app.type("id:compose-subject", "Saved already");
+  await app.press("id:compose-back");
+  await app.waitFor("Save this draft?");
+  await app.press("id:compose-exit-save");
+  await app.waitFor("Draft saved", { timeout: 3000 });
+  // The write behind the toast is queued; give it a bounded moment to land.
+  for (let i = 0; i < 40 && recovery.record.active !== false; i++) await new Promise((r) => setTimeout(r, 25));
+  expect(recovery.record.active).toBe(false);
+});
+
 test("A recovered draft reopens after the accounts load", async () => {
   const draft = { draftKey: "k1", mode: "new", accountId: "jane@example.com", to: "ann@example.net, ", subject: "Recovered", body: "Kept", userModified: true };
   const { app } = await start({ record: { version: 1, active: true, returnView: "list", draft, parked: [] } });
