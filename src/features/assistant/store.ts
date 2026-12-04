@@ -11,6 +11,8 @@ import { host } from "./host";
 import { app } from "../../app/store";
 import { agentAvailable, answerAgent, askAgent, askAgentDraft, askAgentMany, cancelContext, contextBusy, contextError, diagnose, runner } from "./service";
 import { aiSettings } from "./settings";
+import { ownedIds } from "../../mail/unified";
+import { toast } from "../../ui";
 
 export type DockTarget =
   | { kind: "mail"; accountId: string; ids: string[]; subject: string }
@@ -171,7 +173,9 @@ export const assistant = {
 
   /** Opens the dock about one message. `id` may be a unified id. */
   openFor(id: string, subject: string, accountId: string, restore?: () => void) {
-    const target: DockTarget = { kind: "mail", accountId: String(accountId || ""), ids: [String(id || "")], subject: String(subject || "") };
+    const owned = ownedIds([String(id || "")], accountId);
+    if (!owned) return;
+    const target: DockTarget = { kind: "mail", accountId: owned.accountId, ids: owned.ids, subject: String(subject || "") };
     const before = targetSignal();
     batch(() => {
       if (!before || before.kind !== "mail" || before.accountId !== target.accountId || before.ids.join("\n") !== target.ids.join("\n")) {
@@ -183,13 +187,19 @@ export const assistant = {
     });
     assistant.show(restore);
   },
-  /** Opens the dock about several messages from one mailbox. */
+  /** Opens the dock about several messages from one mailbox. Ids may be
+   * unified ids; a selection spanning mailboxes is refused. */
   openForSelection(ids: string[], accountId: string, restore?: () => void) {
+    const owned = ownedIds(ids, accountId);
+    if (!owned) {
+      toast({ title: "Select messages from one mailbox at a time", kind: "error" });
+      return;
+    }
     batch(() => {
       resetConversationView();
       input.set("");
       pending.clear();
-      targetSignal.set({ kind: "mail", accountId: String(accountId || ""), ids: ids.map(String), subject: pluralizeMessages(ids.length) });
+      targetSignal.set({ kind: "mail", accountId: owned.accountId, ids: owned.ids, subject: pluralizeMessages(owned.ids.length) });
     });
     assistant.show(restore);
   },

@@ -76,3 +76,18 @@ test("all-of-them answers", () => {
   expect(u.totalUnread([{ unread: 2 }, { unread: -1 }, { unread: 3 }])).toBe(5);
   expect(u.everyMailboxCan([{ archive: true }, { archive: false }], "archive")).toBe(false);
 });
+
+test("ownedIds splits unified ids into one mailbox and refuses a mix", () => {
+  const A = "imap:ada@example.com";
+  const B = "imap:bob@example.com";
+  // All mailboxes: no current account, the ids name theirs.
+  expect(u.ownedIds([u.unifiedId(A, "m1")], "")).toEqual({ accountId: A, ids: ["m1"] });
+  expect(u.ownedIds([u.unifiedId(A, "m1"), u.unifiedId(A, "m2")], "")).toEqual({ accountId: A, ids: ["m1", "m2"] });
+  // A selection across mailboxes is never sent under one account.
+  expect(u.ownedIds([u.unifiedId(A, "m1"), u.unifiedId(B, "m2")], A)).toBe(null);
+  expect(u.ownedIds([u.unifiedId(B, "m2"), "m1"], A)).toBe(null);
+  // One mailbox's own view: plain ids belong to the current account.
+  expect(u.ownedIds(["m1", "m2"], A)).toEqual({ accountId: A, ids: ["m1", "m2"] });
+  expect(u.ownedIds(["m1"], "")).toBe(null);
+  expect(u.ownedIds([], A)).toBe(null);
+});
