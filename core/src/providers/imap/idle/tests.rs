@@ -500,3 +500,21 @@ fn only_numbered_exists_expunge_and_fetch_are_changes() {
         Err("mail_connection_closed")
     );
 }
+#[tokio::test]
+async fn idle_status_text_with_braces_is_not_a_literal() {
+    let (a, mut b) = tokio::io::duplex(4096);
+    b.write_all(b"* OK Keepalive {30}\r\n* 3 EXISTS\r\n")
+        .await
+        .unwrap();
+    let mut w: Wire = BufReader::new(Box::new(a));
+    let mut lines = Lines::default();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        assert_eq!(
+            lines.next(&mut w).await.unwrap(),
+            b"* OK Keepalive {30}\r\n"
+        );
+        assert_eq!(lines.next(&mut w).await.unwrap(), b"* 3 EXISTS\r\n");
+    })
+    .await
+    .expect("status text must not swallow the next notification");
+}

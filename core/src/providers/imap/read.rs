@@ -796,12 +796,21 @@ async fn messages(p: &Value) -> Result<Value> {
         }
     }
     let ordered: Vec<_> = ids.iter().filter_map(|id| found.remove(*id)).collect();
+    complete_or_failed(&ordered, error)?;
     let continuation = if end < original_ids.len() && error.is_none() {
         Some(URL_SAFE_NO_PAD.encode(serde_json::to_vec(&json!({"accountId":p["accountId"],"requestToken":p["requestToken"],"ids":p["ids"],"offset":end})).map_err(|_|"invalid_params")?))
     } else {
         None
     };
     Ok(json!({"messages":ordered,"warning":error,"continuation":continuation}))
+}
+/// A page where every folder fetch failed is the failure itself, not an empty
+/// page: callers would otherwise read auth or network errors as missing mail.
+fn complete_or_failed(ordered: &[Value], error: Option<&'static str>) -> Result<()> {
+    match error {
+        Some(error) if ordered.is_empty() => Err(error),
+        _ => Ok(()),
+    }
 }
 fn status(data: &[u8]) -> Result<(u64, u64)> {
     for row in nodes(data)? {

@@ -539,3 +539,44 @@ fn outlook_settings_send_a_single_tenant_mailbox_through_microsoft_365() {
         assert_eq!(settings["smtpHost"], "smtp-mail.outlook.com");
     }
 }
+#[tokio::test]
+async fn status_text_braces_do_not_frame_a_literal() {
+    for reply in [
+        &b"* OK Keepalive {30}\r\nO1 OK LIST completed\r\n"[..],
+        b"* OK region {eu-west-1}\r\nO1 OK done\r\n",
+    ] {
+        let (a, mut b) = tokio::io::duplex(4096);
+        b.write_all(reply).await.unwrap();
+        let mut w: Wire = BufReader::new(Box::new(a));
+        let data = tokio::time::timeout(Duration::from_secs(5), response(&mut w, "O1", false))
+            .await
+            .expect("status text must not wait for literal bytes")
+            .unwrap();
+        assert_eq!(data, reply);
+    }
+}
+#[tokio::test]
+async fn continuation_skips_untagged_updates_from_a_pooled_connection() {
+    let (a, mut b) = tokio::io::duplex(4096);
+    b.write_all(b"* 42 EXISTS\r\n* 1 EXPUNGE\r\n* OK still here\r\n+ Ready\r\n")
+        .await
+        .unwrap();
+    let mut w: Wire = BufReader::new(Box::new(a));
+    continuation(&mut w, "imap_command_failed").await.unwrap();
+    let (a, mut b) = tokio::io::duplex(4096);
+    b.write_all(b"O1 NO [OVERQUOTA] full\r\n").await.unwrap();
+    let mut w: Wire = BufReader::new(Box::new(a));
+    assert_eq!(
+        continuation(&mut w, "imap_command_failed").await,
+        Err("imap_command_failed")
+    );
+}
+#[test]
+fn inbox_status_reads_the_status_line_and_ignores_completion_timings() {
+    let first = b"* OK [UNSEEN 12] First unseen\r\n* STATUS INBOX (MESSAGES 9  UNSEEN  2 UIDNEXT 10 UIDVALIDITY 1)\r\nO1 OK Status completed (0.001 + 0.000 secs).\r\n";
+    let second = b"* STATUS INBOX (MESSAGES 9  UNSEEN  2 UIDNEXT 10 UIDVALIDITY 1)\r\nO1 OK Status completed (0.004 + 0.001 secs).\r\n";
+    let (unseen, a) = inbox_status(first).unwrap();
+    let (_, b) = inbox_status(second).unwrap();
+    assert_eq!(unseen, 2);
+    assert_eq!(a, b);
+}

@@ -560,8 +560,8 @@ async fn worker(inner: Arc<Inner>, account: String) {
             state.entries[index]["error"] = json!("outbox_storage_unavailable");
             state.revision += 1;
             emit(&inner, &state, &account);
-            state.workers.remove(&account);
-            return;
+            // Only this entry failed; later queued mail still gets its own attempt.
+            continue;
         }
         state.entries = next;
         state.revision += 1;
@@ -614,16 +614,21 @@ fn definitely_refused(error: &str) -> bool {
             | "outbox_invalid_provider"
             | "outbox_account_unavailable"
             | "outbox_invalid_payload"
-            | "gmail_auth_required"
-            | "gmail_invalid_params"
-            | "gmail_send_rejected"
-            | "jmap_send_rejected"
+            // Gmail answered before accepting the message, or no token could be had.
+            | "gmail_signed_out"
+            | "gmail_unauthorized"
+            | "gmail_forbidden"
+            // JMAP reported the submission as notCreated.
+            | "jmap_submission_failed"
+            // SMTP refused authentication or a command before DATA; failures after
+            // DATA starts are reported as smtp_delivery_unknown instead.
+            | "mail_auth_failed"
+            | "smtp_command_failed"
             // Microsoft 365: its explicit refusal, a failure before the request that could create
             // the message was written, and an oversize message refused before any I/O.
             | "m365_send_rejected"
             | "m365_send_not_attempted"
             | "m365_message_too_large"
-            | "smtp_recipient_refused"
     )
 }
 

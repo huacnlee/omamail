@@ -6,7 +6,7 @@
 //! ordinary path, so nothing here interprets a mailbox.
 use super::{
     COMMAND_BUDGET, LIMIT, Result, Wire, advertises, command, connect, literal_length, login,
-    resolve_account, write,
+    resolve_account, status_line, write,
 };
 use serde_json::{Value, json};
 use std::{
@@ -335,7 +335,13 @@ impl Lines {
                 continue;
             }
             let segment = std::mem::take(&mut self.partial);
-            match literal_length(&String::from_utf8_lossy(&segment)) {
+            let text = String::from_utf8_lossy(&segment);
+            let announced = if self.head.is_none() && status_line(&text) {
+                None
+            } else {
+                literal_length(&text)
+            };
+            match announced {
                 Some(Ok(size)) if size <= LIMIT => {
                     self.head.get_or_insert(segment);
                     self.skip = size;
