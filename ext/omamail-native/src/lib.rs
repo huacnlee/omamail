@@ -136,7 +136,10 @@ fn is_omarchy(xdg: Option<std::ffi::OsString>, home: Option<std::ffi::OsString>)
 fn launch_mailto(args: impl Iterator<Item = std::ffi::OsString>) -> Option<String> {
     args.filter_map(|arg| arg.into_string().ok())
         .map(|arg| arg.trim().to_owned())
-        .find(|arg| arg.len() >= 7 && arg[..7].eq_ignore_ascii_case("mailto:"))
+        .find(|arg| {
+            arg.get(..7)
+                .is_some_and(|p| p.eq_ignore_ascii_case("mailto:"))
+        })
         .filter(|arg| arg.len() <= MAX_MAILTO && !arg.chars().any(|c| c.is_control()))
 }
 
@@ -150,6 +153,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn multi_byte_args_are_skipped_without_panicking() {
+        let args =
+            ["日本語", "résumé.pdf", "mailté:x", "mailto:a@b.c"].map(std::ffi::OsString::from);
+        assert_eq!(
+            launch_mailto(args.into_iter()).as_deref(),
+            Some("mailto:a@b.c")
+        );
+        let args = ["日本語"].map(std::ffi::OsString::from);
+        assert_eq!(launch_mailto(args.into_iter()), None);
     }
 
     #[test]
