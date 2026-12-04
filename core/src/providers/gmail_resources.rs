@@ -53,6 +53,18 @@ pub(super) fn normalize(method: &str, answer: Value) -> Value {
             if email.is_empty() || (!primary && text(&entry["verificationStatus"]).eq_ignore_ascii_case("pending")) {return None;}
             Some(json!({"email":email,"displayName":text(&entry["displayName"]).trim(),"isPrimary":primary,"isDefault":entry["isDefault"]==true}))
         }).collect()),
+        // A thread's drafts, oldest first, without the rest of the thread:
+        // the reader offers to continue them and needs nothing else.
+        "gmail.threadDrafts" => {
+            let drafts: Vec<_> = answer["messages"].as_array().into_iter().flatten().filter_map(|message| {
+                let id = text(&message["id"]).trim();
+                let labels: Vec<&str> = message["labelIds"].as_array().into_iter().flatten().map(text).collect();
+                if id.is_empty() || !labels.contains(&"DRAFT") || labels.contains(&"TRASH") { return None; }
+                let snippet = crate::message::content::html_to_text(text(&message["snippet"]));
+                Some(json!({"id":id,"snippet":snippet.split_whitespace().collect::<Vec<_>>().join(" "),"internalDate":count(&message["internalDate"])}))
+            }).collect();
+            json!({"drafts":drafts})
+        }
         _ => answer,
     }
 }
@@ -96,6 +108,24 @@ mod tests {
             ),
             json!({"email":"me@example.org","messagesTotal":5,"threadsTotal":2,"historyId":"9912"})
         );
+    }
+
+    #[test]
+    fn thread_drafts_keep_only_live_drafts_with_plain_snippets() {
+        assert_eq!(
+            normalize(
+                "gmail.threadDrafts",
+                json!({"id":"t1","messages":[
+                    {"id":"m1","labelIds":["INBOX"],"snippet":"Original","internalDate":"1000"},
+                    {"id":"d1","labelIds":["DRAFT"],"snippet":"Thanks,  I&#39;ll   send it","internalDate":"2000"},
+                    {"id":"d2","labelIds":["DRAFT","TRASH"],"snippet":"Discarded"},
+                    {"id":"","labelIds":["DRAFT"]},
+                    {"id":"d3","snippet":"No labels"}
+                ]})
+            ),
+            json!({"drafts":[{"id":"d1","snippet":"Thanks, I'll send it","internalDate":2000}]})
+        );
+        assert_eq!(normalize("gmail.threadDrafts", json!({})), json!({"drafts":[]}));
     }
 
     #[test]

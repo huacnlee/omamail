@@ -329,3 +329,42 @@ test("at 100% the bar shows no zoom; a zoomed-in body shows its percentage", asy
   expect(app.shows("text:125%")).toBe(true);
   expect(app.spanStyle("text:Reading body").fontSize).toBe(19);
 });
+
+// Gmail lists messages, so a reply's saved draft would otherwise be invisible
+// from the message it answers. The reader asks for the thread's drafts once.
+const THREADED = { ...RESOURCE, nativeSummary: { ...RESOURCE.nativeSummary, threadId: "t1" } };
+
+test("a Gmail message shows its thread's saved draft and opens it to continue", async () => {
+  const answers: Answers = {
+    "gmail.threadDrafts": () => ({ drafts: [{ id: "d1", snippet: "Thanks Ann, I'll review it tonight", internalDate: Date.now() - 60000 }] }),
+  };
+  const { app, log } = await openReader({}, THREADED, answers);
+  await app.waitFor("text:Your draft in this thread");
+  expect(app.shows("text:Thanks Ann, I'll review it tonight")).toBe(true);
+  const asked = log.filter((r) => r.method === "gmail.threadDrafts");
+  expect(asked.length).toBe(1);
+  expect(asked[0].params).toEqual({ accountId: "jane@example.com", threadId: "t1" });
+  await app.press("text:Continue editing");
+  await app.waitUntil(() => log.some((r) => r.method === "gmail.read" && r.params?.id === "d1"));
+});
+
+test("a thread without drafts shows no draft card", async () => {
+  const { app, log } = await openReader({}, THREADED, { "gmail.threadDrafts": () => ({ drafts: [] }) });
+  await app.waitFor("text:Reading body");
+  await app.waitUntil(() => log.some((r) => r.method === "gmail.threadDrafts"));
+  expect(app.shows("testID:threadDrafts")).toBe(false);
+});
+
+test("a draft opened itself does not ask for its thread's drafts", async () => {
+  const draft = { ...THREADED, nativeSummary: { ...THREADED.nativeSummary, isDraft: true } };
+  const { app, log } = await openReader({}, draft, { "gmail.threadDrafts": () => ({ drafts: [{ id: "m1", snippet: "Self" }] }) });
+  await app.waitFor("text:Reading body");
+  expect(log.some((r) => r.method === "gmail.threadDrafts")).toBe(false);
+  expect(app.shows("testID:threadDrafts")).toBe(false);
+});
+
+test("other providers never ask Gmail for thread drafts", async () => {
+  const { app, log } = await openReader({ "harness.provider": "imap" }, THREADED);
+  await app.waitFor("text:Reading body");
+  expect(log.some((r) => r.method === "gmail.threadDrafts")).toBe(false);
+});
