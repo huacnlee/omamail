@@ -2,7 +2,7 @@
 // ui/agent/AgentRunner.qml. Rust owns process lifetime, deadlines, persisted
 // output, job validation and the projections (`agent.jobsProjection`); this
 // owns the open result, paging and which jobs the owner has seen.
-import { batch, signal } from "nsh";
+import { batch, signal, untracked } from "nsh";
 import { provider, startOptions, type AgentJob, type ChatEntry, type EventLooks, type Proposal, type StartPayload } from "../../mail/agent";
 
 export type Caller = (method: string, params: object) => Promise<any>;
@@ -76,7 +76,7 @@ export class AgentRunner {
   private earlierProposals: Proposal[] = [];
   private latestTranscript: ChatEntry[] = [];
   private latestProposals: Proposal[] = [];
-  private listingOffset = 0;
+  private readonly listingOffset = signal(0);
   readonly hasMoreJobs = signal(false);
   private generation = 0;
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -235,7 +235,7 @@ export class AgentRunner {
     }
     this.listing = true;
     const paged = this.apiVersion() >= 6;
-    const params = paged ? { paged: true, offset: this.listingOffset, watchIds: this.activeIds().slice(0, 4) } : {};
+    const params = paged ? { paged: true, offset: untracked(() => this.listingOffset()), watchIds: this.activeIds().slice(0, 4) } : {};
     const done = () => {
       this.listing = false;
       if (this.refreshQueued) {
@@ -260,12 +260,12 @@ export class AgentRunner {
 
   pageChats(older: boolean) {
     if (this.listing || (older && !this.hasMoreJobs())) return;
-    this.listingOffset = older ? this.listingOffset + 32 : Math.max(0, this.listingOffset - 32);
+    this.listingOffset.set(older ? this.listingOffset() + 32 : Math.max(0, this.listingOffset() - 32));
     this.refresh();
   }
 
   get listingAtStart(): boolean {
-    return this.listingOffset === 0;
+    return this.listingOffset() === 0;
   }
 
   private applyListing(next: AgentJob[]) {
@@ -399,7 +399,7 @@ export class AgentRunner {
     this.request("agent.jobStart", options.params).then(
       (result) => {
         this.starting.set(false);
-        this.listingOffset = 0;
+        this.listingOffset.set(0);
         if (revision === this.selectionRevision() && result && result.id) {
           this.selectionJobs = { ...this.selectionJobs, [String(result.id)]: revision };
         }
