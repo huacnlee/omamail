@@ -91,7 +91,8 @@ export function RowMenu() {
         onSelect={guarded((id) => {
           const owner = listStore.ownerOf(id);
           const list = untracked(ids);
-          if (list.length > 1) assistant.openForSelection(list.map((i) => listStore.ownerOf(i).sourceId), owner.accountId);
+          // Unified ids go through whole: the dock splits them and refuses a mix of mailboxes.
+          if (list.length > 1) assistant.openForSelection(list, owner.accountId);
           else assistant.openFor(owner.sourceId, String(untracked(row)?.subject ?? ""), owner.accountId);
         })}
       />
