@@ -73,6 +73,8 @@ export interface ComposeHost {
   readMessage?(accountId: string, messageId: string): Promise<PreparedMessage>;
   /** The delay the user set for undo send, in seconds. */
   undoSendSeconds?(): number;
+  /** Whether a reply without selected text quotes the full original. */
+  quoteOriginalOnReply?(): boolean;
 }
 
 interface RegistryAccount {

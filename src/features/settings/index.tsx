@@ -21,6 +21,7 @@ import {
   MailClientSection,
   mailClientSupported,
   NotificationsSection,
+  QuoteOriginalRow,
   ReadingSection,
   UndoSendRow,
 } from "./sections";
@@ -138,6 +139,7 @@ export function SettingsPage() {
           </SettingSection>
           <SettingSection testID="settings-section-writing" title="Writing" viewRef={ref("writing")}>
             <UndoSendRow />
+            <QuoteOriginalRow />
             <SignatureFields />
           </SettingSection>
           <SettingSection testID="settings-section-mailboxes" title="Mailboxes" viewRef={ref("mailboxes")}>
