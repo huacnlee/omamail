@@ -24,7 +24,7 @@ import type { BodyMode } from "../../mail/message/html";
 import { imageLinkIndex } from "../../mail/message/html";
 import { Body, zoomLabel } from "./Body";
 import { Header } from "./Header";
-import { InviteCard, SuggestionsCard } from "./Cards";
+import { InviteCard, SuggestionsCard, ThreadDraftsCard } from "./Cards";
 import { ImageViewer, openViewer } from "./ImageViewer";
 import { readerPrefs } from "./prefs";
 import { registerReaderAssistant, useEventSuggestions } from "./assistant";
@@ -519,6 +519,9 @@ function Message() {
             <Body width={bodyWidth()} onLink={onLink} />
           </If>
           <Attachments onOpen={openAttachment} />
+          <If when={reader.threadDrafts().length > 0}>
+            <ThreadDraftsCard drafts={reader.threadDrafts()} onContinue={(id) => reader.continueThreadDraft(id)} />
+          </If>
         </View>
       </Scroll>
       <Footer compact={compact()} />

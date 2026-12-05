@@ -1,5 +1,5 @@
 {
-  "apiVersion": 10,
+  "apiVersion": 11,
   "releasedApiVersion": 10,
   "protocolVersion": 1,
   "methods": [
@@ -146,6 +146,7 @@
     "gmail.saveDraft",
     "gmail.updateDraft",
     "gmail.deleteDraft",
+    "gmail.threadDrafts",
     "imap.request",
     "imap.append",
     "imap.check",
@@ -1650,7 +1651,9 @@
     }
   ],
   "unreleased": {
-    "methods": [],
+    "methods": [
+      "gmail.threadDrafts"
+    ],
     "cases": []
   }
 }

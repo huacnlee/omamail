@@ -133,6 +133,18 @@ fn malformed_gmail_requests_are_refused_before_credentials_or_network() {
             "gmail.read",
             serde_json::json!({"accountId":"a@example.org","id":"x","token":"synthetic-secret"}),
         ),
+        (
+            "gmail.threadDrafts",
+            serde_json::json!({"accountId":"a@example.org","threadId":" "}),
+        ),
+        (
+            "gmail.threadDrafts",
+            serde_json::json!({"accountId":"a@example.org","threadId":"t\n"}),
+        ),
+        (
+            "gmail.threadDrafts",
+            serde_json::json!({"accountId":"a@example.org","threadId":"t","full":true}),
+        ),
     ] {
         let mut child = Command::new(env!("CARGO_BIN_EXE_omamail"))
             .args(["call", method, "--json"])

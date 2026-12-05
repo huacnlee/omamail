@@ -54,6 +54,24 @@ export interface Rendered {
   reader: { empty: boolean; document: Html.HtmlNode | null; blockedImages: number; tooHeavy: boolean } | null;
 }
 
+/** A saved draft in the open message's thread (Gmail), shown under it. */
+export interface ThreadDraft {
+  id: string;
+  snippet: string;
+  date: Date | null;
+}
+
+/** `gmail.threadDrafts` as the reader shows it: other drafts than the open one. */
+export function threadDraftsFrom(answer: any, openSourceId: string): ThreadDraft[] {
+  const rows = Array.isArray(answer?.drafts) ? answer.drafts : [];
+  return rows
+    .filter((d: any) => d && typeof d.id === "string" && d.id !== "" && d.id !== openSourceId)
+    .map((d: any) => {
+      const ms = Number(d.internalDate) || 0;
+      return { id: d.id, snippet: String(d.snippet ?? ""), date: ms > 0 ? new Date(ms) : null };
+    });
+}
+
 export type ReaderSummary = Summary & {
   to?: Mime.Address[];
   cc?: Mime.Address[];
@@ -131,6 +149,7 @@ const calendarDone = signal(false);
 const calendarMessage = signal("");
 const saving = signal<Record<string, true>>({});
 const suggestions = signal<EventSuggestion[]>([]);
+const threadDrafts = signal<ThreadDraft[]>([]);
 
 let serial = 0;
 let live = false;
@@ -216,6 +235,7 @@ function reset() {
     calendarMessage.set("");
     saving.set({});
     suggestions.set([]);
+    threadDrafts.set([]);
   });
   stopImages();
 }
@@ -294,6 +314,7 @@ function apply(resource: any, cached: boolean, allowedAtRead: boolean, mine: num
     painted.set(true);
     error.set("");
   });
+  loadThreadDrafts(untracked(() => detail()) ?? {}, mine);
   const found = resource.cachedInvite || Calendar.fromPayload(resource.payload);
   if (found) invite.set(found);
   else if (!untracked(() => invite())) loadInvite(Calendar.pendingPart(resource.payload), mine);
@@ -311,6 +332,28 @@ function markOpenRead() {
 }
 
 /** Gmail describes the calendar part rather than sending it: one more read. */
+let draftsAskedFor = -1;
+
+/** Gmail lists messages, not conversations: ask once per open message
+ * whether its thread holds a saved draft, so the reader can offer it. */
+function loadThreadDrafts(summary: Partial<ReaderSummary>, mine: number) {
+  if (mine !== serial || draftsAskedFor === mine) return;
+  const at = owner();
+  const threadId = String(summary.threadId ?? "");
+  if (at.provider !== "gmail" || threadId === "" || summary.isDraft === true) return;
+  draftsAskedFor = mine;
+  call<any>("gmail.threadDrafts", { accountId: at.accountId, threadId }).then((answer) => {
+    if (mine !== serial) return;
+    threadDrafts.set(threadDraftsFrom(answer, at.sourceId));
+  }, () => {});
+}
+
+function continueThreadDraft(id: string) {
+  const at = owner();
+  if (at.accountId === "" || id === "") return;
+  openDraft({ accountId: at.accountId, draftId: id });
+}
+
 function loadInvite(part: any, mine: number) {
   if (!part || !part.body || !part.body.attachmentId) return;
   loadAttachmentData({ attachmentId: String(part.body.attachmentId) }).then((data) => {
@@ -1238,6 +1281,8 @@ export const reader = {
   /** A line on the window's status (MailAccount.fail). */
   notice: (text: string) => note(text),
   suggestions: () => suggestions(),
+  threadDrafts: () => threadDrafts(),
+  continueThreadDraft,
   setSuggestions(list: EventSuggestion[]) {
     suggestions.set(Array.isArray(list) ? list.slice() : []);
   },

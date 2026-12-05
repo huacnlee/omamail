@@ -645,7 +645,7 @@ pub fn dispatch(method: &str, params: &Value) -> Result<Value, &'static str> {
     match method {
         "system.info" => Ok(json!({
             "name": "omamail", "version": env!("CARGO_PKG_VERSION"),
-            "protocol": 1, "apiVersion": 10, "methods": methods::available(),
+            "protocol": 1, "apiVersion": 11, "methods": methods::available(),
             "capabilities": {"agent": cfg!(all(feature = "agent", any(target_os = "macos", target_os = "linux")))}
         })),
         "system.quit" => Ok(json!({"quitReady": true})),
