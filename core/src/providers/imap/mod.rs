@@ -190,7 +190,11 @@ async fn records(
             }
             return Err("imap_unexpected_continuation");
         }
-        let mut literal = literal_length(&text);
+        let mut literal = if status_line(&text) {
+            None
+        } else {
+            literal_length(&text)
+        };
         total += l.len();
         let mut record = l;
         while let Some(n) = literal {
@@ -214,6 +218,47 @@ async fn records(
         }
         visit(&record)?;
     }
+}
+/// Untagged status responses end in free-form `resp-text` (RFC 3501 §7.1),
+/// which may contain braces that only look like a literal announcement.
+fn status_line(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix("* ") else {
+        return false;
+    };
+    let word = rest
+        .split(' ')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(['\r', '\n']);
+    ["OK", "NO", "BAD", "PREAUTH", "BYE"]
+        .iter()
+        .any(|status| word.eq_ignore_ascii_case(status))
+}
+/// Wait for a `+` continuation, skipping untagged updates a pooled connection
+/// may still flush first. Anything else is `refusal`.
+async fn continuation(w: &mut Wire, refusal: &'static str) -> Result<()> {
+    tokio::time::timeout(COMMAND_BUDGET, async {
+        let mut total = 0;
+        loop {
+            let l = line(w).await?;
+            total += l.len();
+            if total > 65536 {
+                return Err("mail_response_too_large");
+            }
+            if l.starts_with(b"+") {
+                return Ok(());
+            }
+            let text = String::from_utf8_lossy(&l);
+            if !text.starts_with("* ") || text.starts_with("* BYE") {
+                return Err(refusal);
+            }
+            if !status_line(&text) && literal_length(&text).is_some() {
+                return Err(refusal);
+            }
+        }
+    })
+    .await
+    .unwrap_or(Err("request_timed_out"))
 }
 /// The octet count a line announces with a trailing `{n}` or `{n+}` literal.
 fn literal_length(line: &str) -> Option<std::result::Result<usize, std::num::ParseIntError>> {
@@ -390,10 +435,7 @@ async fn login(w: &mut Wire, p: &Value) -> Result<()> {
     let (user, secret) = credentials(p)?;
     if p["oauth"] == true {
         write(w, b"O1 AUTHENTICATE XOAUTH2\r\n").await?;
-        let l = line(w).await?;
-        if !l.starts_with(b"+") {
-            return Err("mail_auth_failed");
-        }
+        continuation(w, "mail_auth_failed").await?;
         let auth = STANDARD.encode(format!("user={user}\x01auth=Bearer {secret}\x01\x01"));
         write(w, format!("{auth}\r\n").as_bytes()).await?;
     } else {
@@ -729,16 +771,8 @@ async fn execute(method: &str, p: &Value, sent: &std::sync::atomic::AtomicBool) 
     if method == "imap.check" {
         let data = command(&mut w, "STATUS INBOX (UNSEEN MESSAGES UIDNEXT UIDVALIDITY)").await?;
         release(w, key).await;
-        let text = String::from_utf8_lossy(&data);
-        let tokens: Vec<_> = text
-            .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
-            .collect();
-        let unseen = tokens
-            .windows(2)
-            .find(|w| w[0].eq_ignore_ascii_case("UNSEEN"))
-            .and_then(|w| w[1].parse::<u64>().ok())
-            .ok_or("imap_invalid_response")?;
-        return Ok(json!({"estimate":unseen,"messages":[],"fingerprint":STANDARD.encode(data)}));
+        let (unseen, fingerprint) = inbox_status(&data)?;
+        return Ok(json!({"estimate":unseen,"messages":[],"fingerprint":fingerprint}));
     }
     let mut out = Vec::new();
     if let Some((body, flag)) = append {
@@ -748,10 +782,7 @@ async fn execute(method: &str, p: &Value, sent: &std::sync::atomic::AtomicBool) 
         )
         .await?;
         // APPEND must be granted a continuation before any message bytes are sent.
-        let l = line(&mut w).await?;
-        if !l.starts_with(b"+") {
-            return Err("imap_command_failed");
-        }
+        continuation(&mut w, "imap_command_failed").await?;
         write(&mut w, &body).await?;
         write(&mut w, b"\r\n").await?;
         response(&mut w, "O1", false).await?;
@@ -777,6 +808,28 @@ async fn execute(method: &str, p: &Value, sent: &std::sync::atomic::AtomicBool) 
     }
     release(w, key).await;
     Ok(json!({"data":STANDARD.encode(out)}))
+}
+/// The `UNSEEN` count of the `* STATUS` reply and a fingerprint of that reply
+/// alone, so server timings in the tagged completion never change it.
+fn inbox_status(data: &[u8]) -> Result<(u64, String)> {
+    let text = String::from_utf8_lossy(data);
+    let status = text
+        .split_inclusive('\n')
+        .find(|l| {
+            l.get(..9)
+                .is_some_and(|head| head.eq_ignore_ascii_case("* STATUS "))
+        })
+        .ok_or("imap_invalid_response")?;
+    let tokens: Vec<_> = status
+        .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
+        .filter(|t| !t.is_empty())
+        .collect();
+    let unseen = tokens
+        .windows(2)
+        .find(|w| w[0].eq_ignore_ascii_case("UNSEEN"))
+        .and_then(|w| w[1].parse::<u64>().ok())
+        .ok_or("imap_invalid_response")?;
+    Ok((unseen, STANDARD.encode(status.trim_end())))
 }
 async fn smtp_response(w: &mut Wire, wanted: u16) -> Result<()> {
     let mut total = 0;

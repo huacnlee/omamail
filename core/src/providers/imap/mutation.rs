@@ -121,10 +121,7 @@ async fn append(w: &mut Wire, folder: &str, body: &[u8], flag: &str) -> Result<(
         .as_bytes(),
     )
     .await?;
-    let answer = line(w).await?;
-    if !answer.starts_with(b"+") {
-        return Err("imap_command_failed");
-    }
+    continuation(w, "imap_command_failed").await?;
     write(w, body).await?;
     write(w, b"\r\n").await?;
     response(w, "O1", false).await?;

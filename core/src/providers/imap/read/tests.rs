@@ -426,7 +426,10 @@ async fn a_command_that_is_never_answered_ends_the_call() {
 }
 #[test]
 fn non_ascii_search_declares_utf8_charset() {
-    assert_eq!(uid_search("UID 1:9 TEXT \"invoice\""), "UID SEARCH UID 1:9 TEXT \"invoice\"");
+    assert_eq!(
+        uid_search("UID 1:9 TEXT \"invoice\""),
+        "UID SEARCH UID 1:9 TEXT \"invoice\""
+    );
     assert_eq!(
         uid_search("UID 1:9 TEXT \"ατομικής\""),
         "UID SEARCH CHARSET UTF-8 UID 1:9 TEXT \"ατομικής\""
@@ -468,4 +471,13 @@ fn list_decodes_modified_utf7_surrogate_pairs() {
         .find(|l| l["id"] == "&XeVPXA-/&W6JiNw- &2D3eAA-")
         .expect("the folder is listed");
     assert_eq!(label["name"], "工作/客户 😀");
+}
+#[test]
+fn a_page_where_every_fetch_failed_reports_the_failure() {
+    assert_eq!(
+        complete_or_failed(&[], Some("mail_auth_failed")),
+        Err("mail_auth_failed")
+    );
+    assert!(complete_or_failed(&[json!({"id":"1"})], Some("mail_network_failed")).is_ok());
+    assert!(complete_or_failed(&[], None).is_ok());
 }

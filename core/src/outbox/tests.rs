@@ -96,8 +96,14 @@ async fn owner_bridge_rejects_unbounded_frames_unkeyed_mutations_and_payload_rea
     for (method, params) in [
         ("outbox.flush", json!({"accountId":"a@example.org"})),
         ("outbox.snapshot", json!({"accountId":"a@example.org"})),
-        ("outbox.snapshot", json!({"accountId":"a@example.org","sendId":"one","includePayloads":true})),
-        ("outbox.enqueue", json!({"accountId":"a@example.org","provider":"gmail","payload":{"raw":"private"}})),
+        (
+            "outbox.snapshot",
+            json!({"accountId":"a@example.org","sendId":"one","includePayloads":true}),
+        ),
+        (
+            "outbox.enqueue",
+            json!({"accountId":"a@example.org","provider":"gmail","payload":{"raw":"private"}}),
+        ),
     ] {
         assert_eq!(submitter.call(method, &params).await, Err("outbox_in_use"));
     }
@@ -1079,4 +1085,64 @@ fn test_directories_retry_collisions_without_reusing_or_removing_existing_data()
             & 0o777,
         0o700
     );
+}
+#[test]
+fn provider_refusals_that_exist_are_definite_failures() {
+    for code in [
+        "gmail_signed_out",
+        "gmail_unauthorized",
+        "gmail_forbidden",
+        "jmap_submission_failed",
+        "mail_auth_failed",
+        "smtp_command_failed",
+    ] {
+        assert!(
+            super::definitely_refused(code),
+            "{code} never sent the message"
+        );
+    }
+    for code in [
+        "smtp_delivery_unknown",
+        "jmap_submission_unconfirmed",
+        "gmail_http_failed",
+    ] {
+        assert!(
+            !super::definitely_refused(code),
+            "{code} may have been delivered"
+        );
+    }
+}
+#[tokio::test]
+async fn storage_failure_on_one_entry_does_not_strand_later_queued_sends() {
+    let dir = Temp::new();
+    let target = dir.0.join("omamail/outbox.json");
+    let outbox = Outbox::with_root(
+        Arc::new(|_| Box::pin(async { Ok(json!({"id":"delivered"})) })),
+        Some(dir.0.clone()),
+    );
+    outbox
+        .call("outbox.enqueue", &enqueue("one", "a@example.org", 1))
+        .await
+        .unwrap();
+    outbox
+        .call("outbox.enqueue", &enqueue("two", "a@example.org", 3))
+        .await
+        .unwrap();
+    std::fs::remove_file(&target).unwrap();
+    std::fs::create_dir(&target).unwrap();
+    for _ in 0..300 {
+        if state(&outbox, "one", "a@example.org").await == "failed" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(state(&outbox, "one", "a@example.org").await, "failed");
+    std::fs::remove_dir(&target).unwrap();
+    for _ in 0..400 {
+        if state(&outbox, "two", "a@example.org").await == "sent" {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the second queued send was stranded");
 }
