@@ -386,6 +386,40 @@ fn embedded_image(part: &Value) -> bool {
     disposition != "attachment"
         && (disposition == "inline" || !part_header(part, "Content-ID").trim().is_empty())
 }
+/// The largest part read as a picture or searched for `cid:` references.
+const MAX_PART_BYTES: usize = 16 * 1024 * 1024;
+/// The parts of a message that are not containers, in document order. The walk
+/// is bounded in depth and count.
+fn leaves<'a>(part: &'a Value, depth: usize, budget: &mut usize, out: &mut Vec<&'a Value>) {
+    if depth > 12 || *budget == 0 {
+        return;
+    }
+    *budget -= 1;
+    if let Some(children) = part["parts"].as_array().filter(|p| !p.is_empty()) {
+        for child in children {
+            leaves(child, depth + 1, budget, out);
+        }
+        return;
+    }
+    out.push(part);
+}
+/// Every Content-ID the message's HTML parts name with a `cid:` reference, in
+/// the form `content_id` gives.
+fn named_content_ids(parts: &[&Value]) -> std::collections::HashSet<String> {
+    let mut named = std::collections::HashSet::new();
+    for part in parts {
+        let data = text(&part["body"]["data"]);
+        if !text(&part["mimeType"])
+            .to_ascii_lowercase()
+            .starts_with("text/html")
+            || data.len() > MAX_PART_BYTES * 4 / 3 + 4
+        {
+            continue;
+        }
+        named.extend(cid_references(&bytes64(data)));
+    }
+    named
+}
 /// The pictures a message carries for its own HTML to show: every embedded
 /// image part with a Content-ID that the message's HTML names with a `cid:`
 /// reference, and its bytes in the resource, keyed by that ID as `cid:`
@@ -397,34 +431,9 @@ fn embedded_image(part: &Value) -> bool {
 /// or huge parts costs a known amount before anything is decoded.
 pub(crate) fn inline_images(message: &Value) -> Vec<(String, Vec<u8>)> {
     const MAX_PARTS: usize = 64;
-    const MAX_PART_BYTES: usize = 16 * 1024 * 1024;
-    fn leaves<'a>(part: &'a Value, depth: usize, budget: &mut usize, out: &mut Vec<&'a Value>) {
-        if depth > 12 || *budget == 0 {
-            return;
-        }
-        *budget -= 1;
-        if let Some(children) = part["parts"].as_array().filter(|p| !p.is_empty()) {
-            for child in children {
-                leaves(child, depth + 1, budget, out);
-            }
-            return;
-        }
-        out.push(part);
-    }
     let mut parts = Vec::new();
     leaves(&message["payload"], 0, &mut 4096, &mut parts);
-    let mut wanted = std::collections::HashSet::new();
-    for part in &parts {
-        let data = text(&part["body"]["data"]);
-        if !text(&part["mimeType"])
-            .to_ascii_lowercase()
-            .starts_with("text/html")
-            || data.len() > MAX_PART_BYTES * 4 / 3 + 4
-        {
-            continue;
-        }
-        wanted.extend(cid_references(&bytes64(data)));
-    }
+    let wanted = named_content_ids(&parts);
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     for part in parts {
         if out.len() >= MAX_PARTS || wanted.is_empty() {
@@ -480,7 +489,6 @@ fn cid_references(html: &[u8]) -> std::collections::HashSet<String> {
 /// its locator. `None` when the resource holds only the locator (the provider
 /// fetches those parts on request) or the part is larger than a picture may be.
 pub(crate) fn attachment_bytes(message: &Value, attachment_id: &str) -> Option<Vec<u8>> {
-    const MAX_PART_BYTES: usize = 16 * 1024 * 1024;
     fn find<'a>(part: &'a Value, id: &str, depth: usize, left: &mut usize) -> Option<&'a str> {
         if depth > 12 || *left == 0 {
             return None;
@@ -532,9 +540,32 @@ pub(crate) fn content_id(value: &str) -> String {
     }
     String::from_utf8_lossy(&out).to_lowercase()
 }
-fn attachment(part: &Value) -> bool {
+/// The Content-IDs a message's HTML names, read from the message the first
+/// time an embedded image part asks: most messages carry none.
+struct Named<'a> {
+    message: &'a Value,
+    ids: std::cell::OnceCell<std::collections::HashSet<String>>,
+}
+impl Named<'_> {
+    fn contains(&self, id: &str) -> bool {
+        !id.is_empty()
+            && self
+                .ids
+                .get_or_init(|| {
+                    let mut parts = Vec::new();
+                    leaves(&self.message["payload"], 0, &mut 4096, &mut parts);
+                    named_content_ids(&parts)
+                })
+                .contains(id)
+    }
+}
+/// An embedded image is left out of the attachment list only when the
+/// message's HTML shows it. One that nothing names (a photo shared from a
+/// phone, sent `inline` beside a plain-text body) has no other place to
+/// appear, so it is listed.
+fn attachment(part: &Value, named: &Named) -> bool {
     if embedded_image(part) {
-        return false;
+        return !named.contains(&content_id(&part_header(part, "Content-ID")));
     }
     !text(&part["filename"]).is_empty() || disposition(part) == "attachment"
 }
@@ -563,6 +594,7 @@ fn walk(
     plain: &mut String,
     html: &mut String,
     files: &mut Vec<Value>,
+    named: &Named,
 ) -> Result<()> {
     if depth > 12 {
         return Ok(());
@@ -571,13 +603,13 @@ fn walk(
         return Err("too_many_mime_parts");
     }
     *budget -= 1;
-    let is_attachment = attachment(part);
+    let is_attachment = attachment(part, named);
     if is_attachment && !text(&part["body"]["attachmentId"]).is_empty() {
         files.push(json!({"filename":decoded_header(if text(&part["filename"]).is_empty(){"attachment"}else{text(&part["filename"])}),"mimeType":if text(&part["mimeType"]).is_empty(){"application/octet-stream"}else{text(&part["mimeType"])},"size":number(&part["body"]["size"]).floor().max(0.0) as u64,"attachmentId":text(&part["body"]["attachmentId"])}));
     }
     if let Some(children) = part["parts"].as_array().filter(|p| !p.is_empty()) {
         for child in children {
-            walk(child, depth + 1, budget, plain, html, files)?;
+            walk(child, depth + 1, budget, plain, html, files, named)?;
         }
     } else if !is_attachment {
         let mime = text(&part["mimeType"]).to_ascii_lowercase();
@@ -650,6 +682,10 @@ fn prepare_content(message: &Value, now: i64, read_html: bool) -> Result<Value> 
         &mut plain,
         &mut html,
         &mut files,
+        &Named {
+            message,
+            ids: std::cell::OnceCell::new(),
+        },
     )?;
     let source = if !plain.is_empty() && !(markup_as_text(&plain) && !html.is_empty()) {
         "plain"
