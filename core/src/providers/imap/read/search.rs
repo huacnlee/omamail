@@ -226,7 +226,7 @@ fn plan(boxes: &Mailboxes, p: &Value, criteria: String) -> Result<Snapshot> {
     })
 }
 
-fn validity(data: &[u8]) -> Result<u32> {
+pub(super) fn validity(data: &[u8]) -> Result<u32> {
     selected_number(data, "UIDVALIDITY")
 }
 
