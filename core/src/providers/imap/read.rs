@@ -47,6 +47,12 @@ fn nodes(data: &[u8]) -> Result<Vec<Vec<Node>>> {
                 return Err("imap_response_too_complex");
             }
             *budget -= 1;
+            if !nested && matches!(out.last(), None | Some(Node::End)) {
+                status_line(data, at, &mut out);
+                if *at >= data.len() {
+                    break;
+                }
+            }
             match data[*at] {
                 b' ' | b'\t' | b'\r' => {
                     *at += 1;
@@ -144,6 +150,70 @@ fn nodes(data: &[u8]) -> Result<Vec<Vec<Node>>> {
             return Err("imap_invalid_response");
         }
         Ok(out)
+    }
+    /// Status responses (RFC 3501 §7.1) and continuation requests end in
+    /// free-form `text`, which may hold unpaired quotes, parentheses or braces.
+    /// Emit their tag, status word and optional `[code]` as tokens and the rest
+    /// of the line as one text node so it is never parsed as structure.
+    fn status_line(data: &[u8], at: &mut usize, out: &mut Vec<Node>) {
+        let line_end = data[*at..]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(data.len(), |p| *at + p);
+        let consumed = line_end - *at;
+        let line = data[*at..line_end]
+            .strip_suffix(b"\r")
+            .unwrap_or(&data[*at..line_end]);
+        let word = |from: usize| {
+            let len = line[from..]
+                .iter()
+                .position(|b| *b == b' ')
+                .unwrap_or(line.len() - from);
+            from + len
+        };
+        let tag_end = word(0);
+        let tag = &line[..tag_end];
+        let mut pos;
+        let mut tokens = vec![Node::Text(tag.to_vec())];
+        if tag == b"+" {
+            pos = tag_end;
+        } else {
+            if tag.is_empty() || tag_end >= line.len() {
+                return;
+            }
+            let status_end = word(tag_end + 1);
+            let status = &line[tag_end + 1..status_end];
+            if !["OK", "NO", "BAD", "PREAUTH", "BYE"]
+                .iter()
+                .any(|s| status.eq_ignore_ascii_case(s.as_bytes()))
+            {
+                return;
+            }
+            tokens.push(Node::Text(status.to_vec()));
+            pos = status_end;
+            if line.get(pos..pos + 2) == Some(b" [") {
+                let mut depth = 0usize;
+                let close = line[pos + 1..].iter().position(|b| {
+                    match b {
+                        b'[' => depth += 1,
+                        b']' => depth -= 1,
+                        _ => {}
+                    }
+                    depth == 0
+                });
+                // An unclosed code is left in the free text.
+                if let Some(close) = close {
+                    tokens.push(Node::Text(line[pos + 1..pos + close + 2].to_vec()));
+                    pos += close + 2;
+                }
+            }
+        }
+        let text = line[pos..].trim_ascii();
+        if !text.is_empty() {
+            tokens.push(Node::Text(text.to_vec()));
+        }
+        out.extend(tokens);
+        *at += consumed;
     }
     let flat = parse(data, &mut 0, false, &mut (LIMIT * 2), 0)?;
     Ok(flat
