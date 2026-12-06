@@ -481,3 +481,35 @@ fn a_page_where_every_fetch_failed_reports_the_failure() {
     assert!(complete_or_failed(&[json!({"id":"1"})], Some("mail_network_failed")).is_ok());
     assert!(complete_or_failed(&[], None).is_ok());
 }
+
+#[test]
+fn status_text_is_free_text_not_structure() {
+    let data = b"* OK [UIDVALIDITY 7] Hi :) don't \"quote ( {5}\r\n\
+* NO Quota ) exceeded \"\r\n\
+* BAD bad { token\r\n\
+* PREAUTH ready (( here\r\n\
+* BYE logging out )\r\n\
++ go ahead (\r\n\
+* SEARCH 4 9\r\n\
+* 1 FETCH (UID 9 BODY[] {3}\r\nab))\r\n\
+A1 OK [READ-WRITE] done ) \"{\r\n";
+    let rows = nodes(data).unwrap();
+    assert_eq!(rows.len(), 9);
+    assert_eq!(rows[0][2].text(), b"[UIDVALIDITY 7]");
+    assert_eq!(rows[0][3].text(), b"Hi :) don't \"quote ( {5}");
+    assert_eq!(rows[1][2].text(), b"Quota ) exceeded \"");
+    assert_eq!(rows[8][1].text(), b"OK");
+    assert_eq!(rows[8][3].text(), b"done ) \"{");
+    assert_eq!(search_uids(data).unwrap(), vec![4, 9]);
+    assert_eq!(search::validity(data).unwrap(), 7);
+    assert_eq!(rows[7][3].list()[3].text(), b"ab)");
+    assert_eq!(nodes(b"A1 OK done (").unwrap()[0][2].text(), b"done (");
+    let code = nodes(b"* OK [X [a]] t\r\n* NO [oops ( text\r\n* OK\r\n").unwrap();
+    assert_eq!(code[0][2].text(), b"[X [a]]");
+    assert_eq!(code[0][3].text(), b"t");
+    assert_eq!(code[1][2].text(), b"[oops ( text");
+    assert_eq!(code[2].len(), 2);
+    // Structure outside status text is still validated.
+    assert!(nodes(b"* LIST (\\HasNoChildren \"/\" INBOX\r\n").is_err());
+    assert!(nodes(b"* SEARCH 1 )\r\n").is_err());
+}
