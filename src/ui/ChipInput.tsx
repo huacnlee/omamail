@@ -14,6 +14,25 @@ import { Icon } from "./Icon";
 import { trackTextField, type CompositionEvent } from "./ime";
 import { CLASS } from "./motion";
 import { cx, FILL, LINE, RADIUS, TEXT, TYPE, sizedBox } from "./tokens";
+import { touchUI } from "./touch";
+import { scaled } from "./font";
+import { TOUCH_TARGET } from "./ActionBar";
+
+// On touch the chip is 32pt and its remove button 40x32, with a slop that
+// reaches 44x44 (ActionBar's TOUCH_TARGET) at the default base size. The
+// wrapped rows sit 12pt apart and the field pads 6pt (all scaled with the
+// base size), so the vertical slop is capped at half the row gap and at the
+// padding: the slops meet without reaching a neighbour's chip or leaving the
+// field. Below base 14 that cap leaves the target a little under 44pt.
+export function chipRemoveHitSlop(
+  touch: boolean,
+  size: (points: number) => number = scaled,
+): number | { top: number; bottom: number; left: number; right: number } {
+  if (!touch) return 4;
+  const v = Math.max(0, Math.min(Math.ceil((TOUCH_TARGET - size(32)) / 2), Math.floor(size(12) / 2), size(6)));
+  const h = Math.max(0, Math.ceil((TOUCH_TARGET - size(40)) / 2));
+  return { top: v, bottom: v, left: h, right: h };
+}
 
 export interface ChipToken {
   /** Stable across edits: the token keeps its view while others come and go. */
@@ -101,7 +120,9 @@ export function ChipInput(props: ChipInputProps) {
       testID={props.testID}
       onPress={() => input?.focus()}
       class={cx(
-        sizedBox("min-h-[30px]", "min-h", 30), "flex-row flex-wrap items-center gap-1 px-2 py-[4px] bg-background",
+        touchUI() ? sizedBox("min-h-[44px]", "min-h", 44) : sizedBox("min-h-[30px]", "min-h", 30),
+        touchUI() ? "gap-x-1 gap-y-3 py-1.5" : "gap-1 py-[4px]",
+        "flex-row flex-wrap items-center px-2 bg-background",
         props.plain ? "bg-transparent" : cx(RADIUS, "border", focused() ? "border-primary" : "border-border hover:border-rule-strong"),
         props.disabled ? "opacity-40" : "",
         CLASS.wash,
@@ -166,7 +187,7 @@ export function ChipTokenView(props: { token: ChipToken; disabled?: boolean; onR
       testID={props.testID ?? `token-${props.token.id}`}
       tooltip={props.token.detail ? <OmTooltip label={props.token.detail} /> : undefined}
       class={cx(
-        "h-5 flex-row items-center gap-1 pl-1.5 pr-0.5",
+        touchUI() ? "h-8" : "h-5", "flex-row items-center gap-1 pl-1.5 pr-0.5",
         RADIUS,
         FILL.raised,
         props.token.invalid ? LINE.danger : LINE.border,
@@ -180,9 +201,9 @@ export function ChipTokenView(props: { token: ChipToken; disabled?: boolean; onR
         accessibilityLabel={removeLabel()}
         disabled={!!props.disabled}
         onPress={() => props.onRemove()}
-        hitSlop={4}
+        hitSlop={chipRemoveHitSlop(touchUI())}
         class={cx(
-          "size-4 items-center justify-center text-text-secondary hover:text-foreground",
+          touchUI() ? "h-8 w-10" : "size-4", "items-center justify-center text-text-secondary hover:text-foreground",
           RADIUS,
           FILL.hover,
           FILL.pressed,
