@@ -201,11 +201,12 @@ where
         if event["extendedProperties"]["private"]["omamailMailbox"] != p["mailbox"] {
             return Ok(json!({"status":"existing"}));
         }
-        if event["extendedProperties"]["private"]["omamailSequence"]
-            .as_str()
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(0)
-            > p["sequence"].as_u64().unwrap()
+        if p.get("originalStart").is_none()
+            && event["extendedProperties"]["private"]["omamailSequence"]
+                .as_str()
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(0)
+                > p["sequence"].as_u64().unwrap()
         {
             return Ok(json!({"status":"newer"}));
         }
@@ -473,5 +474,30 @@ mod tests {
             "https://www.googleapis.com/calendar/v3/calendars/work@example.org/events/import"
         );
         assert!(request.url.query().is_none());
+    }
+    #[tokio::test]
+    async fn recurrence_id_update_checks_instance_sequence_not_parent_sequence() {
+        let mut p = params();
+        p["sequence"] = json!(1);
+        p["originalStart"] = json!("2026-04-06T09:00:00Z");
+        let mut parent = existing();
+        parent["extendedProperties"]["private"]["omamailSequence"] = json!("2");
+        let mut instance = existing();
+        instance["id"] = json!("instance");
+        instance["recurringEventId"] = json!("event");
+        instance["originalStartTime"] = json!({"dateTime":"2026-04-06T09:00:00Z"});
+        instance["extendedProperties"]["private"]["omamailSequence"] = json!("0");
+        let (result, calls) = run(
+            &p,
+            vec![
+                json!({"items":[parent]}),
+                json!({"items":[instance]}),
+                json!({}),
+            ],
+        )
+        .await;
+        assert_eq!(result.unwrap()["status"], "saved");
+        assert_eq!(calls[1]["operation"], "instances");
+        assert_eq!(calls[2]["eventId"], "instance");
     }
 }

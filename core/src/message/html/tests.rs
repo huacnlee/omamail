@@ -534,3 +534,61 @@ fn original_keeps_a_row_of_stories_as_columns() {
     let flat = sanitize(&long, &json!({})).unwrap();
     assert!(!flat["html"].as_str().unwrap().contains("<table"), "{flat}");
 }
+
+#[test]
+fn rawtext_elements_and_attribute_angle_brackets_do_not_bypass_sanitizer() {
+    for tag in ["xmp", "noembed", "noframes"] {
+        let source = format!(
+            "<p>Alice</p><{tag}><p title=\"</{tag}><script>alert(1)</script>\"></p></{tag}>"
+        );
+        let cleaned = sanitize(&source, &json!({})).unwrap();
+        let html = cleaned["html"].as_str().unwrap();
+        assert!(!html.contains(&format!("<{tag}")), "{html}");
+        assert!(!html.contains("alert(1)"), "{html}");
+        let sig = crate::message::signature::import_html(&source, &json!({})).unwrap();
+        let sig_html = sig["html"].as_str().unwrap();
+        assert!(!sig_html.contains(&format!("<{tag}")), "{sig_html}");
+        assert!(!sig_html.contains("alert(1)"), "{sig_html}");
+    }
+    let attr_source = r#"<p title="a<b>c">Hello</p>"#;
+    let cleaned = sanitize(attr_source, &json!({})).unwrap();
+    assert_eq!(cleaned["html"], r#"<p title="a&lt;b&gt;c">Hello</p>"#);
+}
+
+#[test]
+fn triple_encoded_css_entities_are_stripped() {
+    let source = r#"<p style="background-image:&amp;amp;#117rl(https://example.invalid/pixel.png);display:&amp;amp;#110one">Alice</p>"#;
+    let cleaned = sanitize(source, &json!({})).unwrap();
+    let html = cleaned["html"].as_str().unwrap();
+    assert!(!html.contains("117rl"), "{html}");
+    assert!(!html.contains("110one"), "{html}");
+    assert!(!html.contains("url("), "{html}");
+    let sig = crate::message::signature::import_html(source, &json!({})).unwrap();
+    let sig_html = sig["html"].as_str().unwrap();
+    assert!(!sig_html.contains("117rl"), "{sig_html}");
+    assert!(!sig_html.contains("110one"), "{sig_html}");
+}
+
+#[test]
+fn backslash_authority_delimiter_blocks_non_public_hosts() {
+    assert!(!is_public_url(r"https://127.0.0.1\@example.com"));
+    assert!(!is_public_url(r"http://localhost\@example.com"));
+    assert!(is_public_url("https://example.com/path"));
+}
+
+#[test]
+fn reader_hides_display_none_table_cells_and_list_items() {
+    let source = concat!(
+        "<table><tr><td style=\"display:none\">Hidden preheader</td><td>Visible body</td></tr></table>",
+        "<table><tr style=\"display:none\"><td>Hidden row</td><td>Also hidden</td></tr>",
+        "<tr><td>Visible row</td><td>Second cell</td></tr></table>",
+        "<ul><li style=\"display:none\">Hidden item</li><li>Visible item</li></ul>",
+    );
+    let cleaned = sanitize(source, &json!({"withReader": true})).unwrap();
+    let reader_html = cleaned["reader"]["html"].as_str().unwrap();
+    assert!(!reader_html.contains("Hidden preheader"), "{reader_html}");
+    assert!(!reader_html.contains("Hidden row"), "{reader_html}");
+    assert!(!reader_html.contains("Hidden item"), "{reader_html}");
+    assert!(reader_html.contains("Visible body"), "{reader_html}");
+    assert!(reader_html.contains("Visible item"), "{reader_html}");
+}
