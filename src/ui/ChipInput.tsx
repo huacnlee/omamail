@@ -22,15 +22,17 @@ import { TOUCH_TARGET } from "./ActionBar";
 // reaches 44x44 (ActionBar's TOUCH_TARGET) at the default base size. The
 // wrapped rows sit 12pt apart and the field pads 6pt (all scaled with the
 // base size), so the vertical slop is capped at half the row gap and at the
-// padding: the slops meet without reaching a neighbour's chip or leaving the
-// field. Below base 14 that cap leaves the target a little under 44pt.
+// padding, and the sideways slop at the gap to the next chip: it never reaches
+// a neighbour's chip or leaves the field. Below base 14 those caps leave the
+// target a little under 44pt.
 export function chipRemoveHitSlop(
   touch: boolean,
   size: (points: number) => number = scaled,
 ): number | { top: number; bottom: number; left: number; right: number } {
   if (!touch) return 4;
   const v = Math.max(0, Math.min(Math.ceil((TOUCH_TARGET - size(32)) / 2), Math.floor(size(12) / 2), size(6)));
-  const h = Math.max(0, Math.ceil((TOUCH_TARGET - size(40)) / 2));
+  // Sideways it stops at the chip's right padding plus the gap to the next chip.
+  const h = Math.max(0, Math.min(Math.ceil((TOUCH_TARGET - size(40)) / 2), Math.floor(size(2) + size(4))));
   return { top: v, bottom: v, left: h, right: h };
 }
 
