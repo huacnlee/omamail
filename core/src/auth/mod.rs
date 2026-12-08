@@ -10,6 +10,8 @@ pub use credentials::{
 };
 pub(crate) use credentials::{invalidate, m365};
 
+pub(crate) use graph::send as graph_send;
+
 #[derive(Default)]
 pub struct Session {
     flows: callback::Flows,
@@ -192,7 +194,7 @@ impl Session {
             ));
         }
         if method == "outlook.graphSend" {
-            return graph::send(params).await;
+            return graph::send(params, &mut crate::providers::SendPhase::default()).await;
         }
         if method != "auth.form" {
             return self.flows.call(method, params).await;

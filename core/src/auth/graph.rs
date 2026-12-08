@@ -1,6 +1,9 @@
 //! Microsoft Graph submission: one fixed destination and no automatic retry.
 use super::*;
-pub(super) async fn send(params: &Value) -> Result<Value, &'static str> {
+pub(crate) async fn send(
+    params: &Value,
+    phase: &mut crate::providers::SendPhase,
+) -> Result<Value, &'static str> {
     let fields = params.as_object().ok_or("invalid_params")?;
     if fields
         .keys()
@@ -25,15 +28,22 @@ pub(super) async fn send(params: &Value) -> Result<Value, &'static str> {
     let mut authorization = reqwest::header::HeaderValue::from_str(&format!("Bearer {token}"))
         .map_err(|_| "invalid_params")?;
     authorization.set_sensitive(true);
-    let response = client()?
+    let request = client()?
         .post("https://graph.microsoft.com/v1.0/me/sendMail")
         .header(reqwest::header::AUTHORIZATION, authorization)
         .header(reqwest::header::CONTENT_TYPE, "text/plain")
-        .body(base64::engine::general_purpose::STANDARD.encode(bytes))
-        .send()
+        .body(base64::engine::general_purpose::STANDARD.encode(bytes));
+    let response = phase
+        .request(request)
         .await
         .map_err(|_| "outlook_send_failed")?;
     if response.status() != reqwest::StatusCode::ACCEPTED {
+        if matches!(
+            response.status().as_u16(),
+            400 | 401 | 403 | 404 | 413 | 429
+        ) {
+            *phase = crate::providers::SendPhase::NotSent;
+        }
         return Err("outlook_send_failed");
     }
     Ok(json!({"sent":true}))

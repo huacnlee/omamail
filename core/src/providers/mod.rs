@@ -16,6 +16,48 @@ pub mod jmap;
 pub mod m365;
 pub mod outlook;
 
+/// Provider progress for one queued send. An error after submission starts is
+/// ambiguous until the provider acknowledges acceptance or explicitly refuses.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) enum SendPhase {
+    #[default]
+    NotSent,
+    AwaitingReply,
+    Accepted,
+}
+
+impl SendPhase {
+    /// Building the request and a failed connection cannot have sent a body.
+    /// Once the HTTP exchange starts, a timeout or lost answer is ambiguous.
+    pub(crate) async fn request(
+        &mut self,
+        builder: reqwest::RequestBuilder,
+    ) -> reqwest::Result<reqwest::Response> {
+        let (client, request) = builder.build_split();
+        let request = request?;
+        *self = Self::AwaitingReply;
+        client.execute(request).await.inspect_err(|error| {
+            if error.is_connect() || error.is_builder() {
+                *self = Self::NotSent;
+            }
+        })
+    }
+
+    pub(crate) fn queued_result(
+        &self,
+        result: Result<Value, &'static str>,
+    ) -> Result<Value, &'static str> {
+        match (self, result) {
+            (_, Ok(answer)) => Ok(answer),
+            (Self::NotSent, Err(_)) => Err("outbox_send_refused"),
+            (Self::AwaitingReply, Err(_)) => Err("outbox_delivery_unknown"),
+            (Self::Accepted, Err(_)) => {
+                Ok(json!({"warning":"Sent, but a follow-up operation failed"}))
+            }
+        }
+    }
+}
+
 const CAPABILITIES: &[&str] = &[
     "labels",
     "move",

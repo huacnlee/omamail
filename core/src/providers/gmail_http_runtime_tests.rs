@@ -535,7 +535,8 @@ async fn rate_limited_requests_back_off_and_resend_within_the_deadline() {
             &client,
             local(&target, request),
             DEADLINE,
-            Duration::from_millis(20)
+            Duration::from_millis(20),
+            &mut SendPhase::default(),
         )
         .await,
         Ok(serde_json::json!({"ok":true}))
@@ -557,7 +558,8 @@ async fn rate_limited_requests_back_off_and_resend_within_the_deadline() {
             &client,
             local(&target, get_request()),
             DEADLINE,
-            Duration::from_millis(1)
+            Duration::from_millis(1),
+            &mut SendPhase::default(),
         )
         .await,
         Err("gmail_rate_limited")
