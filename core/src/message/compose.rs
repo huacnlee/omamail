@@ -7,7 +7,9 @@ use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
 use chrono::{DateTime, Datelike, Local};
+use regex::Regex;
 use serde_json::{Value, json};
+use std::sync::LazyLock;
 type Result<T> = std::result::Result<T, &'static str>;
 fn field<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
@@ -333,12 +335,26 @@ fn signed_html(body: &str, signature: &str, html: &str, rtl: bool) -> String {
             None => (body, "", true),
         }
     };
+    // An HTML signature without words of its own (a picture) goes under the
+    // typed one rather than standing in for it.
+    let words = if include && !sign.is_empty() && !has_words(html) {
+        paragraphs(sign)
+    } else {
+        String::new()
+    };
     format!(
-        "<html><body{dir}>{}{}{}</body></html>",
+        "<html><body{dir}>{}{words}{}{}</body></html>",
         paragraphs(before),
         if include { html } else { "" },
         paragraphs(after)
     )
+}
+/// Whether the markup shows any text, not just pictures and empty blocks.
+fn has_words(html: &str) -> bool {
+    static TAG: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)<(?:[^>"']|"[^"]*"|'[^']*')*>|&nbsp;|&#160;|&#xa0;"#).unwrap()
+    });
+    !TAG.replace_all(html, "").trim().is_empty()
 }
 fn text_part(lines: &mut Vec<String>, mime: &str, body: &str) {
     lines.extend([

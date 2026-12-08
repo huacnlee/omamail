@@ -402,6 +402,19 @@ export function setSenderName(list: AccountList, id: string, text: string): Acco
   return editAt(list, id, (entry) => (entry.senderName = senderNameText(text)));
 }
 
+/**
+ * The signature as the HTML part sends it: markup without words of its own (an
+ * imported picture) goes under the typed signature, as message.compose builds it.
+ */
+export function signatureHtmlShown(text: unknown, html: unknown): string {
+  const markup = String(html || "");
+  const typed = String(text || "").trim();
+  const words = markup.replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>|&nbsp;|&#160;|&#xa0;/gi, "").trim();
+  if (markup === "" || typed === "" || words !== "") return markup;
+  const escaped = typed.replace(/\r\n/g, "\n").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<div>${escaped.replace(/\n/g, "<br>")}</div>${markup}`;
+}
+
 export function setSignatureHtml(list: AccountList, id: string, html: string): AccountList {
   return editAt(list, id, (entry) => (entry.signatureHtml = trimmed(html)));
 }
