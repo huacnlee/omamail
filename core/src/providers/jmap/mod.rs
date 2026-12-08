@@ -1,5 +1,6 @@
 //! JMAP's native transport. Session URLs are configured by the user or delegated
 //! by an authenticated HTTPS session; redirects never carry a credential.
+use super::SendPhase;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use reqwest::{Client, Url, header};
 use serde_json::{Value, json};
@@ -105,10 +106,20 @@ fn client_builder() -> reqwest::ClientBuilder {
         .pool_idle_timeout(Duration::from_secs(90))
 }
 impl Session {
+    pub(crate) async fn send_queued(
+        &self,
+        params: &Value,
+        phase: &mut SendPhase,
+    ) -> Result<Value, &'static str> {
+        let result = self.native_cancellable("jmap.send", params, phase).await;
+        phase.queued_result(result.map(|mut reply| reply["data"].take()))
+    }
+
     async fn native_cancellable(
         &self,
         method: &str,
         params: &Value,
+        phase: &mut SendPhase,
     ) -> Result<Value, &'static str> {
         let id = params
             .get("requestId")
@@ -133,7 +144,7 @@ impl Session {
             if method == "jmap.verify" {
                 self.verify(params).await
             } else {
-                self.native(method, params).await
+                self.native_inner(method, params, phase).await
             }
         };
         let result = tokio::select! {
@@ -152,7 +163,10 @@ impl Session {
     }
     pub async fn call(&self, method: &str, params: &Value) -> Result<Value, &'static str> {
         match method {
-            "jmap.verify" => self.native_cancellable(method, params).await,
+            "jmap.verify" => {
+                self.native_cancellable(method, params, &mut SendPhase::default())
+                    .await
+            }
             "jmap.request" => {
                 let request = prepare(params)?;
                 let request_id = params
@@ -260,7 +274,10 @@ impl Session {
                     .remove(stream_id(params)?);
                 Ok(json!({"closed": true}))
             }
-            _ => self.native_cancellable(method, params).await,
+            _ => {
+                self.native_cancellable(method, params, &mut SendPhase::default())
+                    .await
+            }
         }
     }
 }
@@ -390,21 +407,24 @@ fn network_error(error: reqwest::Error) -> &'static str {
     }
 }
 async fn execute(client: &Client, request: Request) -> Result<Value, &'static str> {
-    execute_bounded(client, request, MAX_BODY).await
+    execute_bounded(client, request, MAX_BODY, &mut SendPhase::default()).await
 }
 async fn execute_bounded(
     client: &Client,
     request: Request,
     limit: usize,
+    phase: &mut SendPhase,
 ) -> Result<Value, &'static str> {
     let binary = request.verb == "download";
     let base = request.url.clone();
-    let mut response = build(client, request)
-        .timeout(REQUEST_TIME)
-        .send()
+    let mut response = phase
+        .request(build(client, request).timeout(REQUEST_TIME))
         .await
         .map_err(network_error)?;
     let status = response.status().as_u16();
+    if matches!(status, 401 | 403) {
+        *phase = SendPhase::NotSent;
+    }
     let redirect = response
         .headers()
         .get(header::LOCATION)

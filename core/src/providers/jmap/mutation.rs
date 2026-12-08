@@ -2,6 +2,133 @@ use super::mailbox::{Context, SUBMISSION, Snapshot, argument, fill, ids};
 use super::query::string;
 use super::*;
 use serde_json::Map;
+enum SubmissionReply {
+    Created { update_failed: bool },
+    NotCreated,
+    MethodRefused,
+}
+
+fn submission_reply(reply: &Value, account: &str) -> Result<SubmissionReply, &'static str> {
+    const UNKNOWN: &str = "jmap_submission_unconfirmed";
+    // This request has exactly one method call. RFC 8621 §7.5 allows an
+    // implicit Email/set response after its result, with the same call ID.
+    let replies = reply["methodResponses"].as_array().ok_or(UNKNOWN)?;
+    let (primary, rest) = replies.split_first().ok_or(UNKNOWN)?;
+    if primary.as_array().is_none_or(|parts| parts.len() != 3) || primary[2] != "0" {
+        return Err(UNKNOWN);
+    }
+    let args = &primary[1];
+    if primary[0] == "error" {
+        // A method-level serverPartialFail explicitly allows partial changes.
+        // Only recognize standard errors that guarantee no changes (RFC 8620 §3.6.2).
+        if rest.is_empty()
+            && args.get("accountId").is_none_or(|id| id == account)
+            && matches!(
+                args["type"].as_str(),
+                Some(
+                    "forbidden"
+                        | "invalidArguments"
+                        | "invalidResultReference"
+                        | "unknownMethod"
+                        | "accountNotFound"
+                        | "accountReadOnly"
+                        | "accountNotSupportedByMethod"
+                        | "stateMismatch"
+                        | "requestTooLarge"
+                        | "serverUnavailable"
+                        | "serverFail"
+                )
+            )
+        {
+            return Ok(SubmissionReply::MethodRefused);
+        }
+        return Err(UNKNOWN);
+    }
+    if primary[0] != "EmailSubmission/set" || args["accountId"] != account {
+        return Err(UNKNOWN);
+    }
+    enum ImplicitUpdate {
+        None,
+        Applied,
+        Failed,
+    }
+    fn valid_error(args: &Value) -> bool {
+        args["type"]
+            .as_str()
+            .is_some_and(|kind| !kind.is_empty() && kind.bytes().all(|b| b.is_ascii_graphic()))
+            && args.get("description").is_none_or(Value::is_string)
+    }
+    let update = match rest {
+        [] => ImplicitUpdate::None,
+        [implicit]
+            if implicit.as_array().is_some_and(|parts| parts.len() == 3) && implicit[2] == "0" =>
+        {
+            let args = &implicit[1];
+            match implicit[0].as_str() {
+                Some("error")
+                    if valid_error(args)
+                        && args.get("accountId").is_none_or(|id| id == account) =>
+                {
+                    ImplicitUpdate::Failed
+                }
+                Some("Email/set") if args["accountId"] == account => {
+                    let has_entries = |key: &str| match &args[key] {
+                        Value::Null => Ok(false),
+                        Value::Object(map) => Ok(!map.is_empty()),
+                        _ => Err(UNKNOWN),
+                    };
+                    // onSuccessUpdateEmail requested updates only.
+                    if has_entries("created")?
+                        || has_entries("notCreated")?
+                        || has_entries("notDestroyed")?
+                        || !(args["destroyed"].is_null()
+                            || args["destroyed"].as_array().is_some_and(Vec::is_empty))
+                    {
+                        return Err(UNKNOWN);
+                    }
+                    match (has_entries("updated")?, has_entries("notUpdated")?) {
+                        (false, false) => ImplicitUpdate::None,
+                        (true, false) => ImplicitUpdate::Applied,
+                        (false, true) => ImplicitUpdate::Failed,
+                        (true, true) => return Err(UNKNOWN),
+                    }
+                }
+                _ => return Err(UNKNOWN),
+            }
+        }
+        _ => return Err(UNKNOWN),
+    };
+    // A create result for any other key cannot confirm this single submission.
+    fn item(map: &Value) -> Result<Option<&Value>, &'static str> {
+        if map.is_null() || map.as_object().is_some_and(|m| m.is_empty()) {
+            return Ok(None);
+        }
+        let map = map.as_object().filter(|m| m.len() == 1).ok_or(UNKNOWN)?;
+        Ok(Some(
+            map.get("send")
+                .filter(|item| item.is_object())
+                .ok_or(UNKNOWN)?,
+        ))
+    }
+    match (item(&args["created"])?, item(&args["notCreated"])?) {
+        (Some(created), None)
+            if created["id"].as_str().is_some_and(|id| {
+                (1..=255).contains(&id.len())
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            }) =>
+        {
+            Ok(SubmissionReply::Created {
+                update_failed: matches!(update, ImplicitUpdate::Failed),
+            })
+        }
+        (None, Some(refusal)) if valid_error(refusal) && matches!(update, ImplicitUpdate::None) => {
+            Ok(SubmissionReply::NotCreated)
+        }
+        _ => Err(UNKNOWN),
+    }
+}
 fn sender_identity(bytes: &[u8], identities: &Value) -> Result<String, &'static str> {
     let (headers, _) = mailparse::parse_headers(bytes).map_err(|_| "jmap_invalid_message")?;
     let wanted = crate::message::envelope::sender(&headers).map_err(|_| "jmap_invalid_message")?;
@@ -220,6 +347,7 @@ impl Session {
         snapshot: &Snapshot,
         method: &str,
         params: &Value,
+        phase: &mut SendPhase,
     ) -> Result<Value, &'static str> {
         match method {
             "jmap.modify" | "jmap.batchModify" | "jmap.trash" | "jmap.untrash" => {
@@ -283,7 +411,7 @@ impl Session {
             }
             "jmap.sendAs" => self.identities(context, snapshot).await,
             "jmap.send" | "jmap.saveDraft" => {
-                self.compose(context, snapshot, params, method == "jmap.send")
+                self.compose(context, snapshot, params, method == "jmap.send", phase)
                     .await
             }
             _ => Err("method_not_found"),
@@ -316,6 +444,7 @@ impl Session {
         snapshot: &Snapshot,
         params: &Value,
         send: bool,
+        phase: &mut SendPhase,
     ) -> Result<Value, &'static str> {
         let raw = text(params, "raw")?;
         if raw.is_empty() || raw.len() > 24 * 1024 * 1024 {
@@ -408,23 +537,36 @@ impl Session {
             Value::Null,
         );
         moved.insert("keywords/$draft".into(), Value::Null);
-        let submitted=self.api(context,snapshot,json!([["EmailSubmission/set",{"accountId":snapshot.account,"create":{"send":{"emailId":new_id,"identityId":identity}},"onSuccessUpdateEmail":{"#send":moved}},"0"]]),true).await.map_err(|_|"jmap_submission_unconfirmed")?;
-        let submitted = argument(&submitted, "0", "EmailSubmission/set")
+        let calls = json!([["EmailSubmission/set",{"accountId":snapshot.account,"create":{"send":{"emailId":new_id,"identityId":identity}},"onSuccessUpdateEmail":{"#send":moved}},"0"]]);
+        let submitted = self
+            .api_with_phase(context, snapshot, calls, true, phase)
+            .await
             .map_err(|_| "jmap_submission_unconfirmed")?;
-        if submitted["notCreated"]["send"].is_object() {
-            let _ = self.destroy(context, snapshot, new_id).await;
-            return Err("jmap_submission_failed");
-        }
-        if string(&submitted["created"]["send"]["id"]).is_empty() {
-            return Err("jmap_submission_unconfirmed");
+        let update_failed = match submission_reply(&submitted, &snapshot.account)? {
+            SubmissionReply::NotCreated => {
+                *phase = SendPhase::NotSent;
+                let _ = self.destroy(context, snapshot, new_id).await;
+                return Err("jmap_submission_failed");
+            }
+            SubmissionReply::MethodRefused => {
+                *phase = SendPhase::NotSent;
+                return Err("jmap_submission_unconfirmed");
+            }
+            SubmissionReply::Created { update_failed } => update_failed,
+        };
+        *phase = SendPhase::Accepted;
+        let mut result = json!({});
+        if update_failed {
+            result["warning"] = json!("Sent, but the Sent folder update failed");
         }
         if !old_id.is_empty() {
             if self.destroy(context, snapshot, old_id).await.is_ok() {
-                return Ok(json!({"draftRemoved": true}));
+                result["draftRemoved"] = json!(true);
+            } else {
+                result["warning"] = json!("Sent, but the original draft could not be removed");
             }
-            return Ok(json!({"warning": "Sent, but the original draft could not be removed"}));
         }
-        Ok(json!({}))
+        Ok(result)
     }
     async fn destroy(
         &self,

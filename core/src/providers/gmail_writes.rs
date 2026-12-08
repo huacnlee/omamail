@@ -1,6 +1,7 @@
 //! Gmail mutation planning and bounded draft lookup. A mutation is resent only
 //! when Gmail refused it for rate limiting, never after a timeout.
 use super::*;
+use crate::providers::SendPhase;
 use reqwest::Method;
 
 pub(super) fn supports(method: &str) -> bool {
@@ -241,10 +242,20 @@ impl Session {
         )
     }
 
+    pub(crate) async fn send_queued(
+        &self,
+        params: &Value,
+        phase: &mut SendPhase,
+    ) -> Result<Value, &'static str> {
+        let result = self.write_call("gmail.send", params, phase).await;
+        phase.queued_result(result)
+    }
+
     pub(super) async fn write_call(
         &self,
         method: &str,
         params: &Value,
+        phase: &mut SendPhase,
     ) -> Result<Value, &'static str> {
         let mut plan = plan(method, params)?;
         let account = field(params, "accountId", true)?.to_lowercase();
@@ -288,7 +299,17 @@ impl Session {
         session.pace(quota_cost(method)).await?;
         session.check()?;
         let path: Vec<&str> = plan.path.iter().map(String::as_str).collect();
-        let answer = gmail_http::write(plan.method, &path, plan.body.as_ref(), &token.value).await;
+        let answer = gmail_http::write_with_phase(
+            plan.method,
+            &path,
+            plan.body.as_ref(),
+            &token.value,
+            phase,
+        )
+        .await;
+        if answer.is_ok() {
+            *phase = SendPhase::Accepted;
+        }
         if answer == Err("gmail_unauthorized") {
             session.reject(&token).await?;
         }
