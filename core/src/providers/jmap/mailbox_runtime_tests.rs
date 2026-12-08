@@ -138,6 +138,27 @@ async fn native_mailbox_read_thread_actions_and_submission_preserve_workflow() {
     assert_eq!(saved["data"]["saved"], true);
     assert_eq!(saved["data"]["draftId"], "newdraft");
     assert!(!string(&saved["data"]["warning"]).is_empty());
+    for stale in [
+        "already-sent",
+        "sent-with-draft-flag",
+        "unflagged",
+        "sent-after-read",
+    ] {
+        let saved = call("jmap.saveDraft", json!({"raw":raw,"draftId":stale}))
+            .await
+            .unwrap();
+        assert_eq!(saved["data"]["saved"], true);
+        assert!(!string(&saved["data"]["warning"]).is_empty(), "{stale}");
+    }
+    let gone = call("jmap.saveDraft", json!({"raw":raw,"draftId":"gone"}))
+        .await
+        .unwrap();
+    assert_eq!(gone["data"]["warning"], "");
+    let delivered = call("jmap.send", json!({"raw":raw,"draftId":"already-sent"}))
+        .await
+        .unwrap();
+    assert!(delivered["data"].get("draftRemoved").is_none());
+    assert!(!string(&delivered["data"]["warning"]).is_empty());
     call("jmap.watch", json!({"streamId":"native-watch"}))
         .await
         .unwrap();
@@ -228,17 +249,23 @@ async fn native_mailbox_read_thread_actions_and_submission_preserve_workflow() {
         .collect();
     assert_eq!(
         destroyed,
-        json!(["newdraft", "original", "newdraft", "old-fail"])
-            .as_array()
-            .unwrap()
-            .clone()
+        json!([
+            "newdraft",
+            "original",
+            "newdraft",
+            "old-fail",
+            "sent-after-read"
+        ])
+        .as_array()
+        .unwrap()
+        .clone()
     );
     assert_eq!(
         calls
             .iter()
             .filter(|call| call[0] == "EmailSubmission/set")
             .count(),
-        15
+        16
     );
     assert!(
         calls

@@ -576,33 +576,85 @@ impl Session {
     ) -> Result<(), &'static str> {
         // Cleanup survives cancellation of the composer request. Dropping a
         // JoinHandle detaches its owned task; no UI/request borrow outlives it.
-        let body = json!({"using":[mailbox::CORE,mailbox::MAIL],"methodCalls":[["Email/set",{"accountId":snapshot.account,"destroy":[id]},"0"]]});
-        let request = prepare(
-            &json!({"verb":"call","url":snapshot.document["apiUrl"],"credential":snapshot.credential,"body":body.to_string()}),
-        )?;
+        let url = snapshot.document["apiUrl"].clone();
+        let credential = snapshot.credential.clone();
+        let account = snapshot.account.clone();
+        let drafts = string(&snapshot.roles["drafts"]).to_owned();
+        let sent = string(&snapshot.roles["sent"]).to_owned();
+        let id = id.to_owned();
         mailbox::active(context)?;
         let retired = context.retired.clone();
         let client = self.client.as_ref().map_err(|e| *e)?.clone();
         let slots = snapshot.slots.clone();
         tokio::spawn(async move {
             let _slot = slots.acquire().await.map_err(|_| "session_failed")?;
-            if retired.load(std::sync::atomic::Ordering::Acquire) {
-                return Err("jmap_cancelled");
+            let call = async |method: &str, args: Value| {
+                let body = json!({
+                    "using": [mailbox::CORE, mailbox::MAIL],
+                    "methodCalls": [[method, args, "0"]]
+                });
+                let request = prepare(&json!({
+                    "verb": "call", "url": url, "credential": credential, "body": body.to_string()
+                }))?;
+                if retired.load(std::sync::atomic::Ordering::Acquire) {
+                    return Err("jmap_cancelled");
+                }
+                let reply = execute(&client, request).await?;
+                if reply["status"] != 200 {
+                    return Err("jmap_cleanup_failed");
+                }
+                let result: Value = serde_json::from_str(string(&reply["body"]))
+                    .map_err(|_| "jmap_cleanup_failed")?;
+                if !result["methodResponses"]
+                    .as_array()
+                    .is_some_and(|responses| responses.len() == 1)
+                {
+                    return Err("jmap_cleanup_failed");
+                }
+                let args = argument(&result, "0", method)?;
+                if args["accountId"] != account {
+                    return Err("jmap_cleanup_failed");
+                }
+                Ok(args.clone())
+            };
+            let current = call("Email/get", json!({
+                "accountId": account, "ids": [id], "properties": ["id", "mailboxIds", "keywords"]
+            })).await?;
+            let list = current["list"].as_array().ok_or("jmap_cleanup_failed")?;
+            if list.is_empty() && current["notFound"] == json!([id]) {
+                return Ok(());
             }
-            let reply = execute(&client, request).await?;
-            if reply["status"] != 200 {
+            let [item] = list.as_slice() else {
                 return Err("jmap_cleanup_failed");
-            }
-            let result: Value =
-                serde_json::from_str(string(&reply["body"])).map_err(|_| "jmap_cleanup_failed")?;
-            let args = argument(&result, "0", "Email/set")?;
-            if args["notDestroyed"]
-                .as_object()
-                .is_some_and(|errors| errors.values().any(|v| v["type"] != "notFound"))
+            };
+            if item["id"] != id
+                || current["notFound"] != json!([])
+                || item["keywords"]["$draft"] != true
+                || item["mailboxIds"][&drafts] != true
+                || item["mailboxIds"][&sent] == true
             {
                 return Err("jmap_cleanup_failed");
             }
-            Ok(())
+            // Another client can send the draft after Email/get. Never retry
+            // this delete against a newer state without checking the item again.
+            let state = current["state"]
+                .as_str()
+                .filter(|s| (1..=4096).contains(&s.len()))
+                .ok_or("jmap_cleanup_failed")?;
+            let result = call(
+                "Email/set",
+                json!({
+                    "accountId": account, "ifInState": state, "destroy": [id]
+                }),
+            )
+            .await?;
+            if result["destroyed"] == json!([id])
+                || result["notDestroyed"][&id]["type"] == "notFound"
+            {
+                Ok(())
+            } else {
+                Err("jmap_cleanup_failed")
+            }
         })
         .await
         .map_err(|_| "worker_failed")?
