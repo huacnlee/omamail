@@ -1,10 +1,12 @@
 //! Native asynchronous IMAP and SMTP. Credentials never cross a process boundary.
 mod cancel;
+mod identity;
 pub(crate) mod idle;
 mod mutation;
 mod read;
 use base64::{Engine, engine::general_purpose::STANDARD};
-pub(crate) use read::message_id;
+pub(crate) use identity::message_id;
+use identity::{format_id, select, select_current};
 use serde_json::{Value, json};
 use std::{
     sync::{Arc, OnceLock},
@@ -517,6 +519,15 @@ pub(crate) async fn execute_planned_action(
     params: &Value,
     context: &Value,
 ) -> Result<Value> {
+    execute_action(method, params, context, false).await
+}
+
+async fn execute_action(
+    method: &str,
+    params: &Value,
+    context: &Value,
+    direct: bool,
+) -> Result<Value> {
     if !matches!(method, "imap.modify" | "imap.trash" | "imap.untrash") {
         return Err("method_not_found");
     }
@@ -532,7 +543,8 @@ pub(crate) async fn execute_planned_action(
         .iter()
         .map(|id| {
             let id = id.as_str().ok_or("invalid_params")?;
-            Ok((id, read::message_id(id)?.1))
+            let parsed = message_id(id)?;
+            Ok((id, (parsed.folder.to_owned(), parsed.validity)))
         })
         .collect::<Result<_>>()?;
     let mut completed = Vec::new();
@@ -550,6 +562,13 @@ pub(crate) async fn execute_planned_action(
     })
     .await
     .unwrap_or(Err("request_timed_out"));
+    if direct {
+        match result {
+            Ok(reply) => return Ok(reply),
+            Err(error) if completed.is_empty() => return Err(error),
+            Err(_) => {}
+        }
+    }
     let (succeeded, failed): (Vec<_>, Vec<_>) = ids
         .into_iter()
         .partition(|(_, folder)| completed.contains(folder));
@@ -561,6 +580,9 @@ pub(crate) async fn execute_planned_action(
 }
 
 pub async fn call(method: &str, p: &Value) -> Result<Value> {
+    if matches!(method, "imap.modify" | "imap.trash" | "imap.untrash") {
+        return execute_action(method, p, &Value::Null, true).await;
+    }
     read::validate(method, p)?;
     mutation::validate(method, p)?;
     if method == "imap.cancel" {
@@ -684,10 +706,7 @@ async fn execute(method: &str, p: &Value, sent: &std::sync::atomic::AtomicBool) 
     }
     if matches!(
         method,
-        "imap.modify"
-            | "imap.trash"
-            | "imap.untrash"
-            | "imap.createFolder"
+        "imap.createFolder"
             | "imap.renameFolder"
             | "imap.deleteFolder"
             | "imap.saveDraft"
@@ -767,6 +786,30 @@ async fn execute(method: &str, p: &Value, sent: &std::sync::atomic::AtomicBool) 
     } else {
         None
     };
+    let changes_folders = commands.iter().any(|cmd| {
+        ["CREATE ", "RENAME ", "DELETE "]
+            .iter()
+            .any(|prefix| cmd.to_ascii_uppercase().starts_with(prefix))
+    });
+    let expected = if commands.iter().any(|cmd| {
+        cmd.as_bytes()
+            .get(..4)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"UID "))
+    }) {
+        // Folder changes can remove or rename the mailbox selected for a UID batch.
+        if folder.is_empty() || changes_folders {
+            return Err("invalid_params");
+        }
+        Some(
+            p["uidValidity"]
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .filter(|n| *n > 0)
+                .ok_or("invalid_params")?,
+        )
+    } else {
+        None
+    };
     let (mut w, key) = acquire(p).await?;
     if method == "imap.check" {
         let data = command(&mut w, "STATUS INBOX (UNSEEN MESSAGES UIDNEXT UIDVALIDITY)").await?;
@@ -787,14 +830,11 @@ async fn execute(method: &str, p: &Value, sent: &std::sync::atomic::AtomicBool) 
         write(&mut w, b"\r\n").await?;
         response(&mut w, "O1", false).await?;
     } else {
-        if !folder.is_empty() {
+        if let Some(expected) = expected {
+            select_current(&mut w, folder, expected).await?;
+        } else if !folder.is_empty() {
             command(&mut w, &format!("SELECT {quoted}")).await?;
         }
-        let changes_folders = commands.iter().any(|cmd| {
-            ["CREATE ", "RENAME ", "DELETE "]
-                .iter()
-                .any(|prefix| cmd.to_ascii_uppercase().starts_with(prefix))
-        });
         for cmd in commands {
             let part = command(&mut w, cmd).await?;
             if out.len() + part.len() > LIMIT {

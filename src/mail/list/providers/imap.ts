@@ -39,6 +39,7 @@ export function imapClient(rpc: Rpc, accountId: string, provider: string): MailC
           params.continuation = result.continuation;
           continue;
         }
+        if (result?.warning === "imap_message_expired") return { messages, warning: sentenceFor(provider, result.warning) };
         return { messages, warning: result?.warning ? "Some messages could not be loaded" : "" };
       }
     },
@@ -52,6 +53,9 @@ export function imapClient(rpc: Rpc, accountId: string, provider: string): MailC
           result = await request("imap.modify", { ids, addLabelIds: change.add, removeLabelIds: change.remove });
         }
         const failed = Array.isArray(result?.failedIds) ? result.failedIds.map(String) : [];
+        if (failed.length > 0 && result?.error === "imap_message_expired") {
+          return { failedIds: failed, error: sentenceFor(provider, result.error) };
+        }
         return { failedIds: failed, error: failed.length > 0 ? "The mail server did not apply this change to every message" : "" };
       } catch (e) {
         return { failedIds: ids.slice(), error: sentenceFor(provider, e) };

@@ -11,7 +11,7 @@ const ACCOUNTS = [
   { id: "acct-b", email: "sam@example.org", provider: "imap", label: "Sam" },
 ];
 
-function backend(calls: Call[], recovery: { record: any } = { record: { version: 1, active: false } }) {
+function backend(calls: Call[], recovery: { record: any } = { record: { version: 1, active: false } }, enqueueState = "queued") {
   let revision = 1;
   const entries: any[] = [];
   return {
@@ -29,7 +29,7 @@ function backend(calls: Call[], recovery: { record: any } = { record: { version:
           return { result: { revision: String(revision), record: params.record } };
         }
         if (method === "outbox.enqueue") {
-          const entry = { id: params.sendId, state: "queued", queuedAt: Date.now(), dueAt: Date.now() + 10_000 };
+          const entry = { id: params.sendId, state: enqueueState, queuedAt: Date.now(), dueAt: Date.now() + 10_000 };
           entries.push(entry);
           return { result: { snapshot: { accountId: params.accountId, entries: [entry] } } };
         }
@@ -48,9 +48,9 @@ function backend(calls: Call[], recovery: { record: any } = { record: { version:
   };
 }
 
-async function start(recovery?: { record: any }) {
+async function start(recovery?: { record: any }, enqueueState = "queued") {
   const calls: Call[] = [];
-  const app = await open("./fixtures/ComposeApp.tsx", { modules: backend(calls, recovery), width: 1000, height: 760, platform: "linux" });
+  const app = await open("./fixtures/ComposeApp.tsx", { modules: backend(calls, recovery, enqueueState), width: 1000, height: 760, platform: "linux" });
   await app.waitFor("id:new-message");
   return { app, calls };
 }
@@ -96,6 +96,35 @@ test("Send queues the draft in its own mailbox's outbox, with the undo window", 
   expect(String(queued[0]!.params.sendId).startsWith("send-")).toBe(true);
   // The editor closed; the draft waits in recovery under its send id.
   expect(app.shows("id:compose")).toBe(false);
+});
+
+test("after a send closes the editor, restarting reopens each held draft", async () => {
+  const recovery: { record: any } = { record: { version: 1, active: false } };
+  const { app, calls } = await start(recovery, "sent");
+  for (const subject of ["Meeting notes", "Travel plans", "Lunch"]) {
+    await app.press("id:new-message");
+    await app.type("id:compose-subject", subject);
+    await app.type("id:compose-body", subject + " body");
+  }
+  await app.type("id:compose-to", "ann@example.net,");
+  await app.waitUntil(() => recovery.record.draft?.subject === "Lunch" && recovery.record.parked.length === 2);
+  await app.press("id:compose-send");
+  await app.waitUntil(() => named(calls, "outbox.forget").length === 1 && recovery.record.draft?.subject !== "Lunch");
+  expect(app.shows("id:compose")).toBe(false);
+  expect(recovery.record.active).toBe(true);
+  expect(named(calls, "outbox.forget")[0]!.params.sendId).toBe(named(calls, "outbox.enqueue")[0]!.params.sendId);
+
+  await app.window("main").pressClose();
+  const restarted = await start(recovery);
+  for (const subject of ["Meeting notes", "Travel plans"]) {
+    await restarted.app.waitFor("id:compose");
+    expect(restarted.app.value("id:compose-subject")).toBe(subject);
+    expect(restarted.app.value("id:compose-body")).toContain(subject + " body");
+    await restarted.app.press("id:compose-back");
+    await restarted.app.press("id:compose-exit-discard");
+  }
+  expect(restarted.app.shows("id:compose")).toBe(false);
+  expect(named(restarted.calls, "outbox.enqueue").length).toBe(0);
 });
 
 test("Undo brings the sent draft back", async () => {

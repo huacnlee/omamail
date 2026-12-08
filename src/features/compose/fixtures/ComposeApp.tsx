@@ -15,7 +15,8 @@ function Harness() {
   void loadAccounts();
   return (
     <View class="flex-1 bg-background">
-      <If when={app.composing()} else={<Button testID="new-message" label="New message" onPress={() => openCompose()} />}>
+      <Button testID="new-message" label="New message" onPress={() => openCompose()} />
+      <If when={app.composing()}>
         <ComposeSurface />
       </If>
       <Toaster />

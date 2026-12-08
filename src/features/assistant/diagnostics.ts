@@ -68,7 +68,7 @@ export const KNOWN_ERRORS: ReadonlySet<string> = new Set([
   "hey_unavailable", "home_invalid", "home_missing", "html_output_too_large", "html_too_complex",
   "html_too_large", "identities_limit", "imap_attachment_missing", "imap_command_failed",
   "imap_folder_unavailable", "imap_idle_unsupported", "imap_invalid_response",
-  "imap_list_incomplete", "imap_message_missing", "imap_response_too_complex",
+  "imap_list_incomplete", "imap_message_expired", "imap_message_missing", "imap_response_too_complex",
   "imap_search_expired", "imap_timeout", "imap_unexpected_continuation", "input_failed",
   "input_too_large", "intent_already_settled", "intent_coalesce_invalid", "intent_invalid",
   "intent_limit", "intent_stale", "intent_unavailable", "intent_unknown", "intent_view_invalid",

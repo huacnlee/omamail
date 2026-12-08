@@ -346,7 +346,7 @@ impl QueryCache {
         }
         let mut next = state.store.clone();
         next["queries"][key] = page(value, now());
-        next = store::normalize_store(&next);
+        next = store::account_store(&account, &next);
         if serde_json::to_vec(&next)
             .map_err(|_| "cache_invalid_input")?
             .len()
@@ -557,7 +557,7 @@ impl QueryCache {
             }
             _ => return Err("method_not_found"),
         };
-        next = store::normalize_store(&next);
+        next = store::account_store(&account, &next);
         if serde_json::to_vec(&next)
             .map_err(|_| "cache_invalid_input")?
             .len()
