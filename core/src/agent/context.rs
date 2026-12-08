@@ -313,9 +313,7 @@ async fn bounded_work<T>(
 fn validate_ids(provider: &str, ids: &[String]) -> Result<()> {
     for id in ids {
         let valid = match provider {
-            "imap" | "outlook" => id.split_once(':').is_some_and(|(uid, folder)| {
-                uid.parse::<u32>().is_ok_and(|n| n > 0) && !folder.is_empty()
-            }),
+            "imap" | "outlook" => crate::providers::imap::message_id(id).is_ok(),
             "hey" => id.split_once(':').is_some_and(|(a, b)| {
                 !a.is_empty()
                     && !b.is_empty()
@@ -475,8 +473,10 @@ pub fn build(
     let payload = if rows.len() == 1 {
         let row = &rows[0];
         let id = text(row, "id");
-        let folder = if provider == "imap" {
-            id.split_once(':').map(|(_, f)| f).unwrap_or(folder)
+        let folder = if matches!(provider, "imap" | "outlook") {
+            crate::providers::imap::message_id(id)
+                .map(|id| id.folder)
+                .unwrap_or(folder)
         } else {
             folder
         };
@@ -499,13 +499,13 @@ mod tests {
         json!({"id":id,"payload":{"mimeType":"text/plain","headers":[{"name":"Subject","value":format!("Subject {id}")}],"body":{"data":URL_SAFE_NO_PAD.encode(body)}}})
     }
     fn request() -> Value {
-        json!({"accountId":"imap:test@example.org","requestId":"request-1","ids":["1:INBOX"],"summaries":[{"id":"1:INBOX","subject":"First"}],"prompt":"Read","folder":"inbox"})
+        json!({"accountId":"imap:test@example.org","requestId":"request-1","ids":["1.1:INBOX"],"summaries":[{"id":"1.1:INBOX","subject":"First"}],"prompt":"Read","folder":"inbox"})
     }
     #[test]
     fn m365_context_accepts_only_its_own_message_ids() {
         let id = crate::providers::m365::encode_id_for_test("AAMkAGI20001AAA=");
         assert!(validate_ids("m365", std::slice::from_ref(&id)).is_ok());
-        for bad in ["", "1:INBOX", "IFAU222BI5ETEMBQGAYUCQKBHU", "a/b"] {
+        for bad in ["", "1.1:INBOX", "IFAU222BI5ETEMBQGAYUCQKBHU", "a/b"] {
             assert!(validate_ids("m365", &[bad.to_owned()]).is_err(), "{bad}");
         }
         assert!(validate_ids("imap", &[id]).is_err());
@@ -513,8 +513,8 @@ mod tests {
     #[test]
     fn payload_matches_original_js_for_one_and_many_messages() {
         let rows = [
-            json!({"id":"1:INBOX","subject":"مرحبا","from":{"name":"Ada","email":"ada@example.org"},"to":[{"name":"Bob","email":"bob@example.org"}],"messageId":"<one@example.org>","bodyText":"First body\nمرحبا"}),
-            json!({"id":"2:Archive","subject":"Second","bodyText":"Second body"}),
+            json!({"id":"1.1:INBOX","subject":"مرحبا","from":{"name":"Ada","email":"ada@example.org"},"to":[{"name":"Bob","email":"bob@example.org"}],"messageId":"<one@example.org>","bodyText":"First body\nمرحبا"}),
+            json!({"id":"1.2:Archive","subject":"Second","bodyText":"Second body"}),
         ];
         for count in [1, 2] {
             let rows = &rows[..count];
@@ -620,10 +620,17 @@ mod tests {
     async fn invalid_batch_is_refused_before_registering_work() {
         let contexts = Contexts::default();
         let session = crate::backend::Session::default();
-        for bad in ["2:INBOX\r", "2:INBOX\n", "2:INBOX\r\n", "2:INBOX\0"] {
+        let first = "17.1:INBOX";
+        assert!(validate_ids("imap", &[first.to_owned()]).is_ok());
+        for bad in [
+            "1.2:INBOX\r",
+            "1.2:INBOX\n",
+            "1.2:INBOX\r\n",
+            "1.2:INBOX\0",
+        ] {
             let mut p = request();
-            p["ids"] = json!(["1:INBOX", bad]);
-            p["summaries"] = json!([{"id":"1:INBOX"},{"id":bad}]);
+            p["ids"] = json!([first, bad]);
+            p["summaries"] = json!([{"id":first},{"id":bad}]);
             assert_eq!(
                 contexts
                     .call("agent.context", &p, &session)
@@ -744,7 +751,7 @@ mod queued_cancel_tests {
             )
             .await
             .unwrap();
-        let request = json!({"accountId":"imap:test@example.org","requestId":"queued","ids":["1:INBOX"],"summaries":[{"id":"1:INBOX"}],"prompt":"Read","folder":"inbox"});
+        let request = json!({"accountId":"imap:test@example.org","requestId":"queued","ids":["1.1:INBOX"],"summaries":[{"id":"1.1:INBOX"}],"prompt":"Read","folder":"inbox"});
         assert_eq!(
             contexts
                 .call("agent.context", &request, &session)

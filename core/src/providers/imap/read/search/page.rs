@@ -30,9 +30,8 @@ impl Snapshot {
                     .collect::<Vec<_>>()
                     .join(",");
                 let (mut wire, key) = acquire(p).await?;
-                let selected =
-                    command(&mut wire, &format!("SELECT {}", quote(&folder.name)?)).await?;
-                if Some(validity(&selected)?) != folder.validity {
+                let selected = select(&mut wire, &folder.name).await?;
+                if Some(selected.validity) != folder.validity {
                     return Err("imap_search_expired");
                 }
                 let data = command(&mut wire, &format!("UID FETCH {uids} (UID)")).await?;

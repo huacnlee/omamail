@@ -153,7 +153,7 @@ async fn live_query_mutation_restore_disk_and_account_boundary() {
         .unwrap();
     let generation = restored["generation"].clone();
     assert!(restored["store"].get("queries").is_none());
-    let mut params = json!({"accountId":"imap:one@example.org","generation":generation,"query":"folder:INBOX","limit":25,"page":{"summaries":[row("id","needle",42,json!([]))],"estimate":1,"nextPageToken":"next"}});
+    let mut params = json!({"accountId":"imap:one@example.org","generation":generation,"query":"folder:INBOX","limit":25,"page":{"summaries":[row("1.2:INBOX","needle",42,json!([]))],"estimate":1,"nextPageToken":"next"}});
     cache.call("cache.queryPut", &params).await.unwrap();
     params["search"] = json!("needle");
     let found = cache.call("cache.queryGet", &params).await.unwrap();
@@ -189,7 +189,7 @@ async fn live_query_mutation_restore_disk_and_account_boundary() {
             .len(),
         1
     );
-    params["ids"] = json!(["id"]);
+    params["ids"] = json!(["1.2:INBOX"]);
     second.call("cache.queryInvalidate", &params).await.unwrap();
     assert!(second.call("cache.queryGet", &params).await.unwrap()["entry"].is_null());
     second.call("cache.queryFlush", &params).await.unwrap();
@@ -229,7 +229,7 @@ async fn shutdown_flushes_debounced_writes_and_restores_legacy_direction() {
             .call("cache.queryRestore", &json!({"accountId":account}))
             .await
             .unwrap();
-        cache.call("cache.queryPut", &json!({"accountId":account,"generation":restored["generation"],"query":"q","page":{"summaries":[{"id":"id","subject":"Re: مرحبا"}]}})).await.unwrap();
+        cache.call("cache.queryPut", &json!({"accountId":account,"generation":restored["generation"],"query":"q","page":{"summaries":[{"id":"1.2:INBOX","subject":"Re: مرحبا"}]}})).await.unwrap();
     }
     cache.shutdown().await.unwrap();
     for account in ["one@example.org", "imap:two@example.org"] {
@@ -350,4 +350,26 @@ async fn cancelled_prefetch_never_reaches_later_ui_flush() {
     )
     .unwrap();
     assert_eq!(after["queries"], before["queries"]);
+}
+
+#[test]
+fn legacy_imap_pages_expire_with_their_cursor_while_metadata_and_other_providers_survive() {
+    let store = json!({"version":2, "labels":[{"id":"INBOX"}], "queries":{
+        "inbox|25":{"summaries":[{"id":"1:INBOX"}],"nextPageToken":"1"},
+        "drafts|25":{"summaries":[{"id":"17.1:Drafts"}]}
+    }});
+    for account in ["imap:one@example.org", "outlook:one@example.org"] {
+        let restored = store::account_store(account, &store);
+        assert!(restored["queries"].get("inbox|25").is_none());
+        assert_eq!(
+            restored["queries"]["drafts|25"]["summaries"][0]["id"],
+            "17.1:Drafts"
+        );
+        assert_eq!(restored["labels"], store["labels"]);
+        assert_eq!(
+            validate_params(&json!({"accountId":account,"id":"1:INBOX"}), true),
+            Err("imap_message_expired")
+        );
+    }
+    assert!(store::account_store("one@example.org", &store)["queries"]["inbox|25"].is_object());
 }

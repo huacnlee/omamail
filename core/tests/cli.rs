@@ -384,15 +384,22 @@ fn malformed_provider_action_previews_refuse_without_credentials_or_writes() {
         .push(serde_json::json!({"provider":"hey","email":"hey@example.org"}));
     fs::write(registry, accounts.to_string()).unwrap();
     let before = fixture_snapshot(&fixture.0);
+    for account in ["imap:imap@example.org", "outlook:outlook@example.org"] {
+        let output = root_mail(&fixture.0, &["call","mail.act","--json"],
+            serde_json::json!({"account":account,"operation":"trash","ids":["42:17:Drafts"],"execute":true}).to_string().as_bytes());
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(serde_json::from_slice::<Value>(&output.stdout).unwrap()["error"]["code"], "imap_message_expired");
+        assert_eq!(fixture_snapshot(&fixture.0), before);
+    }
     for (account, bad) in [
-        ("hey:hey@example.org", "1:INBOX"),
+        ("hey:hey@example.org", "1.1:INBOX"),
         ("hey:hey@example.org", "1:2:3"),
         ("imap:imap@example.org", "not-a-uid"),
-        ("imap:imap@example.org", "0:INBOX"),
-        ("outlook:outlook@example.org", "4294967296:INBOX"),
+        ("imap:imap@example.org", "1.0:INBOX"),
+        ("outlook:outlook@example.org", "1.4294967296:INBOX"),
         ("outlook:outlook@example.org", "1:"),
         // Microsoft 365 ids are canonical lower-case base32 of a Graph id of 8..=156 bytes.
-        ("m365:m365@example.org", "1:INBOX"),
+        ("m365:m365@example.org", "1.1:INBOX"),
         ("m365:m365@example.org", "IFAU222BI5ETEMBQGAYUCQKBHU"),
         ("m365:m365@example.org", "ifau222bi5etembqgayucqkbhu="),
         ("m365:m365@example.org", "ifau222bi5etembqgayucqkbhv"),
@@ -421,7 +428,7 @@ async fn malformed_final_imap_action_id_prevents_all_network_and_cache_changes()
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let fixture = mail_list_fixture(listener.local_addr().unwrap().port(), true);
-    let seeded = root_mail(&fixture.0, &["call","cache.bodyPut","--json"],serde_json::json!({"accountId":"imap:imap@example.org","id":"1:INBOX","body":{"text":"preserve cached body"}}).to_string().as_bytes());
+    let seeded = root_mail(&fixture.0, &["call","cache.bodyPut","--json"],serde_json::json!({"accountId":"imap:imap@example.org","id":"1.1:INBOX","body":{"text":"preserve cached body"}}).to_string().as_bytes());
     assert!(seeded.status.success());
     let before = fixture_snapshot(&fixture.0);
     let (finished, completion) = tokio::sync::oneshot::channel();
@@ -458,7 +465,7 @@ async fn malformed_final_imap_action_id_prevents_all_network_and_cache_changes()
             } else if line == "O1 LIST \"\" \"*\"\r\n" {
                 "* LIST () \"/\" INBOX\r\nO1 OK folders\r\n"
             } else if line == "O1 SELECT \"INBOX\"\r\n" {
-                "O1 OK selected\r\n"
+                "* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n"
             } else if line.starts_with("O1 UID STORE ") {
                 mutations += 1;
                 "O1 OK mutated\r\n"
@@ -471,7 +478,7 @@ async fn malformed_final_imap_action_id_prevents_all_network_and_cache_changes()
     });
     let root = fixture.0.clone();
     let output = tokio::task::spawn_blocking(move || {
-        let mut ids: Vec<_> = (1..=501).map(|id| format!("{id}:INBOX")).collect();
+        let mut ids: Vec<_> = (1..=501).map(|id| format!("1.{id}:INBOX")).collect();
         ids.push("malformed-final-id".into());
         let mut args = vec![
             "mark",
@@ -551,7 +558,7 @@ fn configured_read_failures_do_not_repair_registry_metadata() {
     );
     for (account, id, expected_error) in [
         ("gmail@example.org", "safe-message", None),
-        ("imap:imap@example.org", "7:INBOX", Some("auth_signed_out")),
+        ("imap:imap@example.org", "1.7:INBOX", Some("auth_signed_out")),
         (
             "jmap:jmap@example.org",
             "safe-message",
@@ -559,7 +566,7 @@ fn configured_read_failures_do_not_repair_registry_metadata() {
         ),
         (
             "outlook:outlook@example.org",
-            "7:INBOX",
+            "1.7:INBOX",
             Some("auth_signed_out"),
         ),
         ("m365:m365@example.org", M365_ID, Some("m365_signed_out")),
@@ -596,8 +603,8 @@ fn imap_outlook_and_m365_destination_previews_require_readonly_credentials() {
         fs::read(&registry).unwrap(),
     );
     for (account, id, expected) in [
-        ("imap:imap@example.org", "7:INBOX", "auth_signed_out"),
-        ("outlook:outlook@example.org", "7:INBOX", "auth_signed_out"),
+        ("imap:imap@example.org", "1.7:INBOX", "auth_signed_out"),
+        ("outlook:outlook@example.org", "1.7:INBOX", "auth_signed_out"),
         ("m365:m365@example.org", M365_ID, "m365_signed_out"),
     ] {
         for operation in ["archive", "trash"] {
@@ -643,7 +650,7 @@ async fn imap_adapter_lists_first_page_without_request_token() {
             } else if line == b"O1 LIST \"\" \"*\"\r\n" {
                 b"* LIST () \"/\" INBOX\r\nO1 OK folders\r\n".as_slice()
             } else if line == b"O1 SELECT \"INBOX\"\r\n" {
-                b"O1 OK selected\r\n".as_slice()
+                b"* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n".as_slice()
             } else if line == b"O1 UID FETCH 1:* (UID)\r\n" {
                 b"* 1 FETCH (UID 7)\r\nO1 OK snapshot\r\n".as_slice()
             } else if line == b"O1 UID FETCH 7 (UID INTERNALDATE)\r\n" {
@@ -669,7 +676,7 @@ async fn imap_adapter_lists_first_page_without_request_token() {
             .unwrap();
     assert!(output.status.success(), "{output:?}");
     let value: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(value["result"]["messages"][0]["id"], "7:INBOX");
+    assert_eq!(value["result"]["messages"][0]["id"], "1.7:INBOX");
     peer.await.unwrap();
 }
 
@@ -1201,8 +1208,8 @@ fn failed_execution_retains_target_results_and_exits_one() {
         &[
             "mark",
             "read",
-            "7:INBOX",
-            "8:INBOX",
+            "1.7:INBOX",
+            "1.8:INBOX",
             "--account",
             "imap:imap@example.org",
             "--execute",
@@ -1216,7 +1223,7 @@ fn failed_execution_retains_target_results_and_exits_one() {
         value,
         serde_json::json!({"ok":false,"error":{"code":"mail_action_failed"},"result":{
             "dryRun":false,"executed":true,"accountId":"imap:imap@example.org","operation":"read",
-            "requestedIds":["7:INBOX","8:INBOX"],"targetIds":["7:INBOX","8:INBOX"],"succeededIds":[],"failedIds":["7:INBOX","8:INBOX"]
+            "requestedIds":["1.7:INBOX","1.8:INBOX"],"targetIds":["1.7:INBOX","1.8:INBOX"],"succeededIds":[],"failedIds":["1.7:INBOX","1.8:INBOX"]
         }})
     );
     assert!(output.stderr.is_empty());
@@ -1495,7 +1502,7 @@ async fn partial_batch_reports_confirmed_ids_and_does_not_retry_failed_chunk() {
             } else if line == "O1 LIST \"\" \"*\"\r\n" {
                 "* LIST () \"/\" INBOX\r\nO1 OK folders\r\n"
             } else if line == "O1 SELECT \"INBOX\"\r\n" {
-                "O1 OK selected\r\n"
+                "* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n"
             } else if line.starts_with("O1 UID STORE ") {
                 stores += 1;
                 if stores == 1 {
@@ -1524,7 +1531,7 @@ async fn partial_batch_reports_confirmed_ids_and_does_not_retry_failed_chunk() {
     });
     let root = fixture.0.clone();
     let output = tokio::task::spawn_blocking(move || {
-        let ids: Vec<_> = (1..=501).map(|id| format!("{id}:INBOX")).collect();
+        let ids: Vec<_> = (1..=501).map(|id| format!("1.{id}:INBOX")).collect();
         let mut args = vec![
             "mark",
             "read",
@@ -1546,11 +1553,11 @@ async fn partial_batch_reports_confirmed_ids_and_does_not_retry_failed_chunk() {
         value["result"]["succeededIds"].as_array().unwrap().len(),
         500
     );
-    assert_eq!(value["result"]["succeededIds"][0], "1:INBOX");
-    assert_eq!(value["result"]["succeededIds"][499], "500:INBOX");
+    assert_eq!(value["result"]["succeededIds"][0], "1.1:INBOX");
+    assert_eq!(value["result"]["succeededIds"][499], "1.500:INBOX");
     assert_eq!(
         value["result"]["failedIds"],
-        serde_json::json!(["501:INBOX"])
+        serde_json::json!(["1.501:INBOX"])
     );
     assert!(output.stderr.is_empty());
     peer.await.unwrap();
@@ -1610,7 +1617,7 @@ async fn imap_action_preview_requires_discovered_destinations_and_execution_uses
                                 "* LIST () \"/\" INBOX\r\nO1 OK folders\r\n".to_owned()
                             }
                         } else if execute && line == "O1 SELECT \"INBOX\"\r\n" {
-                            "O1 OK selected\r\n".to_owned()
+                            "* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n".to_owned()
                         } else if execute && line == "O1 UID MOVE 7 \"Shared \\\"store\\\"\"\r\n" {
                             moves += 1;
                             "O1 OK moved\r\n".to_owned()
@@ -1632,7 +1639,7 @@ async fn imap_action_preview_requires_discovered_destinations_and_execution_uses
                 let output = tokio::task::spawn_blocking(move || {
                     let mut args = vec![
                         operation,
-                        "7:INBOX",
+                        "1.7:INBOX",
                         "--account",
                         "imap:imap@example.org",
                         "--json",
@@ -1647,11 +1654,11 @@ async fn imap_action_preview_requires_discovered_destinations_and_execution_uses
                 let value: Value = serde_json::from_slice(&output.stdout).unwrap();
                 assert_eq!(output.status.success(), available, "{operation}: {value}");
                 if available {
-                    assert_eq!(value["result"]["targetIds"], serde_json::json!(["7:INBOX"]));
+                    assert_eq!(value["result"]["targetIds"], serde_json::json!(["1.7:INBOX"]));
                     if execute {
                         assert_eq!(
                             value["result"]["succeededIds"],
-                            serde_json::json!(["7:INBOX"])
+                            serde_json::json!(["1.7:INBOX"])
                         );
                     }
                 } else {
@@ -1683,13 +1690,13 @@ async fn imap_archive_keeps_confirmed_folder_results_when_later_select_refuses()
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let fixture = mail_list_fixture(listener.local_addr().unwrap().port(), true);
     let seeded = root_mail(&fixture.0, &["call", "cache.bodyPut", "--json"],
-        serde_json::json!({"accountId":"imap:imap@example.org","id":"7:INBOX","body":{"text":"cached body"}}).to_string().as_bytes());
+        serde_json::json!({"accountId":"imap:imap@example.org","id":"1.7:INBOX","body":{"text":"cached body"}}).to_string().as_bytes());
     assert!(seeded.status.success(), "{seeded:?}");
     let read_cache = || {
         let output = root_mail(
             &fixture.0,
             &["call", "cache.bodyRead", "--json"],
-            serde_json::json!({"accountId":"imap:imap@example.org","id":"7:INBOX"})
+            serde_json::json!({"accountId":"imap:imap@example.org","id":"1.7:INBOX"})
                 .to_string()
                 .as_bytes(),
         );
@@ -1721,7 +1728,8 @@ async fn imap_archive_keeps_confirmed_folder_results_when_later_select_refuses()
             } else {
                 commands.push(line.clone());
                 match line.as_str() {
-                    "O1 SELECT \"INBOX\"\r\n" | "O1 UID MOVE 7 \"Archive\"\r\n" => "O1 OK done\r\n",
+                    "O1 SELECT \"INBOX\"\r\n" => "* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n",
+                    "O1 UID MOVE 7 \"Archive\"\r\n" => "O1 OK done\r\n",
                     "O1 SELECT \"ZOther\"\r\n" => "O1 NO refused\r\n",
                     _ => panic!("unexpected or repeated mutation: {line:?}"),
                 }
@@ -1749,8 +1757,8 @@ async fn imap_archive_keeps_confirmed_folder_results_when_later_select_refuses()
             &root,
             &[
                 "archive",
-                "7:INBOX",
-                "8:ZOther",
+                "1.7:INBOX",
+                "1.8:ZOther",
                 "--account",
                 "imap:imap@example.org",
                 "--execute",
@@ -1766,12 +1774,12 @@ async fn imap_archive_keeps_confirmed_folder_results_when_later_select_refuses()
     assert_eq!(value["error"]["code"], "mail_action_failed");
     assert_eq!(
         value["result"]["succeededIds"],
-        serde_json::json!(["7:INBOX"]),
+        serde_json::json!(["1.7:INBOX"]),
         "{value}"
     );
     assert_eq!(
         value["result"]["failedIds"],
-        serde_json::json!(["8:ZOther"])
+        serde_json::json!(["1.8:ZOther"])
     );
     let cached = read_cache();
     assert!(
@@ -1806,7 +1814,7 @@ async fn root_list_and_read_use_active_account_and_safe_provider_results() {
                 } else if line == "O1 LIST \"\" \"*\"\r\n" {
                     "* LIST () \"/\" INBOX\r\nO1 OK folders\r\n".into()
                 } else if line == "O1 SELECT \"INBOX\"\r\n" {
-                    "O1 OK selected\r\n".into()
+                    "* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n".into()
                 } else if line == "O1 UID FETCH 1:* (UID)\r\n" {
                     "* 1 FETCH (UID 7)\r\nO1 OK snapshot\r\n".into()
                 } else if line == "O1 UID FETCH 7 (UID INTERNALDATE)\r\n" {
@@ -1844,7 +1852,7 @@ async fn root_list_and_read_use_active_account_and_safe_provider_results() {
             root_mail(
                 &root,
                 if read {
-                    &["read", "7:INBOX", "--json"]
+                    &["read", "1.7:INBOX", "--json"]
                 } else {
                     &["list", "--json"]
                 },
@@ -1858,7 +1866,7 @@ async fn root_list_and_read_use_active_account_and_safe_provider_results() {
         assert_eq!(value["ok"], true);
         assert_eq!(value["result"]["accountId"], "imap:imap@example.org");
         if read {
-            assert_eq!(value["result"]["message"]["id"], "7:INBOX");
+            assert_eq!(value["result"]["message"]["id"], "1.7:INBOX");
             assert_eq!(
                 value["result"]["message"]["nativeContent"]["body"]["text"],
                 "safe body 工"
@@ -1878,7 +1886,7 @@ async fn root_list_and_read_use_active_account_and_safe_provider_results() {
             assert!(!value.to_string().contains("tracker.example"));
             assert!(!value.to_string().contains("javascript:"));
         } else {
-            assert_eq!(value["result"]["messages"][0]["id"], "7:INBOX");
+            assert_eq!(value["result"]["messages"][0]["id"], "1.7:INBOX");
             assert_eq!(value["result"]["mailbox"], "inbox");
             assert_eq!(value["result"]["nextPageToken"], "");
         }

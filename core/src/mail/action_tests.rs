@@ -122,8 +122,8 @@ async fn provider_message_ids_are_validated_before_any_action_lookup() {
             .flat_map(|provider| {
                 [
                     "message",
-                    "0:INBOX",
-                    "4294967296:INBOX",
+                    "1.0:INBOX",
+                    "1.4294967296:INBOX",
                     ":INBOX",
                     "1:",
                     "+1:INBOX",
@@ -189,19 +189,19 @@ async fn provider_id_validation_preserves_valid_opaque_spelling() {
         (
             Provider::Imap,
             vec![
-                "007:INBOX",
-                "4294967295:工\\\"/Mail:box ",
-                "1:&ZeVnLIqe-",
-                "2: e\u{301} ",
+                "1.007:INBOX",
+                "1.4294967295:工\\\"/Mail:box ",
+                "1.1:&ZeVnLIqe-",
+                "1.2: e\u{301} ",
             ],
         ),
         (
             Provider::Outlook,
             vec![
-                "007:INBOX",
-                "4294967295:工\\\"/Mail:box ",
-                "1:&ZeVnLIqe-",
-                "2: e\u{301} ",
+                "1.007:INBOX",
+                "1.4294967295:工\\\"/Mail:box ",
+                "1.1:&ZeVnLIqe-",
+                "1.2: e\u{301} ",
             ],
         ),
     ] {
@@ -220,7 +220,7 @@ async fn provider_id_validation_preserves_valid_opaque_spelling() {
 #[tokio::test]
 async fn malformed_final_imap_id_is_rejected_before_any_chunk_or_lookup() {
     for provider in [Provider::Imap, Provider::Outlook] {
-        let mut ids: Vec<_> = (1..=501).map(|id| format!("{id}:INBOX")).collect();
+        let mut ids: Vec<_> = (1..=501).map(|id| format!("1.{id}:INBOX")).collect();
         ids.push("malformed-final-id".into());
         let refs: Vec<_> = ids.iter().map(String::as_str).collect();
         let rows: Vec<_> = refs.iter().map(|id| row(id)).collect();
@@ -244,9 +244,9 @@ async fn malformed_final_imap_id_is_rejected_before_any_chunk_or_lookup() {
 #[tokio::test]
 async fn invalid_provider_ids_in_expanded_targets_cannot_reach_execution() {
     for (provider, id, bad) in [
-        (Provider::Imap, "1:INBOX", "bad"),
-        (Provider::Outlook, "1:INBOX", "0:INBOX"),
-        (Provider::Hey, "1:2", "1:INBOX"),
+        (Provider::Imap, "1.1:INBOX", "bad"),
+        (Provider::Outlook, "1.1:INBOX", "1.0:INBOX"),
+        (Provider::Hey, "1:2", "1.1:INBOX"),
     ] {
         let expanded = json!({"id":id,"thread":{"memberIds":[id,bad]}});
         assert_eq!(
@@ -263,7 +263,7 @@ async fn invalid_provider_ids_in_expanded_targets_cannot_reach_execution() {
 
 #[tokio::test]
 async fn chunk_dispatch_validates_all_plan_targets_before_the_first_provider_call() {
-    let ids: Vec<_> = (1..=501).map(|id| format!("{id}:INBOX")).collect();
+    let ids: Vec<_> = (1..=501).map(|id| format!("1.{id}:INBOX")).collect();
     let refs: Vec<_> = ids.iter().map(String::as_str).collect();
     let rows: Vec<_> = refs.iter().map(|id| row(id)).collect();
     let mut plan = plan_action(
@@ -393,7 +393,7 @@ async fn capability_ceilings_and_account_refusals_precede_target_lookup() {
         let effects = Arc::new(Effects::default());
         let id = match provider {
             Provider::Hey => "1:2",
-            Provider::Imap | Provider::Outlook => "1:INBOX",
+            Provider::Imap | Provider::Outlook => "1.1:INBOX",
             _ => "message-1",
         };
         let error = plan_action(
@@ -581,8 +581,8 @@ async fn routes_all_supported_actions_using_exact_provider_arguments() {
         (Provider::Gmail, "gmail", vec!["m1", "m2"]),
         (Provider::Hey, "hey", vec!["1:9", "2:9"]),
         (Provider::Jmap, "jmap", vec!["e1", "e2"]),
-        (Provider::Imap, "imap", vec!["7:INBOX", "8:INBOX"]),
-        (Provider::Outlook, "imap", vec!["7:INBOX", "8:INBOX"]),
+        (Provider::Imap, "imap", vec!["1.7:INBOX", "1.8:INBOX"]),
+        (Provider::Outlook, "imap", vec!["1.7:INBOX", "1.8:INBOX"]),
     ] {
         for (operation, verb, add, remove) in [
             ("read", "markRead", json!([]), json!(["UNREAD"])),
@@ -736,7 +736,7 @@ async fn partial_and_uncertain_results_keep_ids_explicit_without_retrying() {
 #[tokio::test]
 async fn imap_batches_respect_the_native_limit_and_keep_later_failures_explicit() {
     for provider in [Provider::Imap, Provider::Outlook] {
-        let ids: Vec<_> = (1..=501).map(|id| format!("{id}:INBOX")).collect();
+        let ids: Vec<_> = (1..=501).map(|id| format!("1.{id}:INBOX")).collect();
         let refs: Vec<_> = ids.iter().map(String::as_str).collect();
         let rows: Vec<_> = refs.iter().map(|id| row(id)).collect();
         let plan = plan_action(
@@ -748,10 +748,10 @@ async fn imap_batches_respect_the_native_limit_and_keep_later_failures_explicit(
         let mutation = RecordingMutation::new(vec![Ok(json!({})), Err("imap_timeout")]);
         let result = super::action::execute_action(plan, &mutation).await;
         assert_eq!(result["succeededIds"], json!(&ids[..500]));
-        assert_eq!(result["failedIds"], json!(["501:INBOX"]));
+        assert_eq!(result["failedIds"], json!(["1.501:INBOX"]));
         let calls = mutation.calls.lock().unwrap();
         assert_eq!(calls.len(), 2);
         assert_eq!(calls[0].1["ids"], json!(&ids[..500]));
-        assert_eq!(calls[1].1["ids"], json!(["501:INBOX"]));
+        assert_eq!(calls[1].1["ids"], json!(["1.501:INBOX"]));
     }
 }
