@@ -109,15 +109,24 @@ async fn post<S: tokio::io::AsyncWrite + Unpin>(
 ) -> bool {
     let index = state.lock().unwrap().record(request);
     if request.path == "/upload" {
-        let mode = if find(&request.body, b"Subject: fail") {
-            "fail"
-        } else if find(&request.body, b"Subject: importfail") {
-            "importfail"
-        } else if find(&request.body, b"Subject: uncertain") {
-            "uncertain"
-        } else {
-            "success"
-        };
+        let mode = [
+            "fail",
+            "importfail",
+            "contradictory",
+            "uncertain",
+            "duplicate",
+            "wrongaccount",
+            "methodrefused",
+            "followuperror",
+            "refusedcreated",
+            "refuseddestroyed",
+            "refusedupdated",
+            "refusednotupdated",
+            "partial",
+        ]
+        .into_iter()
+        .find(|mode| find(&request.body, format!("Subject: {mode}\r\n").as_bytes()))
+        .unwrap_or("success");
         {
             let mut shared = state.lock().unwrap();
             shared.mode = mode;
@@ -257,15 +266,58 @@ async fn post<S: tokio::io::AsyncWrite + Unpin>(
                 if mode == "uncertain" {
                     return false;
                 }
-                Some(json!([
-                    method,
-                    if mode == "fail" {
-                        json!({"notCreated": {"send": {"type": "forbiddenToSend"}}})
-                    } else {
-                        json!({"created": {"send": {"id": "submitted"}}})
-                    },
-                    id
-                ]))
+                let submitted = json!([method, {"accountId":args["accountId"],"created":{"send":{"id":"submitted"}}}, id]);
+                let mut refused = json!([method, {"accountId":args["accountId"],"notCreated":{"send":{"type":"forbiddenToSend"}}}, id]);
+                match mode {
+                    "methodrefused" => Some(json!(["error", {"type":"forbidden"}, id])),
+                    "partial" => Some(json!(["error", {"type":"serverPartialFail"}, id])),
+                    "followuperror" => {
+                        replies.push(submitted);
+                        Some(
+                            json!(["error", {"type":"serverFail","description":"synthetic private server text"}, id]),
+                        )
+                    }
+                    "refusedcreated" | "refuseddestroyed" => {
+                        replies.push(refused);
+                        let mut result = json!({"accountId":args["accountId"]});
+                        if mode == "refusedcreated" {
+                            result["created"] = json!({"item":{"id":"newdraft"}});
+                        } else {
+                            result["destroyed"] = json!(["newdraft"]);
+                        }
+                        Some(json!(["Email/set", result, id]))
+                    }
+                    "refusedupdated" | "refusednotupdated" => {
+                        replies.push(refused);
+                        let field = if mode == "refusedupdated" {
+                            "updated"
+                        } else {
+                            "notUpdated"
+                        };
+                        Some(
+                            json!(["Email/set", {"accountId":args["accountId"],field:{"newdraft":if field == "updated" { Value::Null } else { json!({"type":"forbidden"}) }}}, id]),
+                        )
+                    }
+                    "contradictory" => {
+                        refused[1]["created"] = submitted[1]["created"].clone();
+                        Some(refused)
+                    }
+                    "duplicate" => {
+                        replies.push(refused);
+                        Some(submitted)
+                    }
+                    "wrongaccount" => {
+                        refused[1]["accountId"] = json!("other");
+                        Some(refused)
+                    }
+                    "fail" => Some(refused),
+                    _ => {
+                        replies.push(submitted);
+                        Some(
+                            json!(["Email/set", {"accountId":args["accountId"],"updated":{"newdraft":null}}, id]),
+                        )
+                    }
+                }
             }
             "Email/set" => {
                 let scenario = state.lock().unwrap().scenario.clone();

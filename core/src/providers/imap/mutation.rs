@@ -245,30 +245,23 @@ pub(super) fn validate(method: &str, p: &Value) -> Result<()> {
     }
     Ok(())
 }
-pub(super) async fn call(
-    method: &str,
-    p: &Value,
-    sent: &std::sync::atomic::AtomicBool,
-) -> Result<Value> {
-    call_planned(method, p, sent, None, None).await
+pub(super) async fn call(method: &str, p: &Value, phase: &mut SendPhase) -> Result<Value> {
+    call_planned(method, p, phase, None, None).await
 }
 pub(super) async fn call_planned(
     method: &str,
     p: &Value,
-    sent: &std::sync::atomic::AtomicBool,
+    phase: &mut SendPhase,
     planned: Option<&Mailboxes>,
     mut completed_folders: Option<&mut Vec<(String, u32)>>,
 ) -> Result<Value> {
     if method == "imap.send" {
         let body = raw(p)?;
         if p["oauth"] == true && p["settings"]["send"] == "graph" {
-            let result = crate::auth::Session::default()
-                .call(
-                    "outlook.graphSend",
-                    &json!({"accountId":p["accountId"],"raw":p["raw"]}),
-                )
-                .await?;
-            sent.store(true, std::sync::atomic::Ordering::SeqCst);
+            let result =
+                crate::auth::graph_send(&json!({"accountId":p["accountId"],"raw":p["raw"]}), phase)
+                    .await?;
+            *phase = SendPhase::Accepted;
             return Ok(result);
         }
         let (from, recipients) = envelope(&body, string(&p["settings"], "username")?)?;
@@ -276,8 +269,8 @@ pub(super) async fn call_planned(
         submit["from"] = json!(from);
         submit["recipients"] = json!(recipients);
         submit["body"] = json!(STANDARD.encode(without_bcc(&body)));
-        super::send(&submit).await?;
-        sent.store(true, std::sync::atomic::Ordering::SeqCst);
+        super::send(&submit, phase).await?;
+        *phase = SendPhase::Accepted;
         let copy = async {
             let (mut w, key) = acquire(p).await?;
             let boxes = mailboxes(&mut w, p).await?;

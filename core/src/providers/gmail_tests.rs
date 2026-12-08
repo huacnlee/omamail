@@ -398,6 +398,81 @@ async fn invalidate_is_idempotent_without_config_or_keyring() {
 }
 
 #[tokio::test]
+async fn queued_send_distinguishes_google_refusals_from_unconfirmed_responses() {
+    use crate::{
+        mail::tests::{account_fixture, isolated},
+        test_support::http,
+    };
+    if isolated() {
+        return;
+    }
+    let account = "sender@example.org";
+    let _fixture = account_fixture(json!({"version":1,"activeId":account,
+        "accounts":[{"provider":"gmail","email":account}]}));
+    let session = Session::default();
+    session
+        .account(account)
+        .unwrap()
+        .token_with(|| async { grant("synthetic-token") })
+        .await
+        .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let transport = reqwest::Client::builder().no_proxy().build().unwrap();
+    let params = json!({"accountId":account,"raw":"SGVsbG8"});
+    // Reserve a loopback port without listening, so a failed connect cannot
+    // have reached a mail endpoint. Rejecting the scheme also precedes I/O.
+    let closed = tokio::net::TcpSocket::new_v4().unwrap();
+    closed.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    for client in [
+        transport.clone(),
+        reqwest::Client::builder().https_only(true).build().unwrap(),
+    ] {
+        let mut phase = crate::providers::SendPhase::default();
+        let result = gmail_http::with_test_transport(
+            client,
+            format!("http://{}", closed.local_addr().unwrap()),
+            session.send_queued(&params, &mut phase),
+        )
+        .await;
+        assert_eq!(result, Err("outbox_send_refused"));
+    }
+    gmail_http::with_test_transport(transport, origin, async {
+        for (status, body, expected) in [
+            (400, "{}", "outbox_send_refused"),
+            (403, "{}", "outbox_send_refused"),
+            (404, "{}", "outbox_send_refused"),
+            (500, "{}", "outbox_delivery_unknown"),
+            (200, "incomplete", "outbox_delivery_unknown"),
+            (401, "{}", "outbox_send_refused"),
+        ] {
+            let peer = async {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let request = http::read_request(&mut socket).await.unwrap().unwrap();
+                assert_eq!(request.path, "/gmail/v1/users/me/messages/send");
+                assert_eq!(request.json().unwrap()["raw"], params["raw"]);
+                http::respond(
+                    &mut socket,
+                    status,
+                    Some("application/json"),
+                    body.as_bytes(),
+                )
+                .await
+                .unwrap();
+            };
+            let mut phase = crate::providers::SendPhase::default();
+            let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+                tokio::join!(session.send_queued(&params, &mut phase), peer)
+            })
+            .await
+            .expect("send and test peer finish");
+            assert_eq!(result, Err(expected), "HTTP {status}");
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn credentials_failure_prevents_refresh_and_mail_network_requests() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
