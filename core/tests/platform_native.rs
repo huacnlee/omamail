@@ -5,12 +5,6 @@
 mod platform;
 
 #[cfg(windows)]
-#[path = "../src/cache/mod.rs"]
-mod cache;
-#[cfg(windows)]
-pub use omamail::message;
-
-#[cfg(windows)]
 #[path = "support/windows_process.rs"]
 mod windows_process;
 
