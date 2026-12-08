@@ -22,6 +22,7 @@ interface Facts {
   name: string;
   capabilities: ListCapabilities;
   queries: Record<string, string>;
+  folderScopedIds?: boolean;
 }
 
 const cap = (c: Partial<ListCapabilities>): ListCapabilities => ({
@@ -61,11 +62,13 @@ const FACTS: Record<string, Facts> = {
     name: "IMAP",
     capabilities: cap({ archive: true, star: true, move: true, batch: true, search: true }),
     queries: IMAP_QUERIES,
+    folderScopedIds: true,
   },
   outlook: {
     name: "Outlook",
     capabilities: cap({ archive: true, star: true, move: true, batch: true, search: true }),
     queries: IMAP_QUERIES,
+    folderScopedIds: true,
   },
   jmap: {
     name: "JMAP",
@@ -89,6 +92,12 @@ export function providerName(provider: string): string {
 
 export function capabilitiesOf(provider: string): ListCapabilities {
   return facts(provider).capabilities;
+}
+
+/** Folder moves on IMAP assign destination IDs the move result does not carry. */
+export function canUndoWithOriginalIds(action: string, providers: readonly string[]): boolean {
+  const movesFolder = ["archive", "unarchive", "trash", "untrash"].includes(action);
+  return !movesFolder || providers.every((provider) => !facts(provider).folderScopedIds);
 }
 
 /** The query a mailbox key lists, or "" for a key the provider lacks. */
