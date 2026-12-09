@@ -174,6 +174,31 @@ async fn post<S: tokio::io::AsyncWrite + Unpin>(
                     )
                 }
             }
+            "Email/get"
+                if args["properties"].as_array().is_some_and(|fields| {
+                    fields.len() == 3
+                        && ["id", "mailboxIds", "keywords"]
+                            .iter()
+                            .all(|field| fields.iter().any(|v| v == field))
+                }) && args["ids"].as_array().is_some_and(|ids| ids.len() == 1) =>
+            {
+                let key = &args["ids"][0];
+                let mut answer = json!({"accountId":args["accountId"], "state":"draft-state", "list":[], "notFound":[]});
+                if key == "gone" {
+                    answer["notFound"] = json!([key]);
+                } else {
+                    let (boxes, flags) = match key.as_str() {
+                        Some("already-sent") => (json!({"S":true}), json!({})),
+                        Some("sent-with-draft-flag") => {
+                            (json!({"D":true,"S":true}), json!({"$draft":true}))
+                        }
+                        Some("unflagged") => (json!({"D":true}), json!({})),
+                        _ => (json!({"D":true}), json!({"$draft":true})),
+                    };
+                    answer["list"] = json!([{"id":key,"mailboxIds":boxes,"keywords":flags}]);
+                }
+                Some(json!([method, answer, id]))
+            }
             "Email/get" => {
                 let mut state = state.lock().unwrap();
                 state.email_gets += 1;
@@ -319,10 +344,17 @@ async fn post<S: tokio::io::AsyncWrite + Unpin>(
                     }
                 }
             }
+            "Email/set"
+                if args["destroy"] == json!(["sent-after-read"])
+                    && args["ifInState"] == "draft-state" =>
+            {
+                // A second client sent this draft between the read and the delete.
+                Some(json!(["error", {"type":"stateMismatch"}, id]))
+            }
             "Email/set" => {
                 let scenario = state.lock().unwrap().scenario.clone();
                 let update = args["update"].as_object().cloned().unwrap_or_default();
-                let result = if args["destroy"] == json!(["old-fail"]) {
+                let mut result = if args["destroy"] == json!(["old-fail"]) {
                     json!({"notDestroyed": {"old-fail": {"type": "forbidden"}}})
                 } else if scenario == "action-unknown" && update.contains_key("e2") {
                     json!({"updated": []})
@@ -340,6 +372,7 @@ async fn post<S: tokio::io::AsyncWrite + Unpin>(
                         "destroyed": args.get("destroy").cloned().unwrap_or_else(|| json!([])),
                     })
                 };
+                result["accountId"] = args["accountId"].clone();
                 Some(json!([method, result, id]))
             }
             "Mailbox/get" => {
