@@ -25,6 +25,7 @@ import * as Mailto from "../../mail/compose/mailto";
 import { normalizeDelay } from "../../mail/compose/outbox";
 import * as Recipients from "../../mail/compose/recipients";
 import type { Contact } from "../../mail/compose/recipients";
+import { contactBook } from "../../mail/contactsBook";
 import * as Recovery from "../../mail/compose/recovery";
 import * as Senders from "../../mail/compose/senders";
 import type { SendIdentity } from "../../mail/compose/senders";
@@ -91,7 +92,6 @@ const recoveryDraftsSignal = signal<ComposeDraft[]>([]);
 const forwardLoadingSignal = signal(false);
 const forwardErrorSignal = signal("");
 const attachingSignal = signal(false);
-const contactsSignal = signal<Contact[]>([]);
 const identitiesSignal = signal<SendIdentity[]>([]);
 const recoveryNoticeSignal = signal("");
 const exitDialogSignal = signal(false);
@@ -118,7 +118,7 @@ export const compose = {
   forwardLoading: () => forwardLoadingSignal(),
   forwardError: () => forwardErrorSignal(),
   attaching: () => attachingSignal(),
-  contacts: () => contactsSignal(),
+  contacts: () => contactBook.contacts(),
   recoveryNotice: () => recoveryNoticeSignal(),
   exitDialogOpen: () => exitDialogSignal(),
   busy: () => busySignal(),
@@ -154,7 +154,7 @@ export const compose = {
     return count;
   }),
   suggestions(field: "to" | "cc" | "bcc", text: string): Contact[] {
-    return Recipients.suggest(contactsSignal(), text, 5);
+    return Recipients.suggest(contactBook.contacts(), text, 5);
   },
 };
 
@@ -1151,32 +1151,9 @@ export function removeAttachment(index: number) {
 
 // -------------------------------------------------------------- contacts
 
-let contactsAt = 0;
-let googleAt: Record<string, number> = {};
-
-/** The contact book: addresses seen in mail, plus Google contacts for Gmail mailboxes (at most every 30 minutes). */
+/** The contact book: local sources, Google Contacts, and IMAP mailbox CardDAV snapshots. */
 export function refreshContacts() {
-  const now = Date.now();
-  if (now - contactsAt > 60_000) {
-    contactsAt = now;
-    call<any>("contacts.suggest", {}).then(
-      (rows) => mergeContacts(Array.isArray(rows) ? rows : Array.isArray(rows?.contacts) ? rows.contacts : []),
-      () => {},
-    );
-  }
-  for (const account of app.accounts()) {
-    if (account.provider !== "gmail" && account.provider !== "") continue;
-    if (now - (googleAt[account.id] ?? 0) < 30 * 60_000) continue;
-    googleAt = { ...googleAt, [account.id]: now };
-    call<any>("contacts.google", { accountId: account.id }).then(
-      (result) => mergeContacts(Array.isArray(result?.contacts) ? result.contacts : []),
-      () => {},
-    );
-  }
-}
-
-function mergeContacts(rows: unknown[]) {
-  contactsSignal.set(Recipients.normalize([...contactsSignal(), ...rows]));
+  contactBook.refresh();
 }
 
 function refreshIdentities() {
