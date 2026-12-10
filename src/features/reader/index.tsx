@@ -89,6 +89,14 @@ const notices = computed<NoticeItem[]>(() => {
       action: reader.canOpenOnWeb() ? { label: "Open on the web...", shortLabel: "Web...", onPress: () => void listStore.openInBrowser(reader.id()) } : undefined,
     });
   }
+  if (reader.shownMode() !== "plain" && !reader.remoteAllowed() && reader.blockedCount() > 0) {
+    out.push({
+      id: "blocked-images", tone: "info", icon: "eyeOff",
+      text: "Loading these images can tell the sender you opened this message",
+      shortText: "Loading can reveal you opened it",
+      action: { label: "Show images", shortLabel: "Show", onPress: reader.showMessageImages },
+    });
+  }
   if (reader.remoteAllowed() && reader.remoteLoading()) {
     out.push({ id: "loading-images", tone: "info", icon: "loading", text: "Loading images..." });
   }
@@ -115,6 +123,7 @@ const NOTICE_TITLE: Record<string, string> = {
   heavy: "Large message",
   "empty-reading": "Reader view",
   "no-text": "Message",
+  "blocked-images": "Remote images blocked",
   "loading-images": "Remote images",
   "failed-images": "Remote images",
   unsubscribe: "Mailing list",
