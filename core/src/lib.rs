@@ -17,6 +17,7 @@ pub mod contacts;
 pub mod credentials;
 pub mod mail;
 pub mod message;
+pub mod network;
 pub mod outbox;
 pub mod platform;
 pub mod process;

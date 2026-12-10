@@ -37,10 +37,7 @@ development builds ship none.
 
 - Authorization Code + PKCE, loopback redirect `http://127.0.0.1:9481/oauth2callback`
 - The listener is a single-shot loopback listener in Rust (`core/src/auth/callback.rs`); the browser does the rest
-- The native token exchange and Gmail calls connect directly to
-  `oauth2.googleapis.com` and `gmail.googleapis.com`. They do not use HTTP
-  proxy environment variables or desktop proxy settings, so a network that
-  requires a proxy needs a system-wide VPN that routes those hosts
+- Gmail token exchange, refresh and mail requests use HTTPS to `oauth2.googleapis.com` and `gmail.googleapis.com`. On desktop, Settings > General > Proxy stores one local HTTP address. Gmail setup and mailbox editing offer a per-mailbox switch. New accounts default to direct connections. A mailbox explicitly using the proxy requires a configured, reachable proxy. The browser handles consent using its own network settings.
 - Scopes: `gmail.modify` (read, label, archive, trash — cannot permanently
   delete), `gmail.send` and `calendar.events` (read calendars, write events)
 - Refresh token → the platform credential store (Secret Service over D-Bus on Linux, the Keychain on macOS, Credential Manager on Windows; `core/src/credentials/`), keyed by client and account

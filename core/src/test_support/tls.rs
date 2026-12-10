@@ -46,7 +46,7 @@ pub(crate) fn discovery_config() -> Arc<ServerConfig> {
     config("discovery.pem", "discovery-key.pem")
 }
 
-fn config(certificate: &str, key: &str) -> Arc<ServerConfig> {
+pub(crate) fn config(certificate: &str, key: &str) -> Arc<ServerConfig> {
     let certificate = CertificateDer::from(pem_der(
         &std::fs::read_to_string(testdata(certificate)).unwrap(),
         "CERTIFICATE",

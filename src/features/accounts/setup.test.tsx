@@ -38,12 +38,104 @@ function backend(requests: Request[], options: { refuse?: boolean } = {}) {
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
+      "Backend.readProxy": () => ({ proxy: "", legacyGmailProxy: false }),
       "Backend.readConfig": (name: string) => name === "analytics.json" ? "false" : null,
       "Backend.writeConfig": () => undefined,
       "Backend.writeAnalyticsConsent": (_allowed: boolean): void => {},
     },
   };
 }
+
+test("General can save the proxy before the first mailbox is added", async () => {
+  const requests: Request[] = [];
+  const modules = backend(requests);
+  const native: Record<string, (...args: any[]) => any> = modules["omamail-native"];
+  const saves: string[] = [];
+  native["Backend.readProxy"] = () => ({ proxy: "", legacyGmailProxy: false });
+  native["Backend.saveProxy"] = (value: string) => { saves.push(value); return value; };
+  const app = await open("../../../App.tsx", { modules, platform: "linux" });
+  await app.waitFor("id:provider-gmail");
+  await app.keyboard.press("ctrl+,");
+  await app.waitFor("id:settings-proxy");
+  await app.type("id:settings-proxy", "http://127.0.0.1:7890");
+  await app.press("id:settings-save-proxy");
+  await app.waitUntil(() => saves.length === 1);
+  expect(saves).toEqual(["http://127.0.0.1:7890"]);
+  expect(requests.some((r) => r.method === "accounts.save" || r.method === "auth.begin")).toBe(false);
+});
+
+test("Gmail setup uses the chosen route before sign-in and saves it on the verified mailbox", async () => {
+  const requests: Request[] = [];
+  const modules = backend(requests);
+  const native: Record<string, (...args: any[]) => any> = modules["omamail-native"];
+  const request = native["Backend.request"];
+  let address = "";
+  let begin: any;
+  native["Backend.readProxy"] = () => ({ proxy: address, legacyGmailProxy: false });
+  native["Backend.saveProxy"] = (value: string) => (address = value);
+  native["Backend.request"] = (method: string, params: any) => {
+    if (method === "auth.builtinClient") return { result: { clientId: "123-test.apps.googleusercontent.com" } };
+    if (method === "auth.begin") {
+      begin = params;
+      return { result: { id: "fixture-flow", url: "https://accounts.google.com/" } };
+    }
+    if (method === "auth.poll") return { result: {
+      status: 200, body: JSON.stringify({ access_token: "synthetic", scope: begin.scopes.join(" ") }),
+      profile: { emailAddress: "test@example.org" },
+    } };
+    return request(method, params);
+  };
+  const app = await open("../../../App.tsx", { modules, platform: "linux" });
+  await app.press("id:provider-gmail");
+  await app.waitFor("id:gmail-use-proxy");
+  await app.waitUntil(() => app.accessibility("id:gmail-use-proxy")?.disabled !== true);
+  expect(app.accessibility("id:gmail-use-proxy")?.checked).toBe("false");
+  await app.press("id:gmail-use-proxy");
+  expect(app.accessibility("id:gmail-sign-in")?.disabled).toBe(true);
+  await app.press("id:gmail-setup-proxy");
+  await app.waitFor("id:settings-proxy");
+  await app.type("id:settings-proxy", "http://127.0.0.1:7890");
+  await app.press("id:settings-save-proxy");
+  await app.waitFor("text:http://127.0.0.1:7890");
+  await app.press("id:gmail-sign-in");
+  await app.waitUntil(() => requests.some(r => r.method === "accounts.save" &&
+    r.params.registry.accounts.some((a: any) => a.id === "test@example.org" && a.useProxy === true)));
+  expect(begin.useProxy).toBe(true);
+  await app.keyboard.press("ctrl+,");
+  await app.waitFor("id:settings-mailbox-edit-test@example.org");
+  await app.press("id:settings-mailbox-edit-test@example.org");
+  await app.waitFor("id:gmail-use-proxy");
+  expect(app.accessibility("id:gmail-use-proxy")?.checked).toBe("true");
+  await app.press("id:gmail-use-proxy");
+  await app.waitUntil(() => requests.some(r => r.method === "accounts.save" &&
+    r.params.registry.accounts.some((a: any) => a.id === "test@example.org" && a.useProxy === false)));
+});
+
+test("an invalid mailbox proxy selection blocks sign-in until explicitly repaired", async () => {
+  const requests: Request[] = [];
+  const modules = backend(requests);
+  const native: Record<string, (...args: any[]) => any> = modules["omamail-native"];
+  const original = native["Backend.request"];
+  native["Backend.request"] = (method: string, params: any) => {
+    if (method === "auth.builtinClient") return { result: { clientId: "123-test.apps.googleusercontent.com" } };
+    if (method === "auth.token") return { error: { code: -32000, message: "gmail_proxy_choice_invalid" } };
+    if (method === "accounts.read") return { result: { revision: "initial", registry: {
+      version: 1, activeId: "test@example.org",
+      accounts: [{ email: "test@example.org", provider: "gmail", useProxy: "bad" }],
+    } } };
+    return original(method, params);
+  };
+  const app = await open("../../../App.tsx", { modules, platform: "linux" });
+  await app.keyboard.press("ctrl+,");
+  await app.waitFor("id:settings-mailbox-edit-test@example.org");
+  await app.press("id:settings-mailbox-edit-test@example.org");
+  await app.waitFor("text:Connect directly");
+  expect(app.accessibility("id:gmail-sign-in")?.disabled).toBe(true);
+  expect(requests.some(r => r.method === "auth.begin")).toBe(false);
+  await app.press("text:Connect directly");
+  await app.waitUntil(() => requests.some(r => r.method === "accounts.save" && r.params.registry.accounts[0]?.useProxy === false));
+  await app.waitUntil(() => app.accessibility("id:gmail-sign-in")?.disabled === false);
+});
 
 test("a first run opens the chooser, and IMAP signs in through the keyring", async () => {
   const requests: Request[] = [];
@@ -61,6 +153,7 @@ test("a first run opens the chooser, and IMAP signs in through the keyring", asy
   expect(app.shows("text:Which kind?")).toBe(true);
   await app.press("id:provider-imap");
   await app.waitFor("id:setup-address");
+  expect(app.shows("id:gmail-use-proxy")).toBe(false);
   await app.type("id:setup-address", "jane@example.org");
   await app.type("id:setup-password", SECRET);
   await app.press("id:setup-connect");

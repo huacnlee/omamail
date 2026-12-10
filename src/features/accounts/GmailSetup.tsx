@@ -5,10 +5,12 @@
 // The client is written owner-only (credentials.json through the native
 // config); the refresh token goes to the keyring only once the profile has
 // named the mailbox, so it is never stored under an ambiguous key.
-import { cleanup, signal, Text, untracked, View } from "nsh";
+import { cleanup, platform, signal, Text, untracked, View } from "nsh";
 import * as Accounts from "../../mail/accounts";
 import * as Google from "../../mail/providers/google";
-import { Button, TEXT, cx, toast } from "../../ui";
+import { Button, Switch, TEXT, cx, toast } from "../../ui";
+import { readProxy, type ProxySettings } from "../../backend/client";
+import { ProxySetting } from "../settings/ProxySetting";
 import { settings } from "../settings/store";
 import type { SetupContext } from "./context";
 import {
@@ -48,6 +50,31 @@ export function GmailSetup(props: { context: SetupContext }) {
   cleanup(() => flow.stop());
 
   const account = () => props.context.account();
+  const network = signal<ProxySettings | null>(null);
+  const proxyError = signal(false);
+  const editingProxy = signal(false);
+  const draftProxy = signal(false);
+  const useProxy = () => props.context.adding ? draftProxy() :
+    (account()?.useProxy ?? (!!network()?.proxy && network()?.legacyGmailProxy === true));
+  const invalidChoice = () => !props.context.adding && account()?.useProxy === null;
+  const chooseProxy = (checked: boolean) => {
+    if (props.context.adding) draftProxy.set(checked);
+    else props.context.configure({ useProxy: checked });
+  };
+  const needsAddress = () => useProxy() && !network()?.proxy;
+  const proxyReady = () => !invalidChoice() && (!platform.desktop || (!!network() && !needsAddress()) ||
+    (proxyError() && !useProxy() && (props.context.adding || account()?.useProxy === false)));
+  let live = true;
+  cleanup(() => { live = false; });
+  async function loadProxy() {
+    try {
+      const value = await readProxy();
+      if (live) { network.set(value); proxyError.set(false); }
+    } catch {
+      if (live) proxyError.set(true);
+    }
+  }
+  if (platform.desktop) void loadProxy();
   const clientReady = () => Google.isConfigured(client());
   const clientDone = () => clientReady() && !clientReopened();
 
@@ -96,14 +123,15 @@ export function GmailSetup(props: { context: SetupContext }) {
   }
 
   async function signIn() {
-    if (busy()) return;
+    if (busy() || !proxyReady()) return;
     saveName();
     error.set("");
     busy.set(true);
     flow = new Abort();
     const current = untracked(() => client());
     const hint = untracked(() => account()?.email ?? "");
-    const result = await gmailSignIn(current, settings.oauthPort(), hint, flow);
+    const viaProxy = useProxy();
+    const result = await gmailSignIn(current, settings.oauthPort(), hint, viaProxy, flow);
     if (flow.stopped) return;
     busy.set(false);
     if (!result.ok) {
@@ -115,6 +143,7 @@ export function GmailSetup(props: { context: SetupContext }) {
       error.set("Signed in as " + result.email + ", not " + hint + ". Sign in with " + hint);
       return;
     }
+    if (props.context.adding && !props.context.configure({ email: result.email, useProxy: viaProxy })) return;
     props.context.name(result.email);
     const id = Accounts.accountId(result.email, "gmail");
     const problem = await gmailStoreGrant(id, current.clientId, result.refreshToken);
@@ -204,6 +233,32 @@ export function GmailSetup(props: { context: SetupContext }) {
           />
         </View>
       </Step>
+      <If when={platform.desktop}>
+        <View class="gap-2">
+          <If when={invalidChoice()}>
+            <Note text={Google.PROXY_CHOICE_INVALID} />
+            <View class="flex-row gap-2">
+              <Button size="small" label="Connect directly" onPress={() => chooseProxy(false)} />
+              <Button size="small" label="Use proxy" onPress={() => chooseProxy(true)} />
+            </View>
+          </If>
+          <If when={!invalidChoice()}>
+            <Switch testID="gmail-use-proxy" label="Use proxy for this mailbox" checked={useProxy()}
+              disabled={busy() || (network() === null && !proxyError())}
+              onChange={(e) => chooseProxy(e.checked)} />
+          </If>
+          <If when={!!network()?.proxy}><Note text={network()?.proxy ?? ""} /></If>
+          <If when={needsAddress()}><Note text="Set up the proxy address before signing in." /></If>
+          <If when={proxyError()}><Note text="Could not read the saved proxy address." /></If>
+          <If when={(!!network() || proxyError()) && !network()?.proxy && !editingProxy()}>
+            <View class="flex-row"><Button testID="gmail-setup-proxy" size="small" variant="ghost"
+              label="Set up proxy..." disabled={busy()} onPress={() => editingProxy.set(true)} /></View>
+          </If>
+          <If when={editingProxy()}>
+            <ProxySetting onSaved={() => { editingProxy.set(false); void loadProxy(); }} />
+          </If>
+        </View>
+      </If>
       <Step
         testID="gmail-sign-in-step"
         number="2"
@@ -220,7 +275,7 @@ export function GmailSetup(props: { context: SetupContext }) {
             variant="primary"
             label="Sign in with Google..."
             loading={busy()}
-            disabled={busy() || !clientReady()}
+            disabled={busy() || !clientReady() || !proxyReady()}
             onPress={() => void signIn()}
           />
           <If when={!builtin()}>

@@ -1,7 +1,8 @@
 //! Native, pooled HTTP to fixed Google origins. Errors never include request data.
 use super::SendPhase;
+use crate::network::{self, ProxyMode};
 use serde_json::Value;
-use std::{sync::OnceLock, time::Duration};
+use std::time::Duration;
 
 #[cfg(test)]
 #[path = "gmail_http_runtime_tests.rs"]
@@ -26,7 +27,6 @@ const DEADLINE: Duration = Duration::from_secs(20);
 // never retried.
 const RATE_LIMIT_BACKOFF: Duration = Duration::from_secs(1);
 const RATE_LIMIT_RETRIES: usize = 3;
-static CLIENT: OnceLock<Result<reqwest::Client, &'static str>> = OnceLock::new();
 
 // The integration fixture exercises the real dispatcher, credential reader and
 // request serializer. This override exists only in test builds and only inside
@@ -51,50 +51,50 @@ pub(crate) async fn with_test_transport<T>(
     TEST_TRANSPORT.scope((client, origin), work).await
 }
 
-fn client() -> Result<&'static reqwest::Client, &'static str> {
-    CLIENT
-        .get_or_init(build_client)
-        .as_ref()
-        .map_err(|error| *error)
-}
-
-fn client_builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
-        .https_only(true)
-        .hickory_dns(crate::platform::dns::HICKORY)
-        .redirect(reqwest::redirect::Policy::none())
-        .no_proxy()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(DEADLINE)
-}
-
-fn build_client() -> Result<reqwest::Client, &'static str> {
-    client_builder().build().map_err(|_| "gmail_http_failed")
-}
-
 /// Path entries are individual components, never an arbitrary URL or slash path.
 pub async fn get(
     path: &[&str],
     query: &[(String, String)],
     token: &str,
 ) -> Result<Value, &'static str> {
+    get_with_proxy(ProxyMode::Direct, path, query, token).await
+}
+
+pub(crate) async fn get_with_proxy(
+    mode: ProxyMode,
+    path: &[&str],
+    query: &[(String, String)],
+    token: &str,
+) -> Result<Value, &'static str> {
     let request = prepare_get(path, query, token)?;
-    execute(client()?, request, DEADLINE).await
+    send(mode, request, &mut SendPhase::default()).await
 }
 
 pub async fn refresh(id: &str, secret: &str, token: &str) -> Result<Value, &'static str> {
+    refresh_with_proxy(ProxyMode::Direct, id, secret, token).await
+}
+
+pub(crate) async fn refresh_with_proxy(
+    mode: ProxyMode,
+    id: &str,
+    secret: &str,
+    token: &str,
+) -> Result<Value, &'static str> {
     let request = prepare_refresh(id, secret, token)?;
-    execute(client()?, request, DEADLINE).await
+    send(mode, request, &mut SendPhase::default()).await
 }
 
 fn http_error(error: reqwest::Error) -> &'static str {
     if error.is_timeout() {
         "gmail_timeout"
+    } else if error.is_connect() {
+        "gmail_connect_failed"
     } else {
         "gmail_http_failed"
     }
 }
 
+#[cfg(test)]
 async fn execute(
     client: &reqwest::Client,
     request: Request,
@@ -383,10 +383,21 @@ pub async fn write(
     body: Option<&Value>,
     token: &str,
 ) -> Result<Value, &'static str> {
-    write_with_phase(method, path, body, token, &mut SendPhase::default()).await
+    write_with_proxy(ProxyMode::Direct, method, path, body, token).await
+}
+
+pub(crate) async fn write_with_proxy(
+    mode: ProxyMode,
+    method: reqwest::Method,
+    path: &[&str],
+    body: Option<&Value>,
+    token: &str,
+) -> Result<Value, &'static str> {
+    write_with_phase(mode, method, path, body, token, &mut SendPhase::default()).await
 }
 
 pub(super) async fn write_with_phase(
+    mode: ProxyMode,
     method: reqwest::Method,
     path: &[&str],
     body: Option<&Value>,
@@ -394,7 +405,20 @@ pub(super) async fn write_with_phase(
     phase: &mut SendPhase,
 ) -> Result<Value, &'static str> {
     let request = prepare_write(method, path, body, token)?;
-    execute_with_backoff(client()?, request, DEADLINE, RATE_LIMIT_BACKOFF, phase).await
+    send(mode, request, phase).await
+}
+
+async fn send(
+    mode: ProxyMode,
+    request: Request,
+    phase: &mut SendPhase,
+) -> Result<Value, &'static str> {
+    let (client, proxied) = network::gmail_client(mode)?;
+    match execute_with_backoff(&client, request, DEADLINE, RATE_LIMIT_BACKOFF, phase).await {
+        Err("gmail_connect_failed" | "gmail_timeout") if proxied => Err("gmail_proxy_unavailable"),
+        Err("gmail_connect_failed") => Err("gmail_http_failed"),
+        result => result,
+    }
 }
 
 fn prepare_write(

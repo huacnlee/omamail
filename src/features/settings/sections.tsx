@@ -1,8 +1,9 @@
 // The general sections of Settings: version and diagnosis, appearance, reading,
 // notifications, writing's undo window, AI, keyboard and the Google client.
 // Port of components/SettingsPage.qml, BackendSetup.qml and AiSettings.qml.
-import { appInfo, cleanup, signal, Text, View } from "nsh";
+import { appInfo, cleanup, platform, signal, Text, View } from "nsh";
 import { MailClient } from "omamail-native";
+import { ProxySetting } from "./ProxySetting";
 import { app } from "../../app/store";
 import { AGENTS } from "../../mail/agent/options";
 import * as Google from "../../mail/providers/google";
@@ -52,6 +53,7 @@ export function GeneralSection() {
           onPress={() => void runDiagnosis()}
         />
       </SettingRow>
+      <If when={platform.desktop}><ProxySetting /></If>
     </View>
   );
 }

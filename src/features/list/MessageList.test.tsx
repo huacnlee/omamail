@@ -23,7 +23,7 @@ const DRAFT = {
   bodyText: "Saved body",
 };
 
-type Options = { failModify?: boolean; unread?: number[]; provider?: "imap" | "outlook"; gmail?: "only" | "mixed" };
+type Options = { nextEvent?: () => unknown; failModify?: boolean; unread?: number[]; provider?: "imap" | "outlook"; gmail?: "only" | "mixed" };
 
 function backend(options: Options = {}) {
   const calls: { method: string; params: any }[] = [];
@@ -62,7 +62,7 @@ function backend(options: Options = {}) {
             return { result: null };
         }
       },
-      "Backend.nextEvent": () => null,
+      "Backend.nextEvent": options.nextEvent ?? (() => null),
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
       "Backend.readConfig": (name: string) => name === "analytics.json" ? "false" : null,
@@ -82,6 +82,31 @@ async function start(options: Options = {}) {
   if (options.gmail) await app.waitFor("text:Recent Gmail message");
   return { app, calls: fake.calls };
 }
+
+test("a failed Gmail watch keeps the inbox visible until the proxy recovers", async () => {
+  const events: unknown[] = [];
+  const { app, calls } = await start({
+    gmail: "only",
+    nextEvent: () => events.shift() ?? null,
+  });
+  await app.waitUntil(() => calls.some((call) => call.method === "mail.watch"));
+  const accountId = calls.find((call) => call.method === "mail.watch")!.params.accountId;
+  async function watch(sequence: number, error: string) {
+    events.push({ method: "mail.updated", params: { accountId, sequence, checkedAt: 1, estimate: 0, messages: [], error } });
+    // A fresh RPC restarts the fixture's synchronous native event reader.
+    await app.keyboard.press("F5");
+    await app.waitUntil(() => events.length === 0);
+  }
+  await watch(1, "");
+  await watch(2, "gmail_proxy_unavailable");
+  await app.waitFor("id:list-error");
+  expect(app.shows("text:Recent Gmail message")).toBe(true);
+  await watch(3, "gmail_forbidden");
+  await app.waitFor("text:Gmail refused this request (HTTP 403). Check account permissions.");
+  await watch(4, "");
+  await app.waitFor("id:list-error", { state: "gone" });
+  expect(app.shows("text:Recent Gmail message")).toBe(true);
+});
 
 test("rows show sender, subject and snippet in listing order", async () => {
   const { app, calls } = await start();

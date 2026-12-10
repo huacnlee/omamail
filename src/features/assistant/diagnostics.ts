@@ -59,7 +59,7 @@ export const KNOWN_ERRORS: ReadonlySet<string> = new Set([
   "conversation_limit", "credential_missing", "credential_store_unavailable",
   "gmail_account_unknown", "gmail_client_invalid", "gmail_client_missing",
   "gmail_client_permissions", "gmail_client_too_large", "gmail_client_unreadable",
-  "gmail_draft_missing", "gmail_forbidden", "gmail_http_failed", "gmail_invalid_input",
+  "gmail_draft_missing", "gmail_forbidden", "gmail_proxy_choice_invalid", "gmail_proxy_missing", "gmail_proxy_unavailable", "proxy_config_unavailable", "gmail_http_failed", "gmail_invalid_input",
   "gmail_invalid_response", "gmail_invalid_token", "gmail_keyring_failed", "gmail_length_required",
   "gmail_queue_dropped", "gmail_queue_full", "gmail_rate_limited", "gmail_response_too_large",
   "gmail_session_invalidated", "gmail_session_limit", "gmail_signed_out", "gmail_timeout",

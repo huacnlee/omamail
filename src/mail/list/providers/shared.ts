@@ -2,6 +2,7 @@
 // provider implements, page shapes, error sentences and request tokens.
 // Owner: the list agent (docs/NSH-PORT.md). Reader, mailbox and others may
 // import these read-only; auth and credentials stay in src/mail/providers/.
+import { PROXY_CHOICE_INVALID, PROXY_CONFIG_UNAVAILABLE, PROXY_MISSING, PROXY_UNAVAILABLE } from "../../providers/google";
 import { labelChangesFor } from "../../listModel";
 
 export { labelChangesFor };
@@ -51,6 +52,10 @@ export function errorCode(error: unknown): string {
 }
 
 const SENTENCES: Record<string, string> = {
+  gmail_proxy_choice_invalid: PROXY_CHOICE_INVALID,
+  gmail_proxy_missing: PROXY_MISSING,
+  gmail_proxy_unavailable: PROXY_UNAVAILABLE,
+  proxy_config_unavailable: PROXY_CONFIG_UNAVAILABLE,
   gmail_timeout: "Gmail did not answer in time",
   gmail_unauthorized: "Gmail authorization expired. Sign in again.",
   gmail_invalid_token: "Gmail authorization expired. Sign in again.",

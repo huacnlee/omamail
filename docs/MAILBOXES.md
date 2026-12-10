@@ -9,6 +9,10 @@ always takes precedence over the included one, for your own quota and consent
 screen. In exchange Gmail gets labels, conversations, Gmail's own search
 syntax, and a "report spam" that Google actually learns from.
 
+On desktop, choose **Use proxy for this mailbox** on the Gmail setup page before signing in. Choose **Set up proxy...** there, or open **Settings > General > Proxy**, to save one local HTTP address for the app, such as `http://127.0.0.1:7890` or `http://[::1]:7890`. New mailboxes connect directly until you turn on the switch. You can change it later under **Settings > Mailboxes > Edit...**.
+
+The switch covers token exchange and renewal, mail and attachment reads, sending and background mail sync. The browser handles its own consent page. An enabled mailbox reports an error if the address is cleared or the proxy stops. Turn off its switch to use a direct connection. Other providers, Calendar and Contacts use their existing connections.
+
 Calendar rides the same sign-in but is a separate API. With your own client,
 enable **Google Calendar API** in the Cloud project too, alongside Gmail API, from
 [the API library](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)

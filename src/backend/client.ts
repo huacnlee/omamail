@@ -70,6 +70,21 @@ export async function call<T = any>(method: string, params: object = {}): Promis
   return (reply ? reply.result : null) as T;
 }
 
+export interface ProxySettings {
+  proxy: string;
+  legacyGmailProxy: boolean;
+}
+
+export async function readProxy(): Promise<ProxySettings> {
+  const value = preview ? await preview("settings.readProxy", {}) : Backend.readProxy();
+  return value as ProxySettings;
+}
+
+export async function saveProxy(value: string): Promise<string> {
+  if (preview) return (await preview("settings.saveProxy", { value })) as string;
+  return Backend.saveProxy(value);
+}
+
 const ANALYTICS_CONFIG = "analytics.json";
 
 export async function readAnalyticsConsent(): Promise<string | null> {

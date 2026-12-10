@@ -43,9 +43,19 @@ const REGISTRY = {
 const saved = signal<any>(null);
 const signIns = signal(0);
 let revision = 0;
+let proxy = "";
 
 function answer(method: string, params?: any): unknown {
   switch (method) {
+    case "settings.readProxy":
+      return { proxy, legacyGmailProxy: false };
+    case "settings.saveProxy":
+      // Script the local proxy fixture's invalid-input state; Rust validates real settings.
+      if (params.value === "invalid") throw new Error("proxy_invalid");
+      proxy = params.value;
+      return proxy;
+    case "auth.builtinClient":
+      return { clientId: "123-preview.apps.googleusercontent.com" };
     case "system.info":
       return { name: "omamail", version: "0.12.0", protocol: 1, apiVersion: 10, methods: [], capabilities: { agent: true } };
     case "accounts.read":

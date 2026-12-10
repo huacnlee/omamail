@@ -38,6 +38,8 @@ export interface Account {
   id: string;
   email: string;
   provider: ProviderId;
+  /** null preserves an invalid saved choice until the mailbox owner repairs it. */
+  useProxy?: boolean | null;
   clientId: string;
   clientSecret: string;
   imap: ImapSettings;
@@ -194,6 +196,8 @@ export function makeAccount(account: any): Account {
     id: accountId(email, provider),
     email,
     provider,
+    ...(provider === "gmail" && raw.useProxy !== undefined
+      ? { useProxy: typeof raw.useProxy === "boolean" ? raw.useProxy : null } : {}),
     clientId: trimmed(raw.clientId),
     clientSecret: trimmed(raw.clientSecret),
     imap: makeImapSettings(raw.imap),

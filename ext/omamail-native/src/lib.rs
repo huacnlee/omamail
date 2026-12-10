@@ -73,6 +73,16 @@ impl Backend {
         omamail::platform::app_config::write(&name, &text).map_err(str::to_owned)
     }
 
+    /// The shared local HTTP proxy and whether older Gmail rows inherit it.
+    pub fn read_proxy() -> Result<JsonValue, String> {
+        omamail::network::proxy_settings().map_err(str::to_owned)
+    }
+
+    /// Validates and saves the route, returning the address as stored.
+    pub fn save_proxy(value: String) -> Result<String, String> {
+        omamail::network::save_proxy(&value).map_err(str::to_owned)
+    }
+
     /// Opens a file the backend saved (an attachment saved to the downloads
     /// directory, or stored to open in this process's own private attachment
     /// folder) with the system's default app. Any other path, a link out of

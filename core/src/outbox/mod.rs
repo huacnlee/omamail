@@ -611,7 +611,10 @@ async fn worker(inner: Arc<Inner>, account: String) {
             }
             Err(error) if definitely_refused(error) => {
                 state.entries[index]["state"] = json!("failed");
-                state.entries[index]["error"] = json!("outbox_send_refused");
+                state.entries[index]["error"] = json!(match error {
+                    "gmail_proxy_unavailable" | "gmail_proxy_missing" | "gmail_proxy_choice_invalid" | "proxy_config_unavailable" => error,
+                    _ => "outbox_send_refused",
+                });
             }
             _ => {
                 state.entries[index]["state"] = json!("unknown");
@@ -643,6 +646,10 @@ fn definitely_refused(error: &str) -> bool {
             | "mail_auth_failed"
             | "smtp_command_failed"
             | "outbox_send_refused"
+            | "gmail_proxy_unavailable"
+            | "gmail_proxy_missing"
+            | "gmail_proxy_choice_invalid"
+            | "proxy_config_unavailable"
             // Microsoft 365: its explicit refusal, a failure before the request that could create
             // the message was written, and an oversize message refused before any I/O.
             | "m365_send_rejected"

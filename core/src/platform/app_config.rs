@@ -5,7 +5,7 @@
 //! through `platform.writeConfig`; the NSH app calls these through
 //! `omamail-native`.
 
-use std::io::Read;
+use std::{fs::File, io::Read};
 
 use super::{dirs, private_fs};
 
@@ -28,13 +28,22 @@ fn readable(name: &str) -> Result<(), &'static str> {
 /// The file's text, or `None` when it does not exist.
 pub fn read(name: &str) -> Result<Option<String>, &'static str> {
     readable(name)?;
+    open_file(name)?.map(|file| read_text(&file)).transpose()
+}
+
+pub(crate) fn open_network() -> Result<Option<File>, &'static str> {
+    open_file("network.json")
+}
+
+fn open_file(name: &str) -> Result<Option<File>, &'static str> {
     let root = dirs::AppDirs::discover()?.config;
     let Some(dir) = private_fs::directories_readonly(&root, &[dirs::APP_DIRECTORY])? else {
         return Ok(None);
     };
-    let Some(file) = private_fs::regular_readonly(&dir, name)? else {
-        return Ok(None);
-    };
+    private_fs::regular_readonly(&dir, name)
+}
+
+pub(crate) fn read_text(file: &File) -> Result<String, &'static str> {
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)
@@ -42,12 +51,20 @@ pub fn read(name: &str) -> Result<Option<String>, &'static str> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err("config_too_large");
     }
-    String::from_utf8(bytes).map(Some).map_err(|_| "config_unreadable")
+    String::from_utf8(bytes).map_err(|_| "config_unreadable")
 }
 
 /// Replaces the file with `text`, owner-only, atomically.
 pub fn write(name: &str, text: &str) -> Result<(), &'static str> {
     allowed(name)?;
+    write_file(name, text)
+}
+
+pub(crate) fn write_network(text: &str) -> Result<(), &'static str> {
+    write_file("network.json", text)
+}
+
+fn write_file(name: &str, text: &str) -> Result<(), &'static str> {
     if text.len() as u64 > MAX_BYTES {
         return Err("config_too_large");
     }

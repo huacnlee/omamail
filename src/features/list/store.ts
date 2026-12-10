@@ -56,6 +56,7 @@ interface Source {
   loadingMore: boolean;
   error: string;
   warning: string;
+  watchError?: string;
   /** The query this list was made with, so a stale answer can be told. */
   query: string;
 }
@@ -114,7 +115,7 @@ const messagesSignal = computed<Summary[]>(() => {
 
 const statesSignal = computed(() => viewAccounts().map((a) => {
   const s = sourcesSignal()[a.id];
-  return { label: a.label || a.email, loading: s?.loading ?? true, loaded: s?.loaded ?? false, hasMore: (s?.nextPageToken ?? "") !== "", error: s?.error ?? "" };
+  return { label: a.label || a.email, loading: s?.loading ?? true, loaded: s?.loaded ?? false, hasMore: (s?.nextPageToken ?? "") !== "", error: s?.watchError || s?.error || "" };
 }));
 
 const loadingSignal = computed(() => statesSignal().some((s) => s.loading));
@@ -339,7 +340,7 @@ function afterReload() {
 export function refresh(options: { check?: boolean } = {}) {
   for (const account of untracked(() => viewAccounts())) {
     void loadSource(account, false);
-    if (options.check) void checkNow(account.id);
+    if (options.check || untracked(() => sourceOf(account.id)).watchError) void checkNow(account.id);
   }
 }
 
@@ -779,9 +780,18 @@ async function checkNow(accountId: string) {
 async function onSnapshot(snapshot: any) {
   const accountId = String(snapshot?.accountId ?? "");
   const entry = watches.get(accountId);
-  if (!entry || snapshot.error || typeof snapshot.sequence !== "number" || snapshot.sequence <= entry.sequence) return;
+  if (!entry || typeof snapshot.sequence !== "number" || snapshot.sequence <= entry.sequence) return;
+  if (snapshot.error) {
+    const proxyFailure = snapshot.error === "gmail_proxy_choice_invalid" || snapshot.error === "gmail_proxy_missing" || snapshot.error === "gmail_proxy_unavailable" || snapshot.error === "proxy_config_unavailable";
+    if (proxyFailure || untracked(() => sourceOf(accountId)).watchError) {
+      entry.sequence = snapshot.sequence;
+      patchSource(accountId, { watchError: sentenceFor("gmail", snapshot.error) });
+    }
+    return;
+  }
   // Prime from the first finished check, as 0.12 did, not the placeholder.
   if (!M.snapshotChecked(snapshot)) return;
+  if (untracked(() => sourceOf(accountId)).watchError) patchSource(accountId, { watchError: "" });
   entry.sequence = snapshot.sequence;
   const estimate = Math.max(0, Math.floor(Number(snapshot.estimate)) || 0);
   mailboxStore.setInboxUnread(accountId, estimate);

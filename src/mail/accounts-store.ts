@@ -251,7 +251,7 @@ export const accountsStore = {
     const current = list.accounts[index];
     if (!current) return false;
     const entry: any = { ...current };
-    const keys = ["provider", "email", "clientId", "clientSecret", "imap", "jmap", "label", "senderName"] as const;
+    const keys = ["provider", "email", "clientId", "clientSecret", "useProxy", "imap", "jmap", "label", "senderName"] as const;
     for (const key of keys) if ((values as any)[key] !== undefined) entry[key] = (values as any)[key];
     if (Accounts.collidingId(list, index, entry)) {
       duplicate(String(entry.email || ""));

@@ -1,5 +1,6 @@
 //! Real native HTTP against synthetic loopback servers. Only test code changes origins.
 use super::*;
+use crate::network::client_builder;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -612,7 +613,12 @@ async fn invalid_bytes_are_refused_before_network() {
 async fn production_client_refuses_plain_http_before_connecting() {
     let target = server(ok(), Duration::ZERO).await;
     assert_eq!(
-        execute(client().unwrap(), local(&target, get_request()), DEADLINE).await,
+        execute(
+            &client_builder().build().unwrap(),
+            local(&target, get_request()),
+            DEADLINE
+        )
+        .await,
         Err("gmail_http_failed")
     );
     assert_eq!(target.connections.load(Ordering::SeqCst), 0);
@@ -628,12 +634,15 @@ async fn real_tls_rejects_untrusted_certificate_before_sending_credentials() {
         .unwrap();
     // First reject the untrusted issuer; then trust that issuer and independently
     // reject the mismatched IP hostname (the certificate only names localhost).
-    for (client, host) in [(client().unwrap(), "localhost"), (&trusted, "127.0.0.1")] {
+    for (client, host) in [
+        (&client_builder().build().unwrap(), "localhost"),
+        (&trusted, "127.0.0.1"),
+    ] {
         let mut request = get_request();
         request.url = format!("https://{host}:{}/messages/abc", peer.port);
         assert_eq!(
             execute(client, request, DEADLINE).await,
-            Err("gmail_http_failed")
+            Err("gmail_connect_failed")
         );
         assert_eq!(peer.report().await, "tls-refused-no-http");
     }

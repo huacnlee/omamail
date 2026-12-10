@@ -1,5 +1,6 @@
 //! Gmail reads share authentication state between persistent IPC workers.
 use super::{gmail_credentials, gmail_http};
+use crate::network::ProxyMode;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -188,8 +189,32 @@ impl Default for Session {
     }
 }
 
+/// Resolve both mailbox ownership and its route from the same registry snapshot.
+async fn mailbox_proxy(account: &str) -> Result<ProxyMode, &'static str> {
+    let account = account.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let registry = crate::account::raw_registry_readonly()?;
+        let row = registry["accounts"]
+            .as_array()
+            .and_then(|rows| {
+                rows.iter().find(|row| {
+                    let provider = row["provider"].as_str().unwrap_or("").trim();
+                    let email = row["email"].as_str().unwrap_or("").trim();
+                    (provider.is_empty() || provider.eq_ignore_ascii_case("gmail"))
+                        && crate::account::valid_email(email)
+                        && email.to_lowercase() == account
+                })
+            })
+            .ok_or("gmail_account_unknown")?;
+        ProxyMode::from_field(row.get("useProxy"), ProxyMode::Inherit)
+            .map_err(|_| "gmail_proxy_choice_invalid")
+    })
+    .await
+    .map_err(|_| "session_failed")?
+}
+
 /// A fresh access token for a registered account's stored grant.
-async fn refresh_grant(account: String) -> Result<Value, &'static str> {
+async fn refresh_grant(account: String, mode: ProxyMode) -> Result<Value, &'static str> {
     let (client, refresh) = tokio::task::spawn_blocking(move || {
         let client = gmail_credentials::read_for_account(&account)?;
         let refresh = gmail_credentials::lookup_refresh_token(&client, &account)?;
@@ -197,7 +222,7 @@ async fn refresh_grant(account: String) -> Result<Value, &'static str> {
     })
     .await
     .map_err(|_| "session_failed")??;
-    gmail_http::refresh(&client.client_id, &client.client_secret, &refresh).await
+    gmail_http::refresh_with_proxy(mode, &client.client_id, &client.client_secret, &refresh).await
 }
 
 /// One queued send: token, quota turn, the round trip, and one fresh grant
@@ -207,15 +232,22 @@ async fn send_job(
     account: &str,
     job: &queue::Job,
 ) -> Result<Value, &'static str> {
+    let mode = mailbox_proxy(account).await?;
     let path: Vec<&str> = job.path.iter().map(String::as_str).collect();
     let mut token = session
-        .token_with(|| refresh_grant(account.to_owned()))
+        .token_with(|| refresh_grant(account.to_owned(), mode))
         .await?;
     for retry in [true, false] {
         session.pace_within(job.cost, Duration::MAX).await?;
         session.check()?;
-        let answer =
-            gmail_http::write(job.http.clone(), &path, job.body.as_ref(), &token.value).await;
+        let answer = gmail_http::write_with_proxy(
+            mode,
+            job.http.clone(),
+            &path,
+            job.body.as_ref(),
+            &token.value,
+        )
+        .await;
         session.check()?;
         if answer != Err("gmail_unauthorized") {
             return answer;
@@ -223,7 +255,7 @@ async fn send_job(
         session.reject(&token).await?;
         if retry {
             token = session
-                .token_with(|| refresh_grant(account.to_owned()))
+                .token_with(|| refresh_grant(account.to_owned(), mode))
                 .await?;
         }
     }
@@ -286,22 +318,15 @@ impl Session {
         {
             return Err("invalid_params");
         }
-        let accounts = tokio::task::spawn_blocking(crate::account::list_readonly)
-            .await
-            .map_err(|_| "session_failed")??;
-        if !accounts["accounts"].as_array().is_some_and(|rows| {
-            rows.iter()
-                .any(|a| a["id"] == account && a["provider"] == "gmail")
-        }) {
-            return Err("gmail_account_unknown");
-        }
+        let mode = mailbox_proxy(account).await?;
         self.account(account)?.pace(10).await?;
         let answer = self
             .get_with(
                 account,
-                || refresh_grant(account.to_owned()),
+                || refresh_grant(account.to_owned(), mode),
                 |token| async move {
-                    gmail_http::get(
+                    gmail_http::get_with_proxy(
+                        mode,
                         &["threads", id],
                         &[("format".into(), "full".into())],
                         &token,
@@ -373,18 +398,9 @@ impl Session {
     /// Native sibling services may reuse only a registered Gmail account's grant.
     pub async fn access_token(&self, account: &str) -> Result<String, &'static str> {
         let account = field(&json!({"accountId": account}), "accountId", true)?.to_lowercase();
-        let accounts = tokio::task::spawn_blocking(crate::account::list)
-            .await
-            .map_err(|_| "session_failed")??;
-        if !accounts["accounts"].as_array().is_some_and(|entries| {
-            entries
-                .iter()
-                .any(|a| a["id"] == account && a["provider"] == "gmail")
-        }) {
-            return Err("gmail_account_unknown");
-        }
+        let mode = mailbox_proxy(&account).await?;
         let session = self.account(&account)?;
-        let token = session.token_with(|| refresh_grant(account)).await?;
+        let token = session.token_with(|| refresh_grant(account, mode)).await?;
         session.check()?;
         Ok(token.value.clone())
     }
@@ -504,25 +520,16 @@ impl Session {
             ],
         };
         // Resolve the registered provider before any credential or network read.
-        let accounts = tokio::task::spawn_blocking(crate::account::list_readonly)
-            .await
-            .map_err(|_| "session_failed")??;
-        if !accounts["accounts"].as_array().is_some_and(|entries| {
-            entries
-                .iter()
-                .any(|a| a["id"] == account && a["provider"] == "gmail")
-        }) {
-            return Err("gmail_account_unknown");
-        }
+        let mode = mailbox_proxy(&account).await?;
         self.account(&account)?.pace(quota_cost(method)).await?;
         let answer = self
             .get_with(
                 &account,
-                || refresh_grant(account.clone()),
+                || refresh_grant(account.clone(), mode),
                 |token| {
                     let path = &path;
                     let query = &query;
-                    async move { gmail_http::get(path, query, &token).await }
+                    async move { gmail_http::get_with_proxy(mode, path, query, &token).await }
                 },
             )
             .await?;

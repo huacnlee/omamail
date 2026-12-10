@@ -51,7 +51,8 @@ test("a sent entry reports once and is forgotten; failures keep the draft", asyn
   h.queue.apply({ accountId: "acc", revision: 2, entries: [
     { id: "a", state: "sent", draftId: "d", result: { draftRemoved: true } },
     { id: "b", state: "failed" },
-    { id: "c", state: "unknown" },
+    { id: "c", state: "unknown", error: "gmail_proxy_unavailable" },
+    { id: "d", state: "failed", error: "gmail_proxy_unavailable" },
   ] });
   h.queue.apply({ accountId: "acc", revision: 2, entries: [{ id: "a", state: "sent" }] });
   await flush();
@@ -60,6 +61,7 @@ test("a sent entry reports once and is forgotten; failures keep the draft", asyn
   expect(h.events).toContain("removed:d");
   expect(h.events).toContain("failed:b:" + FAILED);
   expect(h.events).toContain("failed:c:" + UNKNOWN);
+  expect(h.events.some((event) => event.startsWith("failed:d:" + FAILED) && event.includes("local proxy"))).toBe(true);
   expect(h.calls.some((c) => c.method === "outbox.forget" && c.params.sendId === "a")).toBe(true);
   // Another account's snapshot and an older revision are ignored.
   h.queue.apply({ accountId: "other", revision: 9, entries: [{ id: "z", state: "failed" }] });

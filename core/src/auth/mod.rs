@@ -1,4 +1,5 @@
 //! Authentication network boundary. Credential destinations are fixed here.
+use crate::network::ProxyMode;
 use serde_json::{Value, json};
 use std::{sync::OnceLock, time::Duration};
 
@@ -18,22 +19,13 @@ pub struct Session {
 }
 
 static CLIENT: OnceLock<Result<reqwest::Client, &'static str>> = OnceLock::new();
+const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
 const LIMIT: usize = 256 * 1024;
-
-fn builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
-        .hickory_dns(crate::platform::dns::HICKORY)
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(20))
-}
 
 fn client() -> Result<&'static reqwest::Client, &'static str> {
     CLIENT
         .get_or_init(|| {
-            builder()
-                .https_only(true)
+            crate::network::client_builder()
                 .build()
                 .map_err(|_| "auth_transport_failed")
         })
@@ -49,7 +41,7 @@ fn destination(params: &Value) -> Result<String, &'static str> {
         return Err("invalid_params");
     }
     match (params["provider"].as_str(), params["endpoint"].as_str()) {
-        (Some("gmail"), Some("token")) => Ok("https://oauth2.googleapis.com/token".into()),
+        (Some("gmail"), Some("token")) => Ok(GOOGLE_TOKEN.into()),
         (Some("outlook"), Some(endpoint @ ("token" | "device"))) => {
             let tenant = params
                 .get("tenant")
@@ -76,6 +68,14 @@ fn destination(params: &Value) -> Result<String, &'static str> {
             ))
         }
         _ => Err("invalid_params"),
+    }
+}
+
+async fn google_token(mode: ProxyMode, body: String) -> Result<Value, &'static str> {
+    let (client, proxied) = crate::network::gmail_client(mode)?;
+    match post(&client, GOOGLE_TOKEN, body).await {
+        Err("auth_transport_failed" | "auth_timeout") if proxied => Err("gmail_proxy_unavailable"),
+        result => result,
     }
 }
 
@@ -203,6 +203,9 @@ impl Session {
         let body = params["body"].as_str().ok_or("invalid_params")?;
         if body.len() > LIMIT || body.bytes().any(|b| b < 32 || b == 127) {
             return Err("invalid_params");
+        }
+        if url == GOOGLE_TOKEN {
+            return google_token(ProxyMode::Direct, body.into()).await;
         }
         post(client()?, &url, body.into()).await
     }

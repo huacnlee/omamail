@@ -170,8 +170,12 @@ pub(crate) struct ScriptedHttpsPeer {
 
 impl ScriptedHttpsPeer {
     pub(crate) async fn start() -> Self {
+        Self::with_tls(tls::discovery_config()).await
+    }
+
+    pub(crate) async fn with_tls(config: Arc<rustls::ServerConfig>) -> Self {
         let (listener, port) = tls::bind().await;
-        let acceptor = TlsAcceptor::from(tls::discovery_config());
+        let acceptor = TlsAcceptor::from(config);
         let state = Arc::new(Mutex::new(ScriptedState {
             responses: VecDeque::new(),
             requests: Vec::new(),

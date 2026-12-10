@@ -499,10 +499,10 @@ async fn credentials_failure_prevents_refresh_and_mail_network_requests() {
                             "synthetic@example.org",
                             |_| Err(failure),
                         )?;
-                        gmail_http::refresh(&client.client_id, &client.client_secret, &refresh)
+                        gmail_http::refresh_with_proxy(ProxyMode::Direct, &client.client_id, &client.client_secret, &refresh)
                             .await
                     },
-                    |token| async move { gmail_http::get(&["profile"], &[], &token).await },
+                    |token| async move { gmail_http::get_with_proxy(ProxyMode::Direct, &["profile"], &[], &token).await },
                 )
                 .await;
             assert_eq!(result, Err(expected));

@@ -161,6 +161,7 @@ export async function gmailSignIn(
   client: Google.Client,
   port: number,
   loginHint: string,
+  useProxy: boolean,
   abort: Abort,
 ): Promise<GmailResult> {
   if (!Google.isConfigured(client)) return { ok: false, error: "Connect a Google Cloud OAuth client first", email: "", refreshToken: "" };
@@ -171,6 +172,7 @@ export async function gmailSignIn(
       clientId: client.clientId,
       clientSecret: client.clientSecret,
       port: normalized,
+      useProxy,
       scopes: Google.SCOPES.concat(Google.OPTIONAL_SCOPES),
       loginHint,
     });

@@ -924,3 +924,13 @@ test("an imported picture is shown under the typed signature (#583)", () => {
   const alt = '<img alt="Logo > ACME" src="data:image/png;base64,iVBORw0KGgo=">';
   is(accounts.signatureHtmlShown("Jane", alt), `<div>Jane</div>${alt}`);
 });
+
+test("editing another setting preserves an unreadable mailbox proxy choice until explicitly repaired", () => {
+  const list = accounts.emptyList();
+  const bad = accounts.add(list, {provider: "gmail", email: "first@example.org", useProxy: "bad"});
+  const both = accounts.add(bad, {provider: "gmail", email: "second@example.org"});
+  const edited = accounts.setLabel(both, "second@example.org", "Second");
+  const saved = JSON.parse(accounts.serialize(accounts.savedOnly(edited))).accounts;
+  expect(saved[0].useProxy).toBe(null);
+  expect(saved[1].useProxy).toBe(undefined);
+});

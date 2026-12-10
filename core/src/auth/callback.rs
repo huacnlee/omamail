@@ -60,6 +60,7 @@ impl Flows {
     }
 
     async fn begin(&self, params: &Value) -> Result<Value, &'static str> {
+        let mode = ProxyMode::from_field(params.get("useProxy"), ProxyMode::Direct)?;
         let id = random()?;
         let verifier = random()?;
         let state = random()?;
@@ -117,9 +118,8 @@ impl Flows {
         let task = tokio::spawn(async move {
             tokio::time::timeout(Duration::from_secs(180), async move {
                 let code = receive(listener, &state, port).await?;
-                let response = post(
-                    client()?,
-                    "https://oauth2.googleapis.com/token",
+                let response = google_token(
+                    mode,
                     form(&[
                         ("client_id", &client_id),
                         ("client_secret", &secret),
@@ -130,7 +130,7 @@ impl Flows {
                     ]),
                 )
                 .await?;
-                finish_google(response, &client_id).await
+                finish_google(mode, response, &client_id).await
             })
             .await
             .map_err(|_| "auth_timeout")?
@@ -140,7 +140,11 @@ impl Flows {
     }
 }
 
-async fn finish_google(mut response: Value, client_id: &str) -> Result<Value, &'static str> {
+async fn finish_google(
+    mode: ProxyMode,
+    mut response: Value,
+    client_id: &str,
+) -> Result<Value, &'static str> {
     if response["status"] != 200 {
         return Ok(response);
     }
@@ -163,7 +167,8 @@ async fn finish_google(mut response: Value, client_id: &str) -> Result<Value, &'
     let access = token["access_token"]
         .as_str()
         .ok_or("auth_invalid_response")?;
-    let profile = crate::providers::gmail_http::get(&["profile"], &[], access).await?;
+    let profile =
+        crate::providers::gmail_http::get_with_proxy(mode, &["profile"], &[], access).await?;
     let account = profile["emailAddress"]
         .as_str()
         .filter(|s| {

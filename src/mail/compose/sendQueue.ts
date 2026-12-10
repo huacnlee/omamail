@@ -2,6 +2,7 @@
 // omarchy/ui/account/SendQueue.qml: rendering and callback correlation only.
 // The backend owns undo deadlines, serial delivery, cancellation and durable
 // recovery after a restart; nothing here sends.
+import { PROXY_CHOICE_INVALID, PROXY_CONFIG_UNAVAILABLE, PROXY_MISSING, PROXY_UNAVAILABLE } from "../providers/google";
 import { batch, signal } from "nsh";
 
 export type OutboxState = "queued" | "sending" | "sent" | "failed" | "unknown" | "cancelled";
@@ -9,6 +10,7 @@ export type OutboxState = "queued" | "sending" | "sent" | "failed" | "unknown" |
 export interface OutboxEntry {
   id: string;
   state: OutboxState;
+  error?: string;
   draftId?: string;
   result?: { draftRemoved?: boolean; warning?: string };
   order?: number;
@@ -140,7 +142,12 @@ export class SendQueue {
           else if (draft !== "") this.host.draftKept?.();
         } else if (entry.state === "failed" || entry.state === "unknown") {
           this.handled[id] = entry.state;
-          this.host.failed(id, entry.state === "unknown" ? UNKNOWN : FAILED);
+          let reason = entry.state === "unknown" ? UNKNOWN : FAILED;
+          if (entry.state === "failed" && entry.error === "gmail_proxy_choice_invalid") reason += " " + PROXY_CHOICE_INVALID;
+          if (entry.state === "failed" && entry.error === "gmail_proxy_missing") reason += " " + PROXY_MISSING;
+          if (entry.state === "failed" && entry.error === "gmail_proxy_unavailable") reason += " " + PROXY_UNAVAILABLE;
+          if (entry.state === "failed" && entry.error === "proxy_config_unavailable") reason += " " + PROXY_CONFIG_UNAVAILABLE;
+          this.host.failed(id, reason);
         }
       }
       for (const key of Object.keys(remaining)) waiting.push(remaining[key]);

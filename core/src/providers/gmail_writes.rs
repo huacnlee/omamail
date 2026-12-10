@@ -218,16 +218,7 @@ impl Session {
     ) -> Result<(u64, tokio::sync::oneshot::Receiver<queue::Outcome>), &'static str> {
         let plan = plan(method, params)?;
         let account = field(params, "accountId", true)?.to_lowercase();
-        let accounts = tokio::task::spawn_blocking(crate::account::list)
-            .await
-            .map_err(|_| "session_failed")??;
-        if !accounts["accounts"].as_array().is_some_and(|entries| {
-            entries
-                .iter()
-                .any(|a| a["id"] == account && a["provider"] == "gmail")
-        }) {
-            return Err("gmail_account_unknown");
-        }
+        super::mailbox_proxy(&account).await?;
         let session = self.account(&account)?;
         self.queue.enqueue(
             &account,
@@ -259,23 +250,15 @@ impl Session {
     ) -> Result<Value, &'static str> {
         let mut plan = plan(method, params)?;
         let account = field(params, "accountId", true)?.to_lowercase();
-        let accounts = tokio::task::spawn_blocking(crate::account::list)
-            .await
-            .map_err(|_| "session_failed")??;
-        if !accounts["accounts"].as_array().is_some_and(|entries| {
-            entries
-                .iter()
-                .any(|a| a["id"] == account && a["provider"] == "gmail")
-        }) {
-            return Err("gmail_account_unknown");
-        }
+        let mode = super::mailbox_proxy(&account).await?;
         let session = self.account(&account)?;
-        let token = session.token_with(|| refresh_grant(account)).await?;
+        let token = session.token_with(|| refresh_grant(account, mode)).await?;
         if let Some(message) = plan.draft_message {
             let found = resolve_draft(&message, |cursor| async {
                 session.check()?;
                 session.pace(quota_cost("gmail.listDrafts")).await?;
-                gmail_http::get(
+                gmail_http::get_with_proxy(
+                    mode,
                     &["drafts"],
                     &[
                         ("maxResults".into(), "500".into()),
@@ -300,6 +283,7 @@ impl Session {
         session.check()?;
         let path: Vec<&str> = plan.path.iter().map(String::as_str).collect();
         let answer = gmail_http::write_with_phase(
+            mode,
             plan.method,
             &path,
             plan.body.as_ref(),

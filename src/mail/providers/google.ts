@@ -43,10 +43,19 @@ export function redact(text: unknown): string {
 }
 
 const PROXY_NOTE =
-  "Omamail's Google API calls do not use an HTTP proxy, so a proxy-only network needs a system-wide VPN";
+  "On desktop, you can set a local HTTP proxy in Settings > General";
+
+export const PROXY_CHOICE_INVALID = "Choose a connection for this mailbox again. Its saved proxy choice could not be read.";
+export const PROXY_MISSING = "This mailbox uses a proxy. Set its address in Settings > General > Proxy or turn off the mailbox proxy.";
+export const PROXY_UNAVAILABLE = "Could not reach Google through the local proxy. Check that the proxy is running and that the port in Settings > General is correct.";
+export const PROXY_CONFIG_UNAVAILABLE = "Could not read the proxy setting. Open Settings > General and save the proxy address again.";
 
 /** What each backend sign-in code means to the person signing in. */
 export const SIGN_IN_SENTENCES: Record<string, string> = {
+  gmail_proxy_choice_invalid: PROXY_CHOICE_INVALID,
+  gmail_proxy_missing: PROXY_MISSING,
+  gmail_proxy_unavailable: PROXY_UNAVAILABLE,
+  proxy_config_unavailable: PROXY_CONFIG_UNAVAILABLE,
   auth_cancelled: "Google sign-in was cancelled. Try again",
   auth_flow_missing: "The Google sign-in expired. Try again",
   auth_invalid_callback: "The browser sent a sign-in answer Omamail could not accept. Try again",

@@ -121,7 +121,10 @@ async fn post_login(url: &str, body: String) -> Result<Value, &'static str> {
     #[cfg(test)]
     if let Some(local) = local {
         // The production client but for the HTTPS requirement.
-        let client = builder().build().map_err(|_| "auth_transport_failed")?;
+        let client = crate::network::client_builder()
+            .https_only(false)
+            .build()
+            .map_err(|_| "auth_transport_failed")?;
         let url = url.replacen("https://login.microsoftonline.com", &local, 1);
         return post(&client, &url, body).await;
     }

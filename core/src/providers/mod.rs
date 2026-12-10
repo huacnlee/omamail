@@ -49,6 +49,7 @@ impl SendPhase {
     ) -> Result<Value, &'static str> {
         match (self, result) {
             (_, Ok(answer)) => Ok(answer),
+            (Self::NotSent, Err(code @ ("gmail_proxy_unavailable" | "gmail_proxy_missing" | "gmail_proxy_choice_invalid" | "proxy_config_unavailable"))) => Err(code),
             (Self::NotSent, Err(_)) => Err("outbox_send_refused"),
             (Self::AwaitingReply, Err(_)) => Err("outbox_delivery_unknown"),
             (Self::Accepted, Err(_)) => {
