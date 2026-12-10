@@ -472,6 +472,40 @@
       }
     },
     {
+      "name": "Mailbox server calendars refuse a plain-http address before any request",
+      "method": "calendar.request",
+      "params": {
+        "source": {
+          "kind": "imap",
+          "accountId": "imap:missing@example.org",
+          "url": "http://example.org/calendar/"
+        },
+        "operation": "list",
+        "body": "report"
+      },
+      "errorCode": -32000,
+      "equals": {
+        "message": "calendar_invalid_url"
+      }
+    },
+    {
+      "name": "Mailbox server calendars sign in only as a registered mailbox",
+      "method": "calendar.request",
+      "params": {
+        "source": {
+          "kind": "imap",
+          "accountId": "imap:missing@example.org",
+          "url": "https://example.org/calendar/"
+        },
+        "operation": "list",
+        "body": "report"
+      },
+      "errorCode": -32000,
+      "equals": {
+        "message": "auth_account_missing"
+      }
+    },
+    {
       "name": "strict calendar discovery parameters",
       "method": "calendar.discover",
       "params": {},
@@ -1667,7 +1701,9 @@
       "gmail.threadDrafts"
     ],
     "cases": [
-      "IMAP message reads expire legacy UIDs before opening a mailbox"
+      "IMAP message reads expire legacy UIDs before opening a mailbox",
+      "Mailbox server calendars refuse a plain-http address before any request",
+      "Mailbox server calendars sign in only as a registered mailbox"
     ]
   }
 }

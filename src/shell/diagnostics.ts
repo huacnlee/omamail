@@ -7,7 +7,7 @@
 import { signal } from "nsh";
 
 const FIELDS: Record<string, readonly string[]> = {
-  provider: ["google", "microsoft", "caldav", "icloud"],
+  provider: ["google", "microsoft", "caldav", "icloud", "imap"],
   operation: ["list", "get", "lookup", "instances", "create", "update", "delete", "move", "import", "saveInvitation", "attendance"],
   stage: ["validation", "authentication", "request", "response"],
   field: ["start", "end", "start.dateTime", "end.dateTime", "start.timeZone", "end.timeZone", "recurrence", "iCalUID", "calendarId", "eventId", "timeMin", "timeMax"],
@@ -49,7 +49,7 @@ export function calendarMethod(method: string): boolean {
   return ["calendar.request", "calendar.saveInvitation", "calendar.attendance", "request.upload"].includes(method);
 }
 
-const PROVIDER_NAMES: Record<string, string> = { google: "Google", microsoft: "Microsoft", caldav: "CalDAV", icloud: "iCloud" };
+const PROVIDER_NAMES: Record<string, string> = { google: "Google", microsoft: "Microsoft", caldav: "CalDAV", icloud: "iCloud", imap: "CalDAV" };
 
 /** One line for the status bar: "Google · create · HTTP 400 · invalid · start". */
 export function summary(data: unknown): string {

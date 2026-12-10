@@ -32,7 +32,17 @@ is(accounts.calendarProvider({ provider: "imap", email: "person@example.com",
   imap: { imapHost: "imap.mail.me.com" } }), "icloud",
   "an iCloud custom-domain mailbox is identified by its saved server")
 is(accounts.calendarProvider({ provider: "imap", email: "person@example.com",
-  imap: { imapHost: "imap.example.com" } }), "")
+  imap: { imapHost: "imap.example.com" } }), "imap",
+  "an IMAP mailbox with a named server may host CalDAV on that host")
+is(accounts.calendarProvider({ provider: "imap", email: "person@example.com",
+  imap: { imapHost: "127.0.0.1" } }), "",
+  "Proton Bridge or loopback IMAP hosts are not offered CalDAV discovery")
+is(accounts.calendarProvider({ provider: "imap", email: "person@example.com",
+  imap: { imapHost: "localhost" } }), "")
+is(accounts.davHost({ provider: "imap", email: "person@example.com",
+  imap: { imapHost: " Mail.Example.ORG " } }), "mail.example.org")
+is(accounts.davHost({ provider: "imap", email: "person@icloud.com",
+  imap: { imapHost: "imap.mail.me.com" } }), "")
 is(accounts.VERSION, 1)
 is(accounts.count(accounts.emptyList()), 0)
 
