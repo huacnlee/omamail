@@ -213,9 +213,12 @@ export function SignatureFields() {
     });
   });
 
-  // The preview is what was stored, rendered again with remote images off.
+  // The preview is what is sent: the stored markup (a picture under the typed
+  // words), rendered again with remote images off. Memoized so typing only
+  // renders again when what is sent changes.
+  const shownHtml = computed(() => Accounts.signatureHtmlShown(text(), storedHtml()));
   effect(() => {
-    const html = storedHtml();
+    const html = shownHtml();
     const serial = ++renderSerial;
     preview.set("");
     if (!html) return;
@@ -298,7 +301,7 @@ export function SignatureFields() {
         />
         <SettingRow
           title="Signature"
-          description="Sits under a new message, and above the quoted text in a reply. Sent as written — no separator line is added in front of it."
+          description="Sits under a new message, and above the quoted text in a reply. Sent as written — no separator line is added in front of it. An imported picture goes under these words."
           stacked
         >
         <Textarea

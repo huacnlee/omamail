@@ -1,4 +1,5 @@
 //! Execute only the registered account's native provider send, exactly once.
+use crate::providers::SendPhase;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -131,6 +132,15 @@ pub async fn send(
     gmail: &crate::providers::gmail::Session,
     jmap: &crate::providers::jmap::Session,
 ) -> Result<Value, &'static str> {
+    send_with_phase(job, gmail, jmap, &mut SendPhase::default()).await
+}
+
+pub(crate) async fn send_with_phase(
+    job: &Value,
+    gmail: &crate::providers::gmail::Session,
+    jmap: &crate::providers::jmap::Session,
+    phase: &mut SendPhase,
+) -> Result<Value, &'static str> {
     let account = super::text(job, "accountId")?.to_owned();
     let provider = super::text(job, "provider")?.to_owned();
     let registry = tokio::task::spawn_blocking(crate::account::list)
@@ -170,11 +180,14 @@ pub async fn send(
         params["draftId"] = json!(draft);
     }
     let mut answer = match provider.as_str() {
-        "gmail" => gmail.call("gmail.send", &params).await?,
-        "imap" | "outlook" => crate::providers::imap::call("imap.send", &params).await?,
-        "jmap" => jmap.call("jmap.send", &params).await?,
+        "gmail" => gmail.send_queued(&params, phase).await?,
+        "imap" | "outlook" => crate::providers::imap::send_queued(&params, phase).await?,
+        "jmap" => jmap.send_queued(&params, phase).await?,
         // The outbox waits longer than the desktop, and a large message may use that to upload.
-        "m365" => Box::pin(crate::providers::m365::send_queued(&params)).await?,
+        "m365" => {
+            *phase = SendPhase::AwaitingReply;
+            Box::pin(crate::providers::m365::send_queued(&params)).await?
+        }
         "hey" => {
             params["program"] = json!(crate::providers::hey_access::program()?);
             let raw = raw.to_owned();
@@ -187,12 +200,14 @@ pub async fn send(
                 params["attachments"] = attachments.clone();
             }
             let checked = crate::providers::hey_access::checked_params(&params).await?;
+            *phase = SendPhase::AwaitingReply;
             let answer = crate::providers::hey_actions::call("hey.send", &checked).await?;
             drop(staged);
             answer
         }
         _ => return Err("outbox_invalid_provider"),
     };
+    *phase = SendPhase::Accepted;
     if !answer.is_object() {
         answer = json!({});
     }

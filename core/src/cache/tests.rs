@@ -41,10 +41,10 @@ fn legacy_names_preserve_case_rules_unicode_escapes_and_long_account_hashes() {
         format!("account-{}-b561a31f", "a".repeat(120))
     );
     assert_eq!(
-        body_name("  A/B:é😀\\!%  ").unwrap(),
+        body_name("you@example.org", "  A/B:é😀\\!%  ").unwrap(),
         "_41_2f_42_3a_c3_a9_f0_9f_98_80_5c_21_25.json"
     );
-    assert_eq!(body_name("..").unwrap(), "...json");
+    assert_eq!(body_name("you@example.org", "..").unwrap(), "...json");
 }
 
 #[test]
@@ -511,4 +511,52 @@ fn clearing_message_cache_removes_resource_and_body_only_for_requested_account()
             .unwrap()
             .is_null()
     );
+}
+
+#[test]
+fn generation_bound_imap_cache_keys_preserve_whitespace_and_fit_long_folders() {
+    let temp = Temp::new();
+    for account in ["imap:one@example.org", "outlook:one@example.org"] {
+        let folder = "A".repeat(300);
+        let ids = [
+            format!("4294967295.4294967295:{folder}"),
+            format!("4294967295.4294967295:{folder} "),
+            format!("1.4294967295:{folder}"),
+        ];
+        for (index, id) in ids.iter().enumerate() {
+            let resource = json!({"id":id,"payload":{"headers":[],"value":index}});
+            let p = json!({"accountId":account,"id":id,"body":{"text":index.to_string()},"resource":resource});
+            temp.call("cache.bodyPut", p.clone()).unwrap();
+            temp.call("cache.resourcePut", p).unwrap();
+        }
+        for (index, id) in ids.iter().enumerate() {
+            let p = json!({"accountId":account,"id":id});
+            assert_eq!(
+                temp.call("cache.bodyRead", p.clone()).unwrap()["text"],
+                index.to_string()
+            );
+            assert_eq!(
+                temp.call("cache.resourceRead", p.clone()).unwrap()["payload"]["value"],
+                index
+            );
+            assert_eq!(temp.call("cache.bodyTouch", p).unwrap()["touched"], true);
+        }
+        let dir = temp
+            .0
+            .join("omamail/bodies")
+            .join(account_name(account).unwrap());
+        std::fs::copy(
+            dir.join(body_name(account, &ids[0]).unwrap()),
+            dir.join(body_name(account, &ids[1]).unwrap()),
+        )
+        .unwrap();
+        let other = json!({"accountId":account,"id":ids[1]});
+        assert!(
+            temp.call("cache.bodyRead", other.clone())
+                .unwrap()
+                .is_null()
+        );
+        temp.call("cache.bodyClear", other.clone()).unwrap();
+        assert!(temp.call("cache.resourceRead", other).unwrap().is_null());
+    }
 }

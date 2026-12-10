@@ -552,6 +552,7 @@ fn page(
     found: &[u32],
     dates: &BTreeMap<u32, i64>,
     folder: &str,
+    validity: u32,
     offset: usize,
     limit: usize,
     more: bool,
@@ -567,23 +568,31 @@ fn page(
         .iter()
         .skip(offset)
         .take(limit)
-        .map(|uid| format!("{uid}:{folder}"))
+        .map(|uid| format_id(validity, *uid, folder))
         .collect();
     let next = offset + ids.len();
     let can_continue = next < ordered.len() || more;
-    json!({"ids":ids,"threadIds":[],"nextPageToken":if can_continue{next.to_string()}else{String::new()},"estimate":if more{ordered.len().max(offset+limit+1)}else{ordered.len()}})
+    json!({"ids":ids,"threadIds":[],"nextPageToken":if can_continue{format!("{validity}.{next}")}else{String::new()},"estimate":if more{ordered.len().max(offset+limit+1)}else{ordered.len()}})
 }
 async fn list(w: &mut Wire, p: &Value, boxes: &Mailboxes) -> Result<Value> {
     let limit = p["limit"].as_u64().unwrap_or(25).clamp(1, 100) as usize;
-    let offset = p["pageToken"]
-        .as_str()
-        .unwrap_or("")
-        .parse::<usize>()
-        .unwrap_or(0)
-        .min(10_000_000);
     let (folder, criteria) = query(p["query"].as_str().unwrap_or(""))?;
     let folder = resolve(boxes, &folder)?;
-    command(w, &format!("SELECT {}", quote(&folder)?)).await?;
+    let validity = select(w, &folder).await?.validity;
+    let offset = match p["pageToken"].as_str().unwrap_or("") {
+        "" => 0,
+        token => {
+            let (generation, offset) = token.split_once('.').ok_or("imap_search_expired")?;
+            if generation.parse::<u32>().ok() != Some(validity) {
+                return Err("imap_search_expired");
+            }
+            offset
+                .parse::<usize>()
+                .ok()
+                .filter(|n| *n <= 10_000_000)
+                .ok_or("invalid_params")?
+        }
+    };
     let mut found = Vec::new();
     let mut ceiling = None;
     if let Some(token) = p["continuation"].as_str() {
@@ -600,6 +609,9 @@ async fn list(w: &mut Wire, p: &Value, boxes: &Mailboxes) -> Result<Value> {
             || state["requestToken"] != p["requestToken"]
         {
             return Err("invalid_params");
+        }
+        if state["uidValidity"].as_u64() != Some(u64::from(validity)) {
+            return Err("imap_search_expired");
         }
         found = state["found"]
             .as_array()
@@ -675,23 +687,7 @@ async fn list(w: &mut Wire, p: &Value, boxes: &Mailboxes) -> Result<Value> {
     found.append(&mut matches);
     // Ignore continuation UIDs that were expunged since their snapshot.
     found.retain(|uid| dates.contains_key(uid));
-    Ok(json!({"page":page(&found,&dates,&folder,offset,limit,false)}))
-}
-pub(crate) fn message_id(id: &str) -> Result<(u32, String)> {
-    let (uid, folder) = id.split_once(':').ok_or("invalid_params")?;
-    if !uid.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err("invalid_params");
-    }
-    let uid = uid
-        .parse::<u32>()
-        .ok()
-        .filter(|n| *n > 0)
-        .ok_or("invalid_params")?;
-    quote(folder)?;
-    if folder.is_empty() {
-        return Err("invalid_params");
-    }
-    Ok((uid, folder.into()))
+    Ok(json!({"page":page(&found,&dates,&folder,validity,offset,limit,false)}))
 }
 fn flags_labels(flags: &[String], folder: &str, boxes: &Mailboxes) -> Vec<String> {
     let has = |flag: &str| flags.iter().any(|f| f.eq_ignore_ascii_case(flag));
@@ -749,7 +745,13 @@ fn snippet(payload: &Value) -> String {
         .and_then(|parts| parts.iter().map(snippet).find(|text| !text.is_empty()))
         .unwrap_or_default()
 }
-fn parse_messages(data: &[u8], folder: &str, full: bool, boxes: &Mailboxes) -> Result<Vec<Value>> {
+fn parse_messages(
+    data: &[u8],
+    folder: &str,
+    validity: u32,
+    full: bool,
+    boxes: &Mailboxes,
+) -> Result<Vec<Value>> {
     let mut result = Vec::new();
     for row in nodes(data)? {
         if row.len() < 4 || !row[0].is("*") || !row[2].is("FETCH") {
@@ -792,7 +794,8 @@ fn parse_messages(data: &[u8], folder: &str, full: bool, boxes: &Mailboxes) -> R
         // The IMAP transport already bounds a whole response at `LIMIT`, so a full
         // read may carry a message with attachments larger than `MAX_MESSAGE`.
         let payload = crate::message::parse_up_to(raw, LIMIT)?;
-        result.push(json!({"id":format!("{uid}:{folder}"),"threadId":format!("{uid}:{folder}"),"labelIds":flags_labels(&flags,folder,boxes),"internalDate":date,"sizeEstimate":size,"snippet":if full{snippet(&payload)}else{String::new()},"payload":payload}));
+        let id = format_id(validity, uid, folder);
+        result.push(json!({"id":id,"threadId":id,"labelIds":flags_labels(&flags,folder,boxes),"internalDate":date,"sizeEstimate":size,"snippet":if full{snippet(&payload)}else{String::new()},"payload":payload}));
     }
     Ok(result)
 }
@@ -835,36 +838,45 @@ async fn messages(p: &Value) -> Result<Value> {
         ids.len()
     };
     let ids = ids[offset..end].to_vec();
-    let mut groups: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+    let mut groups: BTreeMap<(String, u32), Vec<u32>> = BTreeMap::new();
     for id in &ids {
-        let (uid, folder) = message_id(id)?;
-        groups.entry(folder).or_default().push(uid);
+        let id = message_id(id)?;
+        groups
+            .entry((id.folder.to_owned(), id.validity))
+            .or_default()
+            .push(id.uid);
     }
     let full = p["full"] == true;
-    let futures = groups.into_iter().map(|(folder, uids)| async move {
-        let (mut w, key) = acquire(p).await?;
-        let boxes = mailboxes(&mut w, p).await?;
-        command(&mut w, &format!("SELECT {}", quote(&folder)?)).await?;
-        let set = uids
-            .iter()
-            .map(u32::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
-        let section = if full {
-            ""
-        } else {
-            "HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID REPLY-TO LIST-UNSUBSCRIBE)"
-        };
-        let data = command(
-            &mut w,
-            &format!("UID FETCH {set} (UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[{section}])"),
-        )
-        .await?;
-        release(w, key).await;
-        tokio::task::spawn_blocking(move || parse_messages(&data, &folder, full, &boxes))
+    let futures = groups
+        .into_iter()
+        .map(|((folder, validity), uids)| async move {
+            let (mut w, key) = acquire(p).await?;
+            let boxes = mailboxes(&mut w, p).await?;
+            select_current(&mut w, &folder, validity).await?;
+            let set = uids
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            let section = if full {
+                ""
+            } else {
+                "HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID REPLY-TO LIST-UNSUBSCRIBE)"
+            };
+            let data = command(
+                &mut w,
+                &format!(
+                    "UID FETCH {set} (UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[{section}])"
+                ),
+            )
+            .await?;
+            release(w, key).await;
+            tokio::task::spawn_blocking(move || {
+                parse_messages(&data, &folder, validity, full, &boxes)
+            })
             .await
             .map_err(|_| "worker_failed")?
-    });
+        });
     use futures_util::StreamExt;
     let mut results = futures_util::stream::iter(futures).buffer_unordered(4);
     let mut found = BTreeMap::new();
@@ -881,7 +893,15 @@ async fn messages(p: &Value) -> Result<Value> {
             }
         }
     }
-    let ordered: Vec<_> = ids.iter().filter_map(|id| found.remove(*id)).collect();
+    let mut ordered = Vec::new();
+    for spelling in ids {
+        let id = message_id(spelling)?;
+        if let Some(mut message) = found.remove(&format_id(id.validity, id.uid, id.folder)) {
+            message["id"] = json!(spelling);
+            message["threadId"] = json!(spelling);
+            ordered.push(message);
+        }
+    }
     complete_or_failed(&ordered, error)?;
     let continuation = if end < original_ids.len() && error.is_none() {
         Some(URL_SAFE_NO_PAD.encode(serde_json::to_vec(&json!({"accountId":p["accountId"],"requestToken":p["requestToken"],"ids":p["ids"],"offset":end})).map_err(|_|"invalid_params")?))

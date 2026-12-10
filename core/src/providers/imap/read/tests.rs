@@ -4,9 +4,9 @@ fn octet_literals_do_not_create_responses_or_fetch_fields() {
     let raw = b"Subject: test\r\n\r\n* 8 FETCH (UID 999)\r\n\xc3\xa9";
     let data=[format!("* 1 FETCH (UID 42 FLAGS (\\Seen) INTERNALDATE \"11-Sep-2026 12:00:00 +0000\" RFC822.SIZE 100 BODY[] {{{}}}\r\n",raw.len()).as_bytes(),raw,b")\r\nO1 OK done\r\n"].concat();
     let boxes = parse_folders(b"* LIST (\\Inbox) \"/\" INBOX\r\n").unwrap();
-    let parsed = parse_messages(&data, "INBOX", true, &boxes).unwrap();
+    let parsed = parse_messages(&data, "INBOX", 1, true, &boxes).unwrap();
     assert_eq!(parsed.len(), 1);
-    assert_eq!(parsed[0]["id"], "42:INBOX");
+    assert_eq!(parsed[0]["id"], "1.42:INBOX");
     assert_eq!(parsed[0]["labelIds"], json!(["INBOX"]));
     assert_eq!(parsed[0]["payload"]["headers"][0]["value"], "test");
     assert_eq!(
@@ -32,14 +32,14 @@ fn list_handles_literals_noselect_special_use_and_modified_utf7() {
 #[test]
 fn date_pages_are_descending_unique_with_uid_tiebreaker() {
     let dates = BTreeMap::from([(4, 100), (7, 200), (99, 300)]);
-    let result = page(&[7, 4, 7, 99], &dates, "INBOX", 1, 2, true);
-    assert_eq!(result["ids"], json!(["7:INBOX", "4:INBOX"]));
-    assert_eq!(result["nextPageToken"], "3");
+    let result = page(&[7, 4, 7, 99], &dates, "INBOX", 1, 1, 2, true);
+    assert_eq!(result["ids"], json!(["1.7:INBOX", "1.4:INBOX"]));
+    assert_eq!(result["nextPageToken"], "1.3");
     assert_eq!(result["estimate"], 4);
     let dates = fetched_dates(b"* 1 FETCH (UID 1 INTERNALDATE \" 1-Sep-2026 12:00:00 +0200\")\r\n* 2 FETCH (INTERNALDATE \"01-Sep-2026 10:00:00 +0000\" UID 2)\r\n* 3 FETCH (UID 3 INTERNALDATE \"invalid\")\r\n").unwrap();
     assert_eq!(
-        page(&[1, 2, 3, 4], &dates, "INBOX", 0, 10, false)["ids"],
-        json!(["2:INBOX", "1:INBOX", "4:INBOX", "3:INBOX"])
+        page(&[1, 2, 3, 4], &dates, "INBOX", 1, 0, 10, false)["ids"],
+        json!(["1.2:INBOX", "1.1:INBOX", "1.4:INBOX", "1.3:INBOX"])
     );
     assert_eq!(
         query("folder:\"Sent Items\" UNSEEN").unwrap(),
@@ -73,7 +73,9 @@ async fn greeting(w: &mut Wire) {
 }
 async fn select(w: &mut Wire) {
     assert_eq!(line(w).await.unwrap(), b"O1 SELECT \"INBOX\"\r\n");
-    write(w, b"O1 OK selected\r\n").await.unwrap();
+    write(w, b"* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n")
+        .await
+        .unwrap();
 }
 fn params(port: u16) -> Value {
     json!({"settings":{"imapHost":"127.0.0.1","imapPort":port,"username":"synthetic","insecure":true,"testPlaintext":true},"credential":"synthetic:secret","oauth":false,"query":"folder:INBOX UNSEEN","limit":3,"progressive":true,"requestToken":"request-1"})
@@ -110,11 +112,11 @@ async fn sparse_search_orders_by_date_before_paging_even_when_progressive() {
     let mut p = params(port);
     p["limit"] = json!(2);
     let first = super::super::call("imap.list", &p).await.unwrap();
-    assert_eq!(first["page"]["ids"], json!(["7:INBOX", "1000:INBOX"]));
+    assert_eq!(first["page"]["ids"], json!(["1.7:INBOX", "1.1000:INBOX"]));
     assert!(first["continuation"].is_null());
     p["pageToken"] = first["page"]["nextPageToken"].clone();
     let second = super::super::call("imap.list", &p).await.unwrap();
-    assert_eq!(second["page"]["ids"], json!(["50000:INBOX"]));
+    assert_eq!(second["page"]["ids"], json!(["1.50000:INBOX"]));
     assert_eq!(second["page"]["nextPageToken"], "");
     peer.await.unwrap();
 }
@@ -122,8 +124,8 @@ async fn sparse_search_orders_by_date_before_paging_even_when_progressive() {
 fn unsolicited_flags_preserve_snapshot_dates() {
     let dates = fetched_dates(b"* 1 FETCH (UID 7 INTERNALDATE \"23-Sep-2026 12:00:00 +0000\")\r\n* 2 FETCH (UID 8 FLAGS ())\r\n* 2 FETCH (UID 8 INTERNALDATE \"22-Sep-2026 12:00:00 +0000\")\r\n* 1 FETCH (UID 7 FLAGS (\\Seen))\r\n").unwrap();
     assert_eq!(
-        page(&[7, 8], &dates, "INBOX", 0, 1, false)["ids"],
-        json!(["7:INBOX"])
+        page(&[7, 8], &dates, "INBOX", 1, 0, 1, false)["ids"],
+        json!(["1.7:INBOX"])
     );
 }
 
@@ -152,7 +154,7 @@ async fn date_scan_fits_a_server_capping_each_argument_at_4096_bytes() {
             }
             let mut response = String::new();
             if request == "O1 SELECT \"INBOX\"" {
-                response.push_str("O1 OK selected\r\n");
+                response.push_str("* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n");
             } else if let Some(fetch) = request.strip_prefix("O1 UID FETCH ") {
                 let (set, fields) = fetch.split_once(' ').unwrap();
                 let wanted = |uid: u32| {
@@ -184,7 +186,7 @@ async fn date_scan_fits_a_server_capping_each_argument_at_4096_bytes() {
     let page = super::super::call("imap.list", &p).await.unwrap();
     assert_eq!(
         page["page"]["ids"],
-        json!(["2300:INBOX", "2299:INBOX", "2298:INBOX"])
+        json!(["1.2300:INBOX", "1.2299:INBOX", "1.2298:INBOX"])
     );
     peer.abort();
 }
@@ -203,7 +205,7 @@ async fn multi_window_dates_settle_before_paging_and_ignore_unsolicited_flags() 
             let request = String::from_utf8(line(&mut w).await.unwrap()).unwrap();
             let mut response = String::new();
             if request == "O1 SELECT \"INBOX\"\r\n" {
-                response.push_str("O1 OK selected\r\n");
+                response.push_str("* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n");
             } else if let Some(fetch) = request.strip_prefix("O1 UID FETCH ") {
                 let (set, fields) = fetch.split_once(' ').unwrap();
                 let ids: Vec<u32> = if set == "1:*" {
@@ -266,11 +268,11 @@ async fn multi_window_dates_settle_before_paging_and_ignore_unsolicited_flags() 
     // it understands the same snapshot/search commands but chooses the wrong page.
     p["progressive"] = json!(false);
     let first = super::super::call("imap.list", &p).await.unwrap();
-    assert_eq!(first["page"]["ids"], json!(["1:INBOX", "4097:INBOX"]));
+    assert_eq!(first["page"]["ids"], json!(["1.1:INBOX", "1.4097:INBOX"]));
     assert!(first["continuation"].is_null());
     p["pageToken"] = first["page"]["nextPageToken"].clone();
     let second = super::super::call("imap.list", &p).await.unwrap();
-    assert_eq!(second["page"]["ids"], json!(["2:INBOX", "4100:INBOX"]));
+    assert_eq!(second["page"]["ids"], json!(["1.2:INBOX", "1.4100:INBOX"]));
     peer.await.unwrap();
 }
 
@@ -291,10 +293,10 @@ async fn native_metadata_fetch_and_mime_parse_stay_in_backend() {
         write(&mut w, b"O1 OK fetched\r\n").await.unwrap();
     });
     let mut p = params(port);
-    p["ids"] = json!(["7:INBOX", "8:INBOX"]);
+    p["ids"] = json!(["1.7:INBOX", "1.8:INBOX"]);
     let result = super::super::call("imap.messages", &p).await.unwrap();
-    assert_eq!(result["messages"][0]["id"], "7:INBOX");
-    assert_eq!(result["messages"][1]["id"], "8:INBOX");
+    assert_eq!(result["messages"][0]["id"], "1.7:INBOX");
+    assert_eq!(result["messages"][1]["id"], "1.8:INBOX");
     assert_eq!(
         result["messages"][0]["labelIds"],
         json!(["UNREAD", "STARRED", "INBOX"])
@@ -358,7 +360,7 @@ async fn a_slow_server_that_answers_every_command_still_pages() {
                 response.push_str("* LIST () \"/\" INBOX\r\nO1 OK folders\r\n");
                 false
             } else if request == "O1 SELECT \"INBOX\"\r\n" {
-                response.push_str("O1 OK selected\r\n");
+                response.push_str("* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n");
                 false
             } else if let Some(fetch) = request.strip_prefix("O1 UID FETCH ") {
                 let (set, fields) = fetch.trim_end().split_once(' ').unwrap();
@@ -395,7 +397,7 @@ async fn a_slow_server_that_answers_every_command_still_pages() {
     let listed = super::super::call("imap.list", &p).await.unwrap();
     assert_eq!(
         listed["page"]["ids"],
-        json!(["9000:INBOX", "8999:INBOX", "8998:INBOX"])
+        json!(["1.9000:INBOX", "1.8999:INBOX", "1.8998:INBOX"])
     );
     let replies = peer.await.unwrap();
     assert!(replies >= 9, "the conversation has to be the long one");
@@ -456,9 +458,9 @@ fn a_full_read_carries_a_message_larger_than_the_generic_parse_limit() {
     ]
     .concat();
     let boxes = parse_folders(b"* LIST (\\Inbox) \"/\" INBOX\r\n").unwrap();
-    let parsed = parse_messages(&data, "INBOX", true, &boxes).unwrap();
+    let parsed = parse_messages(&data, "INBOX", 1, true, &boxes).unwrap();
     assert_eq!(parsed.len(), 1);
-    assert_eq!(parsed[0]["id"], "7:INBOX");
+    assert_eq!(parsed[0]["id"], "1.7:INBOX");
 }
 #[test]
 fn list_decodes_modified_utf7_surrogate_pairs() {
@@ -501,7 +503,6 @@ A1 OK [READ-WRITE] done ) \"{\r\n";
     assert_eq!(rows[8][1].text(), b"OK");
     assert_eq!(rows[8][3].text(), b"done ) \"{");
     assert_eq!(search_uids(data).unwrap(), vec![4, 9]);
-    assert_eq!(search::validity(data).unwrap(), 7);
     assert_eq!(rows[7][3].list()[3].text(), b"ab)");
     assert_eq!(nodes(b"A1 OK done (").unwrap()[0][2].text(), b"done (");
     let code = nodes(b"* OK [X [a]] t\r\n* NO [oops ( text\r\n* OK\r\n").unwrap();
@@ -540,4 +541,35 @@ fn archive_attribute_wins_over_name_fallback() {
     let boxes =
         parse_folders(b"* LIST () \".\" INBOX.Archive\r\n* LIST () \".\" Archive\r\n").unwrap();
     assert_eq!(resolve(&boxes, "\\Archive").unwrap(), "Archive");
+}
+
+#[tokio::test]
+async fn folder_page_and_continuation_expire_before_reusing_an_old_snapshot() {
+    for (page, continuation) in [("17.1", false), ("1", false), ("", true)] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut p = params(listener.local_addr().unwrap().port());
+        let peer = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut w: Wire = BufReader::new(Box::new(socket));
+            greeting(&mut w).await;
+            assert_eq!(line(&mut w).await.unwrap(), b"O1 SELECT \"INBOX\"\r\n");
+            write(
+                &mut w,
+                b"* OK [UIDVALIDITY 29] current\r\nO1 OK selected\r\n",
+            )
+            .await
+            .unwrap();
+            assert_eq!(w.read(&mut [0]).await.unwrap(), 0);
+        });
+        p["pageToken"] = json!(page);
+        if continuation {
+            let state = json!({"folder":"INBOX","criteria":"UNSEEN","requestToken":p["requestToken"],"found":[42],"ceiling":42});
+            p["continuation"] = json!(URL_SAFE_NO_PAD.encode(state.to_string()));
+        }
+        assert_eq!(
+            super::super::call("imap.listContinue", &p).await,
+            Err("imap_search_expired")
+        );
+        peer.await.unwrap();
+    }
 }

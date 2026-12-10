@@ -629,6 +629,7 @@ fn missing_reason(warning: &Value) -> &'static str {
         "invalid_message_header",
         "imap_response_too_complex",
         "imap_invalid_response",
+        "imap_message_expired",
         "imap_command_failed",
         "mail_response_too_large",
         "mail_network_failed",

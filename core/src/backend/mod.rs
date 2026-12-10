@@ -30,11 +30,16 @@ impl Default for Session {
         let jmap = std::sync::Arc::new(crate::providers::jmap::Session::default());
         let sender_gmail = gmail.clone();
         let sender_jmap = jmap.clone();
-        let outbox = crate::outbox::Outbox::new(std::sync::Arc::new(move |job| {
-            let gmail = sender_gmail.clone();
-            let jmap = sender_jmap.clone();
-            Box::pin(async move { crate::outbox::delivery::send(&job, &gmail, &jmap).await })
-        }));
+        let outbox = crate::outbox::Outbox::with_phased_executor(
+            std::sync::Arc::new(move |job, phase| {
+                let gmail = sender_gmail.clone();
+                let jmap = sender_jmap.clone();
+                Box::pin(async move {
+                    crate::outbox::delivery::send_with_phase(&job, &gmail, &jmap, phase).await
+                })
+            }),
+            None,
+        );
         let queries = std::sync::Arc::new(crate::cache::query::QueryCache::default());
         Self {
             uploads: Default::default(),

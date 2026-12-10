@@ -210,6 +210,18 @@
   ],
   "contractCases": [
     {
+      "name": "IMAP message reads expire legacy UIDs before opening a mailbox",
+      "method": "imap.messages",
+      "params": {
+        "accountId": "imap:synthetic@example.invalid",
+        "ids": ["42:17:Archive"]
+      },
+      "errorCode": -32000,
+      "equals": {
+        "message": "imap_message_expired"
+      }
+    },
+    {
       "name": "IMAP account search refuses an expired work continuation",
       "method": "imap.list",
       "params": {
@@ -499,7 +511,7 @@
         "account": "imap:sender@example.org",
         "operation": "read",
         "ids": [
-          "1:INBOX",
+          "1.1:INBOX",
           "bad"
         ],
         "execute": true
@@ -516,7 +528,7 @@
         "account": "outlook:sender@example.org",
         "operation": "trash",
         "ids": [
-          "4294967296:INBOX"
+          "1.4294967296:INBOX"
         ]
       },
       "errorCode": -32602,
@@ -1625,7 +1637,7 @@
       "method": "attachment.image",
       "params": {
         "accountId": "imap:synthetic@example.invalid",
-        "id": "1:INBOX",
+        "id": "1.1:INBOX",
         "attachmentId": "part:2"
       },
       "errorCode": -32000,
@@ -1654,6 +1666,8 @@
     "methods": [
       "gmail.threadDrafts"
     ],
-    "cases": []
+    "cases": [
+      "IMAP message reads expire legacy UIDs before opening a mailbox"
+    ]
   }
 }

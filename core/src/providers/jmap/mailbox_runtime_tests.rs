@@ -32,6 +32,27 @@ async fn native_mailbox_read_thread_actions_and_submission_preserve_workflow() {
         slots: Arc::new(Semaphore::new(4)),
         uploads: Arc::new(Semaphore::new(2)),
     });
+    // Neither account nor session slot contention can submit the request.
+    let snapshot = context.snapshot.lock().await.clone().unwrap();
+    for slots in [snapshot.slots.as_ref(), &session.slots] {
+        let _held = slots
+            .acquire_many(slots.available_permits() as u32)
+            .await
+            .unwrap();
+        let mut phase = SendPhase::default();
+        {
+            let call = session.api_with_phase(
+                &context,
+                &snapshot,
+                json!([["EmailSubmission/set", {"accountId":"account"}, "0"]]),
+                true,
+                &mut phase,
+            );
+            tokio::pin!(call);
+            assert!(futures_util::poll!(call).is_pending());
+        }
+        assert_eq!(phase, SendPhase::NotSent);
+    }
     let call = |method: &'static str, mut params: Value| {
         params["accountId"] = json!("jmap:user@example.test");
         let session = &session;
@@ -78,6 +99,37 @@ async fn native_mailbox_read_thread_actions_and_submission_preserve_workflow() {
         }
         assert_eq!(result.map(|_| ()), expect);
     }
+    for (subject, expect) in [
+        ("importfail", Err("outbox_send_refused")),
+        ("fail", Err("outbox_send_refused")),
+        ("uncertain", Err("outbox_delivery_unknown")),
+        ("contradictory", Err("outbox_delivery_unknown")),
+        ("duplicate", Err("outbox_delivery_unknown")),
+        ("wrongaccount", Err("outbox_delivery_unknown")),
+        ("methodrefused", Err("outbox_send_refused")),
+        ("partial", Err("outbox_delivery_unknown")),
+        ("refusedcreated", Err("outbox_delivery_unknown")),
+        ("refuseddestroyed", Err("outbox_delivery_unknown")),
+        ("refusedupdated", Err("outbox_delivery_unknown")),
+        ("refusednotupdated", Err("outbox_delivery_unknown")),
+        (
+            "followuperror",
+            Ok(json!({"warning":"Sent, but the Sent folder update failed"})),
+        ),
+    ] {
+        let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!(
+            "From: user@example.test\r\nTo: a@example.test\r\nSubject: {subject}\r\n\r\nBody\r\n"
+        ));
+        assert_eq!(
+            session
+                .send_queued(
+                    &json!({"accountId":"jmap:user@example.test","raw":raw}),
+                    &mut SendPhase::default()
+                )
+                .await,
+            expect
+        );
+    }
     let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .encode("From: user@example.test\r\nTo: a@example.test\r\nSubject: draft\r\n\r\nBody");
     let saved = call("jmap.saveDraft", json!({"raw":raw,"draftId":"old-fail"}))
@@ -86,6 +138,27 @@ async fn native_mailbox_read_thread_actions_and_submission_preserve_workflow() {
     assert_eq!(saved["data"]["saved"], true);
     assert_eq!(saved["data"]["draftId"], "newdraft");
     assert!(!string(&saved["data"]["warning"]).is_empty());
+    for stale in [
+        "already-sent",
+        "sent-with-draft-flag",
+        "unflagged",
+        "sent-after-read",
+    ] {
+        let saved = call("jmap.saveDraft", json!({"raw":raw,"draftId":stale}))
+            .await
+            .unwrap();
+        assert_eq!(saved["data"]["saved"], true);
+        assert!(!string(&saved["data"]["warning"]).is_empty(), "{stale}");
+    }
+    let gone = call("jmap.saveDraft", json!({"raw":raw,"draftId":"gone"}))
+        .await
+        .unwrap();
+    assert_eq!(gone["data"]["warning"], "");
+    let delivered = call("jmap.send", json!({"raw":raw,"draftId":"already-sent"}))
+        .await
+        .unwrap();
+    assert!(delivered["data"].get("draftRemoved").is_none());
+    assert!(!string(&delivered["data"]["warning"]).is_empty());
     call("jmap.watch", json!({"streamId":"native-watch"}))
         .await
         .unwrap();
@@ -176,17 +249,23 @@ async fn native_mailbox_read_thread_actions_and_submission_preserve_workflow() {
         .collect();
     assert_eq!(
         destroyed,
-        json!(["newdraft", "original", "old-fail"])
-            .as_array()
-            .unwrap()
-            .clone()
+        json!([
+            "newdraft",
+            "original",
+            "newdraft",
+            "old-fail",
+            "sent-after-read"
+        ])
+        .as_array()
+        .unwrap()
+        .clone()
     );
     assert_eq!(
         calls
             .iter()
             .filter(|call| call[0] == "EmailSubmission/set")
             .count(),
-        3
+        16
     );
     assert!(
         calls

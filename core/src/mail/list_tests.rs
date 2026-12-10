@@ -57,7 +57,7 @@ async fn list_translates_canonical_mailbox_and_returns_summaries() {
         &recording_adapter(
             seen.clone(),
             json!({
-                "ids":["7:INBOX"], "messages":[message("7:INBOX")],
+                "ids":["1.7:INBOX"], "messages":[message("1.7:INBOX")],
                 "nextPageToken":"next", "estimate":1
             }),
         ),
@@ -67,7 +67,7 @@ async fn list_translates_canonical_mailbox_and_returns_summaries() {
     assert_eq!(seen.lock().unwrap()[0]["query"], "folder:INBOX UNSEEN");
     assert_eq!(result["accountId"], "imap:a@example.org");
     assert_eq!(result["mailbox"], "unread");
-    assert_eq!(result["messages"][0]["id"], "7:INBOX");
+    assert_eq!(result["messages"][0]["id"], "1.7:INBOX");
     assert_eq!(result["nextPageToken"], "next");
 }
 

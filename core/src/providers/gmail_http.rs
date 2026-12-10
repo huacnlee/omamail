@@ -1,4 +1,5 @@
 //! Native, pooled HTTP to fixed Google origins. Errors never include request data.
+use super::SendPhase;
 use serde_json::Value;
 use std::{sync::OnceLock, time::Duration};
 
@@ -99,7 +100,14 @@ async fn execute(
     request: Request,
     deadline: Duration,
 ) -> Result<Value, &'static str> {
-    execute_with_backoff(client, request, deadline, RATE_LIMIT_BACKOFF).await
+    execute_with_backoff(
+        client,
+        request,
+        deadline,
+        RATE_LIMIT_BACKOFF,
+        &mut SendPhase::default(),
+    )
+    .await
 }
 
 /// The whole retry budget, waits included, stays inside `deadline`.
@@ -108,6 +116,7 @@ async fn execute_with_backoff(
     request: Request,
     deadline: Duration,
     backoff: Duration,
+    phase: &mut SendPhase,
 ) -> Result<Value, &'static str> {
     #[cfg(test)]
     let test_transport = TEST_TRANSPORT.try_with(Clone::clone).ok();
@@ -132,7 +141,7 @@ async fn execute_with_backoff(
     let started = std::time::Instant::now();
     for retry in 0..=RATE_LIMIT_RETRIES {
         let remaining = deadline.saturating_sub(started.elapsed());
-        let answer = attempt(client, request.clone(), remaining).await;
+        let answer = attempt(client, request.clone(), remaining, phase).await;
         if answer != Err("gmail_rate_limited") || retry == RATE_LIMIT_RETRIES {
             return answer;
         }
@@ -159,6 +168,7 @@ async fn attempt(
     client: &reqwest::Client,
     request: Request,
     deadline: Duration,
+    phase: &mut SendPhase,
 ) -> Result<Value, &'static str> {
     tokio::time::timeout(deadline, async {
         let empty_success =
@@ -181,7 +191,15 @@ async fn attempt(
         if let Some(authorization) = request.authorization {
             builder = builder.header(reqwest::header::AUTHORIZATION, authorization);
         }
-        let mut response = builder.send().await.map_err(http_error)?;
+        let mut response = phase.request(builder).await.map_err(http_error)?;
+        // These statuses reject this request. A 5xx or a lost response may follow
+        // acceptance. Record the status before reading an optional error body.
+        if matches!(
+            response.status().as_u16(),
+            400 | 401 | 403 | 404 | 411 | 429
+        ) {
+            *phase = SendPhase::NotSent;
+        }
         if response.status() == reqwest::StatusCode::UNAUTHORIZED {
             return Err("gmail_unauthorized");
         }
@@ -365,8 +383,18 @@ pub async fn write(
     body: Option<&Value>,
     token: &str,
 ) -> Result<Value, &'static str> {
+    write_with_phase(method, path, body, token, &mut SendPhase::default()).await
+}
+
+pub(super) async fn write_with_phase(
+    method: reqwest::Method,
+    path: &[&str],
+    body: Option<&Value>,
+    token: &str,
+    phase: &mut SendPhase,
+) -> Result<Value, &'static str> {
     let request = prepare_write(method, path, body, token)?;
-    execute(client()?, request, DEADLINE).await
+    execute_with_backoff(client()?, request, DEADLINE, RATE_LIMIT_BACKOFF, phase).await
 }
 
 fn prepare_write(

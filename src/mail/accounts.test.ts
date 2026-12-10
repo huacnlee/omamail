@@ -914,3 +914,13 @@ is(accounts.namesSender("hey"), false)
 is(accounts.namesSender(undefined), false)
 
 });
+
+test("an imported picture is shown under the typed signature (#583)", () => {
+  const picture = '<p><img src="data:image/png;base64,iVBORw0KGgo="></p>';
+  is(accounts.signatureHtmlShown("Jane <Doe>\nACME & Co", picture), `<div>Jane &lt;Doe&gt;<br>ACME &amp; Co</div>${picture}`);
+  is(accounts.signatureHtmlShown("", picture), picture);
+  is(accounts.signatureHtmlShown("Jane", "<b>Jane Doe</b>"), "<b>Jane Doe</b>");
+  is(accounts.signatureHtmlShown("Jane", ""), "");
+  const alt = '<img alt="Logo > ACME" src="data:image/png;base64,iVBORw0KGgo=">';
+  is(accounts.signatureHtmlShown("Jane", alt), `<div>Jane</div>${alt}`);
+});
