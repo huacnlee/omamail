@@ -130,6 +130,7 @@ const hasHtml = signal(false);
 const readerKey = signal("");
 const render = signal<Rendered | null>(null);
 const body = signal<Body>({ text: "", source: "", bodyDirection: "" });
+let selectedBodyText = "";
 const plainImages = signal<string[]>([]);
 const attachments = signal<Images.Attachment[]>([]);
 const invite = signal<any>(null);
@@ -208,6 +209,7 @@ function readerOptions() {
 // ------------------------------------------------------------------ opening
 
 function reset() {
+  selectedBodyText = "";
   batch(() => {
     detail.set(null);
     loading.set(false);
@@ -1102,8 +1104,9 @@ function composeFrom(mode: "reply" | "replyAll" | "forward" | "draft") {
     accountId: at.accountId,
     replyTo: {
       accountId: at.accountId, messageId: at.sourceId, mode,
-      summary: untracked(() => summaryOf()), body: untracked(() => body()).text,
+      summary: untracked(summaryOf), body: untracked(() => painted() ? body().text : undefined),
       attachments: untracked(() => attachments()),
+      selectedText: selectedBodyText,
     },
   });
 }
@@ -1270,6 +1273,7 @@ export const reader = {
   calendarState,
   retryCalendar,
   canSend,
+  setBodySelection(text: string) { selectedBodyText = text; },
   compose: composeFrom,
   // What the assistant found in the message (the assistant feature sets them).
   /** The open message's account and the id its provider uses. */

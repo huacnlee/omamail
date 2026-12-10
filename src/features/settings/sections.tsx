@@ -182,6 +182,18 @@ export function NotificationsSection() {
 
 // ---------------------------------------------------------------- writing: undo send
 
+export function QuoteOriginalRow() {
+  return (
+    <CheckRow
+      testID="settings-quote-original"
+      title="Quote the original when no text is selected"
+      description="Reply and Reply All always quote selected text. Turn this off to start without a quote when nothing is selected."
+      checked={settings.quoteOriginalOnReply()}
+      onChange={(e) => settings.set("quoteOriginalOnReply", e.checked)}
+    />
+  );
+}
+
 export function UndoSendRow() {
   return (
     <SettingRow
