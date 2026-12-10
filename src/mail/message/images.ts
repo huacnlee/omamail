@@ -4,6 +4,8 @@
 // not here yet says what to ask for.
 import { isRasterDataImage } from "./html";
 
+export const THUMBNAIL_MAX_BYTES = 4 * 1024 * 1024;
+export const MAX_THUMBNAILS = 12;
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 8;
 export const ZOOM_STEP = 1.25;
@@ -47,12 +49,43 @@ function extensionOf(attachment: Attachment | null | undefined): string {
   return dot > 0 && dot < name.length - 1 ? name.substring(dot + 1).toLowerCase() : "";
 }
 
+/** A picture attachment of any kind, viewable here or not. */
+export function isImage(attachment: Attachment | null | undefined): boolean {
+  if (!attachment) return false;
+  return mimeOf(attachment).startsWith("image/") || VIEWABLE_EXTENSIONS[extensionOf(attachment)] === true;
+}
+
 /** A picture this can show: a raster type, or a generic type with a raster name. */
 export function viewable(attachment: Attachment | null | undefined): boolean {
   if (!attachment || String(attachment.attachmentId ?? "") === "") return false;
   const mime = mimeOf(attachment);
   if (VIEWABLE_TYPES[mime] !== undefined) return true;
   return (mime === "" || mime === "application/octet-stream") && VIEWABLE_EXTENSIONS[extensionOf(attachment)] === true;
+}
+
+/** Whether a miniature should be prepared from the cached message (at most 4 MiB). */
+export function thumbnailable(attachment: Attachment | null | undefined): boolean {
+  const size = Math.floor(Number(attachment?.size ?? 0) || 0);
+  return viewable(attachment) && size > 0 && size <= THUMBNAIL_MAX_BYTES;
+}
+
+/** What a type tile says: the extension, else the MIME subtype. */
+export function typeLabel(attachment: Attachment | null | undefined): string {
+  const extension = extensionOf(attachment);
+  if (extension !== "") return extension.substring(0, 5).toUpperCase();
+  const mime = mimeOf(attachment);
+  const slash = mime.indexOf("/");
+  return slash >= 0 ? mime.substring(slash + 1, slash + 6).toUpperCase() : "FILE";
+}
+
+/** Picture attachments for the thumbnail strip, capped at MAX_THUMBNAILS. */
+export function thumbnailAttachments(attachments: readonly Attachment[] | null | undefined): Attachment[] {
+  const out: Attachment[] = [];
+  for (const file of attachments ?? []) {
+    if (out.length >= MAX_THUMBNAILS) break;
+    if (isImage(file)) out.push(file);
+  }
+  return out;
 }
 
 export function viewableAttachments(attachments: readonly Attachment[] | null | undefined): Attachment[] {
