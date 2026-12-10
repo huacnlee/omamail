@@ -13,4 +13,5 @@ Required when touching native IMAP/SMTP transport, IMAP parsing, listing, paging
 - IMAP and Outlook message IDs have the form `<UIDVALIDITY>.<UID>:<folder>`. Read UIDVALIDITY from the selected mailbox. Check it on the same connection before using a saved UID for a read, mutation or draft cleanup. A missing or ambiguous generation fails the selection. Folder bytes after the first colon are preserved.
 - Refresh to replace legacy `UID:folder` IDs or expired page tokens. When saving an edited draft with a legacy or stale reference, the new copy is appended and the response warns that the old copy was retained.
 - Discover folders with LIST and SPECIAL-USE; do not guess localized/provider-specific names.
+- Calendars on the mailbox's own server are found over HTTPS on the IMAP host only (RFC 6764 well-known addresses, then the root) and signed in with the mailbox password; nothing a server answers may move that password to another origin.
 - IMAP and Outlook folder moves, including archive and trash, do not offer Undo in the toast. The moved messages have destination UIDs, and the move result does not carry them. Undo is available for flag changes on the same IDs.
