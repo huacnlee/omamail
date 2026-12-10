@@ -84,25 +84,21 @@ jobs:
         include:
           - platform: macos-aarch64
             runner: macos-15
-            nsh_asset: nsh-macos-arm64.tar.gz
             target: --target macos --arch arm64
             archive: tar.gz
             runner_path: Omamail.app/Contents/MacOS/Omamail
           - platform: linux-x86_64
             runner: ubuntu-24.04
-            nsh_asset: nsh-linux-x86_64.tar.gz
             target: --target linux
             archive: tar.gz
             runner_path: Omamail/Omamail
           - platform: linux-aarch64
             runner: ubuntu-24.04-arm
-            nsh_asset: nsh-linux-arm64.tar.gz
             target: --target linux
             archive: tar.gz
             runner_path: Omamail/Omamail
           - platform: windows-x86_64
             runner: windows-2022
-            nsh_asset: nsh-windows-x86_64.zip
             target: --target windows
             archive: zip
             runner_path: Omamail/Omamail.exe
@@ -134,21 +130,9 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*  # unused here, and its outages fail apt-get update
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev
-      - name: Install nsh ${{ env.NSH_VERSION }}
-        env:
-          NSH_ASSET: ${{ matrix.nsh_asset }}
-        run: |
-          set -euo pipefail
-          work="$RUNNER_TEMP/nsh-download"
-          mkdir -p "$work"
-          base="https://github.com/longbridge/nsh/releases/download/$NSH_VERSION"
-          curl -fsSL -o "$work/$NSH_ASSET" "$base/$NSH_ASSET"
-          expected="$(curl -fsSL "$base/$NSH_ASSET.sha256" | awk '{print $1}')"
-          actual="$(python -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$work/$NSH_ASSET")"
-          test -n "$expected" && test "$actual" = "$expected" || { echo "nsh checksum mismatch: $actual (expected $expected)" >&2; exit 1; }
-          python -c 'import shutil,sys; shutil.unpack_archive(sys.argv[1], sys.argv[2])' "$work/$NSH_ASSET" "$RUNNER_TEMP"
-          chmod +x "$RUNNER_TEMP/nsh/bin/"* || true
-          echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_VERSION }}
       - run: nsh --version
       - name: Package with the shipped Google client
         env:
@@ -268,13 +252,11 @@ jobs:
           # Xcode 26: the iOS runtime nsh ships is built with the iOS 26 SDK.
           - platform: ios-arm64
             runner: macos-26
-            nsh_asset: nsh-macos-arm64.tar.gz
             component: ios
             rust_target: aarch64-apple-ios
             package: ipa
           - platform: android-arm64
             runner: ubuntu-24.04
-            nsh_asset: nsh-linux-x86_64.tar.gz
             component: android
             rust_target: aarch64-linux-android
             package: apk
@@ -299,27 +281,11 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-      - name: Install nsh ${{ env.NSH_VERSION }} and its ${{ matrix.component }} runtime
-        env:
-          NSH_ASSET: ${{ matrix.nsh_asset }}
-          COMPONENT: ${{ matrix.component }}
-        run: |
-          set -euo pipefail
-          work="$RUNNER_TEMP/nsh-download"
-          mkdir -p "$work"
-          base="https://github.com/longbridge/nsh/releases/download/$NSH_VERSION"
-          curl -fsSL -o "$work/$NSH_ASSET" "$base/$NSH_ASSET"
-          expected="$(curl -fsSL "$base/$NSH_ASSET.sha256" | awk '{print $1}')"
-          actual="$(python -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$work/$NSH_ASSET")"
-          test -n "$expected" && test "$actual" = "$expected" || { echo "nsh checksum mismatch: $actual (expected $expected)" >&2; exit 1; }
-          python -c 'import shutil,sys; shutil.unpack_archive(sys.argv[1], sys.argv[2])' "$work/$NSH_ASSET" "$RUNNER_TEMP"
-          chmod +x "$RUNNER_TEMP/nsh/bin/"* || true
-          echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
-          # The phone runtimes are components of the same release, which nsh
-          # downloads from its own release and checks against their
-          # `.sha256` as above; added here so a failure names them.
-          "$RUNNER_TEMP/nsh/bin/nsh" --version
-          "$RUNNER_TEMP/nsh/bin/nsh" component add "$COMPONENT"
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_VERSION }}
+          components: ${{ matrix.component }}
+      - run: nsh --version
       - name: Check Xcode's iOS SDK
         if: matrix.component == 'ios'
         run: |
@@ -551,16 +517,12 @@ jobs:
           # No token stays in .git/config: only the publishing step below
           # holds RELEASE_TOKEN, for the tag push and the release.
           persist-credentials: false
-      - name: Install nsh ${{ env.NSH_VERSION }} and the verifier's dependencies
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_VERSION }}
+      - name: Install verifier dependencies
         run: |
           set -euo pipefail
-          work="$RUNNER_TEMP/nsh-download"
-          mkdir -p "$work"
-          base="https://github.com/longbridge/nsh/releases/download/$NSH_VERSION"
-          curl -fsSL -o "$work/nsh.tar.gz" "$base/nsh-linux-x86_64.tar.gz"
-          echo "$(curl -fsSL "$base/nsh-linux-x86_64.tar.gz.sha256" | awk '{print $1}')  $work/nsh.tar.gz" | sha256sum -c -
-          tar -xzf "$work/nsh.tar.gz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*  # unused here, and its outages fail apt-get update
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-cryptography
