@@ -513,3 +513,31 @@ A1 OK [READ-WRITE] done ) \"{\r\n";
     assert!(nodes(b"* LIST (\\HasNoChildren \"/\" INBOX\r\n").is_err());
     assert!(nodes(b"* SEARCH 1 )\r\n").is_err());
 }
+#[test]
+fn archive_fallback_matches_namespaced_folders() {
+    // #625: Dovecot-style namespace with no \Archive attribute.
+    let boxes = parse_folders(
+        b"* LIST () \".\" INBOX\r\n* LIST () \".\" INBOX.Archive\r\n* LIST () \".\" INBOX.Sent\r\n",
+    )
+    .unwrap();
+    assert_eq!(resolve(&boxes, "\\Archive").unwrap(), "INBOX.Archive");
+    assert_eq!(resolve(&boxes, "\\Sent").unwrap(), "INBOX.Sent");
+    let boxes =
+        parse_folders(b"* LIST () \"/\" INBOX\r\n* LIST () \"/\" INBOX/Archives\r\n").unwrap();
+    assert_eq!(resolve(&boxes, "\\Archive").unwrap(), "INBOX/Archives");
+    // A segment that merely ends in the name does not match without a delimiter.
+    let boxes = parse_folders(b"* LIST () \".\" INBOX\r\n* LIST () \".\" OldArchive\r\n").unwrap();
+    assert!(resolve(&boxes, "\\Archive").is_err());
+}
+#[test]
+fn archive_attribute_wins_over_name_fallback() {
+    let boxes =
+        parse_folders(b"* LIST () \".\" INBOX\r\n* LIST (\\Archive) \".\" Stored\r\n").unwrap();
+    assert_eq!(resolve(&boxes, "\\Archive").unwrap(), "Stored");
+    let boxes = parse_folders(b"* LIST () \".\" INBOX.Archive\r\n* LIST (\\Archive) \".\" Stored\r\n* LIST () \".\" Archive\r\n").unwrap();
+    assert_eq!(resolve(&boxes, "\\Archive").unwrap(), "Stored");
+    // Without an attribute a top-level name beats a namespaced one.
+    let boxes =
+        parse_folders(b"* LIST () \".\" INBOX.Archive\r\n* LIST () \".\" Archive\r\n").unwrap();
+    assert_eq!(resolve(&boxes, "\\Archive").unwrap(), "Archive");
+}
