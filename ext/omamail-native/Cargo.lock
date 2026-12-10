@@ -1736,7 +1736,7 @@ dependencies = [
 
 [[package]]
 name = "omamail"
-version = "0.15.1"
+version = "0.15.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
