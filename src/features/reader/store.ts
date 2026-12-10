@@ -238,6 +238,7 @@ function reset() {
     threadDrafts.set([]);
   });
   stopImages();
+  stopThumbnails();
 }
 
 function open(id: string) {
@@ -638,10 +639,67 @@ async function openPicture(entry: Images.GalleryEntry): Promise<string> {
   return opened ? "Opening " + name : "That image could not be opened";
 }
 
+let thumbnailGeneration = 0;
+let thumbnailBusy = false;
+let thumbnailCache: Record<string, string> = {};
+let thumbnailQueue: Array<{ attachment: Images.Attachment; resolve: (data: string) => void }> = [];
+
+function stopThumbnails() {
+  thumbnailGeneration++;
+  thumbnailBusy = false;
+  thumbnailCache = {};
+  const dropped = thumbnailQueue;
+  thumbnailQueue = [];
+  for (const item of dropped) item.resolve("");
+}
+
+function pumpThumbnails() {
+  if (thumbnailBusy || thumbnailQueue.length === 0) return;
+  const next = thumbnailQueue.shift()!;
+  const id = String(next.attachment.attachmentId ?? "");
+  if (id !== "" && thumbnailCache[id] !== undefined) {
+    next.resolve(thumbnailCache[id]);
+    pumpThumbnails();
+    return;
+  }
+  const generation = thumbnailGeneration;
+  thumbnailBusy = true;
+  void attachmentImage(next.attachment, false).then((result) => {
+    if (generation !== thumbnailGeneration) {
+      // stopThumbnails() already reset thumbnailBusy when bumping the generation.
+      next.resolve("");
+      return;
+    }
+    thumbnailBusy = false;
+    if (id !== "") thumbnailCache[id] = result.source;
+    next.resolve(result.source);
+    pumpThumbnails();
+  });
+}
+
+/**
+ * Miniature bytes for one picture attachment, prepared only from the message
+ * already downloaded (never fetches over the network). Requests run one at a
+ * time and drop when another message opens.
+ */
+function attachmentThumbnail(attachment: Images.Attachment): Promise<string> {
+  if (pinned || !Images.thumbnailable(attachment)) return Promise.resolve("");
+  const id = String(attachment.attachmentId ?? "");
+  if (id !== "" && thumbnailCache[id] !== undefined) return Promise.resolve(thumbnailCache[id]);
+  return new Promise((resolve) => {
+    thumbnailQueue.push({ attachment, resolve });
+    pumpThumbnails();
+  });
+}
+
 /** A picture attachment's bytes for the viewer, prepared by the backend. */
-async function attachmentImage(attachment: Images.Attachment): Promise<{ source: string; problem: "" | "download" | "large" }> {
+async function attachmentImage(
+  attachment: Images.Attachment,
+  allowNetwork = true,
+): Promise<{ source: string; problem: "" | "download" | "large" }> {
   const at = owner();
   const id = String(attachment.attachmentId ?? "");
+  if (id !== "" && thumbnailCache[id]) return { source: thumbnailCache[id], problem: "" };
   try {
     const result: any = await call("attachment.image", { accountId: at.accountId, id: at.sourceId, attachmentId: id });
     const data = String(result?.data ?? "");
@@ -649,8 +707,9 @@ async function attachmentImage(attachment: Images.Attachment): Promise<{ source:
     return { source: "", problem: "" };
   } catch (failure) {
     const reason = String((failure as Error)?.message ?? "");
-    if (reason !== "attachment_image_unavailable") return { source: "", problem: "" };
+    if (!allowNetwork || reason !== "attachment_image_unavailable") return { source: "", problem: "" };
   }
+  if (!allowNetwork) return { source: "", problem: "" };
   if ((Number(attachment.size) || 0) > MAX_PICTURE_BYTES) return { source: "", problem: "large" };
   let data = "";
   try {
@@ -1241,6 +1300,7 @@ export const reader = {
   // Pictures
   displayImage,
   attachmentImage,
+  attachmentThumbnail,
   savePicture,
   // Attachments
   saving: (id: string) => saving()[id] === true,

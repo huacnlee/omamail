@@ -81,14 +81,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Install nsh ${{ env.NSH_VERSION }}
-        run: |
-          work=$(mktemp -d)
-          base="https://github.com/longbridge/nsh/releases/download/$NSH_VERSION"
-          curl -fsSL -o "$work/nsh.tar.gz" "$base/nsh-linux-x86_64.tar.gz"
-          echo "$(curl -fsSL "$base/nsh-linux-x86_64.tar.gz.sha256" | awk '{print $1}')  $work/nsh.tar.gz" | sha256sum -c -
-          tar -xzf "$work/nsh.tar.gz" -C "$HOME"
-          echo "$HOME/nsh/bin" >> "$GITHUB_PATH"
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_VERSION }}
       - run: nsh --version
       - run: nsh check
       - run: node scripts/check-keys.ts

@@ -26,6 +26,7 @@ import { Body, zoomLabel } from "./Body";
 import { Header } from "./Header";
 import { InviteCard, SuggestionsCard, ThreadDraftsCard } from "./Cards";
 import { ImageViewer, openViewer } from "./ImageViewer";
+import { AttachmentThumbnails } from "./AttachmentThumbnails";
 import { readerPrefs } from "./prefs";
 import { registerReaderAssistant, useEventSuggestions } from "./assistant";
 import { reader, useReader } from "./store";
@@ -131,7 +132,8 @@ function Attachments(props: { onOpen: (attachment: Images.Attachment) => void })
   const files = () => reader.attachments();
   return (
     <If when={files().length > 0}>
-      <View testID="attachments" class="gap-1">
+      <View testID="attachments" class="gap-1.5">
+        <AttachmentThumbnails attachments={files()} onOpen={props.onOpen} />
         <View class="flex-row">
           {/* ui's outlined ToolButton, so its box is the edge on the page's
               spine (with the header above and the panel below), open or
