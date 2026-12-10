@@ -41,6 +41,9 @@ pub fn dropped(name: &str) -> bool {
             | "base"
             | "title"
             | "textarea"
+            | "xmp"
+            | "noembed"
+            | "noframes"
     )
 }
 pub fn block(name: &str) -> bool {

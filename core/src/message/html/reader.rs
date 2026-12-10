@@ -344,10 +344,13 @@ fn data_table(n: &Node, ctx: &mut Images<'_>) -> Option<Node> {
     }
     let mut grid = vec![];
     for r in source {
+        if hidden_reader(r) {
+            continue;
+        }
         let cells = r
             .children
             .iter()
-            .filter(|n| matches!(n.name.as_str(), "td" | "th"))
+            .filter(|n| matches!(n.name.as_str(), "td" | "th") && !hidden_reader(n))
             .collect::<Vec<_>>();
         if cells.len() > 8 {
             return None;
@@ -394,7 +397,7 @@ fn picture_table(n: &Node, ctx: &mut Images<'_>) -> Option<Node> {
     let mut row = Node::element("tr");
     for c in &n.children {
         // Spacer cells (blank, or a lone `&nbsp;`) leave.
-        if c.kind == "text" || !contains_image(&c.children) {
+        if c.kind == "text" || hidden_reader(c) || !contains_image(&c.children) {
             continue;
         }
         let mut cell = Node::element("td");
@@ -418,7 +421,7 @@ fn row(n: &Node, s: &mut State, ctx: &mut Images<'_>, tables: bool) -> bool {
     }
     let mut cells = vec![];
     for c in &n.children {
-        if c.kind == "text" {
+        if c.kind == "text" || hidden_reader(c) {
             continue;
         }
         if !matches!(c.name.as_str(), "td" | "th") || !heading(c).is_empty() {
@@ -463,7 +466,7 @@ fn row(n: &Node, s: &mut State, ctx: &mut Images<'_>, tables: bool) -> bool {
 }
 fn list_items(n: &Node, list: &mut Node, ctx: &mut Images<'_>, tables: bool) {
     for c in &n.children {
-        if c.kind == "text" || drop_reader(&c.name) {
+        if c.kind == "text" || drop_reader(&c.name) || hidden_reader(c) {
             continue;
         }
         if c.name != "li" {

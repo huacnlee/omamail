@@ -415,3 +415,27 @@ fn recovery_lock_releases_even_with_an_inherited_file_description() {
     );
     drop(inherited);
 }
+
+#[test]
+fn blank_active_draft_preserves_parked_recovery() {
+    let temp = Temp::new();
+    let mut record = saved("");
+    record["parked"] = json!([saved("parked body")["draft"].clone()]);
+    let normalized = normalize(&record).unwrap();
+    assert_eq!(normalized["active"], false);
+    assert!(normalized["draft"].is_null());
+    assert_eq!(normalized["parked"].as_array().unwrap().len(), 1);
+    assert_eq!(normalized["parked"][0]["body"], "parked body");
+
+    call_at(
+        &temp.0,
+        "compose.recoverySave",
+        &json!({"record": record, "expectedRevision": revision(&[])}),
+    )
+    .unwrap();
+    let read = call_at(&temp.0, "compose.recoveryRead", &json!({})).unwrap();
+    assert_eq!(read["record"]["active"], false);
+    assert!(read["record"]["draft"].is_null());
+    assert_eq!(read["record"]["parked"].as_array().unwrap().len(), 1);
+    assert_eq!(read["record"]["parked"][0]["body"], "parked body");
+}

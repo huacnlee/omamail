@@ -68,7 +68,7 @@ fn host(s: &str) -> String {
     let Some(s) = s.strip_prefix("//") else {
         return String::new();
     };
-    let s = s.split(['/', '?', '#']).next().unwrap_or("");
+    let s = s.split(['/', '?', '#', '\\']).next().unwrap_or("");
     let s = s.rsplit('@').next().unwrap_or("");
     if s.starts_with('[') {
         return s.split(']').next().unwrap_or("").to_owned() + "]";
@@ -136,9 +136,10 @@ pub fn safe_href(s: &str) -> bool {
     re!(r"(?i)^\s*(https?:|mailto:)").is_match(s)
 }
 pub fn declarations(s: &str) -> Vec<(String, String)> {
-    let mut value = decode(&decode(s));
+    let mut value = s.to_owned();
     for _ in 0..8 {
         let old = value.clone();
+        value = decode(&value);
         value = re!(r"(?s)/\*.*?(?:\*/|$)")
             .replace_all(&value, "")
             .into_owned();
