@@ -50,15 +50,15 @@ export async function replyEnvelope(accountId: string, messageId: string): Promi
   const account = app.accounts().find((a) => a.id === accountId);
   if (!message || !account) return null;
   const host = composeHost();
-  const aliases = host.aliasesFor(accountId);
   let identities: { accountId?: string; email?: string }[] = [];
   try {
-    identities = (await host.identities()).filter((i: any) => String(i.accountId) === accountId);
+    identities = await host.identities(accountId);
   } catch {
     // Without the backend's list the account's own address and aliases still count.
   }
   // The open message may have changed while the identities were read.
   if (!openMessage(accountId, messageId)) return null;
+  const aliases = host.aliasesFor(accountId);
   const own = [{ email: account.email }, ...aliases, ...identities];
   const recipients = replyFields(message, "reply", own);
   const addressed = recipients.outgoing ? [message.from] : [...(message.to || []), ...(message.cc || [])];

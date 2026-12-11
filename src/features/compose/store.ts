@@ -93,6 +93,9 @@ const forwardLoadingSignal = signal(false);
 const forwardErrorSignal = signal("");
 const attachingSignal = signal(false);
 const identitiesSignal = signal<SendIdentity[]>([]);
+const identityRefreshes = new Map<string, Promise<void>>();
+const identityLoadingSignal = signal<string[]>([]);
+const sendsPreparing = new Set<string>();
 const recoveryNoticeSignal = signal("");
 const exitDialogSignal = signal(false);
 const busySignal = signal(false);
@@ -136,11 +139,13 @@ export const compose = {
     const host = composeHost();
     return host.aliasesFor(d.accountId).map((alias) => ({ accountId: d.accountId, email: alias.email, displayName: alias.displayName ?? "" }));
   }),
-  /** Sending is held while forwarded originals are still loading or failed. */
-  canSend: computed(() => openedSignal() && !forwardLoadingSignal() && forwardErrorSignal() === "" && !attachingSignal() && draftSignal().fromEmail !== ""),
+  /** Sending waits for the mailbox's sender list and any forwarded originals. */
+  canSend: computed(() => openedSignal() && !identityLoadingSignal().includes(draftSignal().accountId) && !forwardLoadingSignal() && forwardErrorSignal() === "" && !attachingSignal() && draftSignal().fromEmail !== ""),
   /** Why Send is held for want of a sender, or "" (the other holds show their own state). */
   sendBlockedReason: computed(() => {
-    if (!openedSignal() || draftSignal().fromEmail !== "") return "";
+    if (!openedSignal()) return "";
+    if (identityLoadingSignal().includes(draftSignal().accountId)) return "Loading sender addresses";
+    if (draftSignal().fromEmail !== "") return "";
     return app.accounts().length === 0 ? "Add a mailbox to send from" : "Choose a From address";
   }),
   /** Seconds until the newest parked send goes, and how many are parked. */
@@ -353,12 +358,14 @@ export function openCompose(request: ComposeRequest = {}) {
   if (input.mailto && !fromLink) return;
   void loadRegistry();
   refreshContacts();
-  refreshIdentities();
   setAsideOpen();
   clearCurrent(false);
   const reply = input.replyTo;
   const mode: ComposeMode = reply ? reply.mode : input.draftId ? "draft" : "new";
   const accountId = String(input.accountId || reply?.accountId || Draft.accountOf(input.draftId) || defaultAccount());
+  if (mode === "new" && accountId !== "") void refreshIdentities(accountId).then(() => refreshIdentities("", accountId));
+  else if (mode === "new") void refreshIdentities();
+  else if (accountId !== "") void refreshIdentities(accountId);
   const fields = {
     to: committed(Mailto.headerSafe(fromLink?.to ?? input.to ?? "")),
     cc: committed(Mailto.headerSafe(fromLink?.cc ?? input.cc ?? "")),
@@ -419,6 +426,7 @@ export function openCompose(request: ComposeRequest = {}) {
  */
 async function reopenSavedDraft(accountId: string, messageId: string) {
   const key = draftSignal().draftKey;
+  const identitiesReady = refreshIdentities(accountId);
   const host = composeHost();
   if (!host.readMessage) {
     fail("That draft could not be read");
@@ -434,6 +442,7 @@ async function reopenSavedDraft(accountId: string, messageId: string) {
   } finally {
     busySignal.set(false);
   }
+  await identitiesReady;
   if (draftSignal().draftKey !== key || !openedSignal()) return;
   const summary = saved.summary ?? {};
   const recipients = (values: unknown) =>
@@ -456,7 +465,10 @@ async function reopenSavedDraft(accountId: string, messageId: string) {
   // Its From comes back only where this mailbox may still send as it; otherwise
   // the mailbox's own choice stands rather than a From that refuses to save.
   const from = Recipients.cleanContact(summary.from)?.email.toLowerCase() ?? "";
-  if (!d.fromWasChosen && from !== "" && fromCandidates(accountId).some((c) => c.email.toLowerCase() === from)) d.fromEmail = from;
+  if (!d.fromWasChosen && from !== "" && fromCandidates(accountId).some((c) => c.email.toLowerCase() === from)) {
+    d.fromEmail = from;
+    d.fromWasChosen = true;
+  }
   draftSignal.set(d);
   ensureFrom();
   loadDraftAttachments(accountId, messageId, saved.attachments, !d.userModified);
@@ -464,6 +476,7 @@ async function reopenSavedDraft(accountId: string, messageId: string) {
 
 async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, accountId: string) {
   const key = draftSignal().draftKey;
+  const identitiesReady = refreshIdentities(accountId);
   let summary = reply.summary;
   let body = String(reply.body ?? "");
   let attachments = Array.isArray(reply.attachments) ? reply.attachments : [];
@@ -515,6 +528,26 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
   ensureFrom();
   placeBody(summary, body);
   if (d.mode === "forward" && d.originalAttachments.length > 0) loadForwardAttachments();
+  if (Draft.isReply(d.mode)) {
+    const initial = { to: d.to, cc: d.cc };
+    void identitiesReady.then(() => {
+      const current = draftSignal();
+      if (current.draftKey !== key || !openedSignal()) return;
+      const fields = Recipients.replyFields(summary, current.mode, ownReplyAddresses(accountId));
+      const replyRecipients = fields.outgoing && summary?.from
+        ? [summary.from]
+        : [...(summary?.to ?? []), ...(summary?.cc ?? [])];
+      const next = { ...current, replyRecipients };
+      if (current.to === initial.to && current.cc === initial.cc) {
+        next.to = committed(fields.to);
+        next.cc = committed(fields.cc);
+        next.ccVisible = next.ccVisible || fields.cc !== "";
+      }
+      if (!current.fromWasChosen) next.fromEmail = "";
+      draftSignal.set(next);
+      ensureFrom();
+    });
+  }
 }
 
 function readParts(accountId: string, messageId: string, listed: any[]) {
@@ -598,6 +631,9 @@ function restoreDraft(saved: ComposeDraft) {
   const d = Draft.restore(saved);
   draftSignal.set(d);
   show();
+  const identitiesReady = refreshIdentities(d.accountId);
+  if (d.mode === "new" && d.accountId !== "") void identitiesReady.then(() => refreshIdentities("", d.accountId));
+  ensureFrom();
   // Files kept by path come back through the backend, never from the record's word alone.
   const keep: Attachment[] = [];
   const recover: Attachment[] = [];
@@ -751,6 +787,7 @@ function ownerOf(values: { accountId?: string; draftId?: string }): string {
 }
 
 async function saveProviderDraft(values: Draft.DraftFields): Promise<any> {
+  await waitForIdentityRefresh(String(values.accountId || draftSignal().accountId));
   const accountId = ownerOf(values);
   if (accountId === "") throw new Error("The mailbox for this draft is unavailable");
   const fields = composeFields(values, accountId, true);
@@ -813,33 +850,45 @@ function latestQueue(): SendQueue | null {
 }
 
 /** Send (the button or Ctrl+Enter): checks, parks the draft for the undo window, queues it. */
-export function send() {
-  if (!openedSignal() || !compose.canSend()) return;
-  const d = draftSignal();
-  const values = Draft.fieldsForDraft(d);
-  const accountId = ownerOf({ accountId: d.accountId, draftId: d.sourceDraftId });
-  if (accountId === "") {
-    fail("This draft belongs to an unavailable account.");
-    return;
-  }
-  const hasFiles = values.attachments.some((f) => f && (f.data || f.path));
-  if (values.body.trim() === "" && !hasFiles) {
-    fail("Write something before sending");
-    return;
-  }
-  if (addressList(values.to) === "") {
-    fail("Add a recipient first");
-    return;
-  }
-  let fields: ReturnType<typeof composeFields>;
+export async function send() {
+  if (!openedSignal()) return;
+  const refreshAccountId = draftSignal().accountId;
+  if (identityLoadingSignal().includes(refreshAccountId)) return;
+  const draftKey = draftSignal().draftKey;
+  if (sendsPreparing.has(draftKey)) return;
+  sendsPreparing.add(draftKey);
   try {
-    fields = composeFields(values, accountId, false);
-  } catch (error) {
-    fail(String((error as Error).message));
-    return;
+    if (!openedSignal() || draftSignal().draftKey !== draftKey || draftSignal().accountId !== refreshAccountId) return;
+    ensureFrom();
+    if (!compose.canSend()) return;
+    const d = draftSignal();
+    const values = Draft.fieldsForDraft(d);
+    const accountId = ownerOf({ accountId: d.accountId, draftId: d.sourceDraftId });
+    if (accountId === "") {
+      fail("This draft belongs to an unavailable account.");
+      return;
+    }
+    const hasFiles = values.attachments.some((f) => f && (f.data || f.path));
+    if (values.body.trim() === "" && !hasFiles) {
+      fail("Write something before sending");
+      return;
+    }
+    if (addressList(values.to) === "") {
+      fail("Add a recipient first");
+      return;
+    }
+    let fields: ReturnType<typeof composeFields>;
+    try {
+      fields = composeFields(values, accountId, false);
+    } catch (error) {
+      fail(String((error as Error).message));
+      return;
+    }
+    sendSequence += 1;
+    void queueSend(`send-${sendSession}-${sendSequence}`, fields, accountId);
+  } finally {
+    sendsPreparing.delete(draftKey);
   }
-  sendSequence += 1;
-  void queueSend(`send-${sendSession}-${sendSequence}`, fields, accountId);
 }
 
 /** Parks the draft and hands its message to the owning mailbox's outbox. */
@@ -1156,15 +1205,37 @@ export function refreshContacts() {
   contactBook.refresh();
 }
 
-function refreshIdentities() {
-  composeHost()
-    .identities()
-    .then(
-      (rows) => {
-        identitiesSignal.set(rows);
-      },
-      () => {},
-    );
+function refreshIdentities(accountId = "", excludeAccountId = ""): Promise<void> {
+  const key = accountId !== "" ? `account:${accountId}` : `all-except:${excludeAccountId}`;
+  const existing = identityRefreshes.get(key);
+  if (existing) return existing;
+  if (accountId !== "") identityLoadingSignal.set([...identityLoadingSignal(), accountId]);
+  let request: Promise<void>;
+  request = composeHost()
+    .identities(accountId || undefined, excludeAccountId || undefined)
+    .then((rows) => {
+      const draft = draftSignal();
+      batch(() => {
+        identitiesSignal.set(accountId === ""
+          ? excludeAccountId === ""
+            ? rows
+            : [...identitiesSignal().filter((row) => row.accountId === excludeAccountId), ...rows]
+          : [...identitiesSignal().filter((row) => row.accountId !== accountId), ...rows]);
+        if (accountId !== "" && openedSignal() && draft.accountId === accountId && !draft.fromWasChosen) draftSignal.set({ ...draft, fromEmail: "" });
+      });
+      if (accountId !== "") ensureFrom();
+    })
+    .catch(() => {})
+    .finally(() => {
+      if (identityRefreshes.get(key) === request) identityRefreshes.delete(key);
+      if (accountId !== "") identityLoadingSignal.set(identityLoadingSignal().filter((id) => id !== accountId));
+    });
+  identityRefreshes.set(key, request);
+  return request;
+}
+
+function waitForIdentityRefresh(accountId: string): Promise<void> {
+  return identityRefreshes.get(`account:${accountId}`) ?? Promise.resolve();
 }
 
 // -------------------------------------------------------------- recovery
@@ -1525,13 +1596,16 @@ export function beginProposalDraft(saved: unknown) {
  * (`exactBody`), through the mailbox the proposal belongs to and its outbox.
  * The From must be one of that mailbox's addresses, as for any send.
  */
-export async function sendProposalDraft(saved: unknown, sendId: string): Promise<{ ok: boolean; error?: string }> {
+export async function sendProposalDraft(saved: unknown, sendId: string, stillCurrent?: () => boolean): Promise<{ ok: boolean; error?: string }> {
   const draft = Draft.restore(saved);
+  if (parkedSignal().some((p) => p.sendId === sendId)) return { ok: true };
+  await refreshIdentities(draft.accountId);
+  if (parkedSignal().some((p) => p.sendId === sendId)) return { ok: true };
+  if (stillCurrent && !stillCurrent()) return { ok: false, error: "The sender, recipients or quoted history changed. Edit the draft to send with your current choices." };
   const values = Draft.fieldsForDraft(draft);
   const accountId = ownerOf({ accountId: draft.accountId, draftId: draft.sourceDraftId });
   if (accountId === "") return { ok: false, error: "This draft belongs to an unavailable account." };
   if (addressList(values.to) === "") return { ok: false, error: "Add a recipient first" };
-  if (parkedSignal().some((p) => p.sendId === sendId)) return { ok: true };
   let fields: ReturnType<typeof composeFields>;
   try {
     fields = composeFields(values, accountId, true);
