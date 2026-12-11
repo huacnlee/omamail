@@ -1,7 +1,7 @@
-// A line-for-line port of omarchy/ui/calendar/Cache.js, typed with the
-// shapes in types.ts; its behavior is unchanged from the Qt client's, and the
-// tests next to it are the Qt tests ported. The cache file is read back as
-// untrusted: a range's fields stay `unknown` until a rule checks them.
+// The cache file is read back as untrusted. A range's fields stay
+// `unknown` until a rule checks them.
+import * as Ics from "../message/calendar";
+import { compareEvents, eventInRange, placeEvent } from "./calendar";
 import type { CalendarCacheRange, CalendarCacheStore, CalendarEvent, JsonObject } from "./types";
 // Version 2 added the Google item id required by update and delete; version 3
 // adds the original CalDAV resource required to preserve fields during PUT.
@@ -37,6 +37,19 @@ export function rangeKey(scope: string | null | undefined, startMs: number, endM
     + ":" + Math.floor(Number(endMs) || 0)
 }
 
+function validMoment(value: unknown): boolean {
+  return isObject(value) && Number.isFinite(value.ms)
+    && (value.tzid === undefined || typeof value.tzid === "string")
+}
+
+function validWall(value: unknown): boolean {
+  return isObject(value)
+    && (value.start === undefined || Number.isFinite(value.start))
+    && (value.end === undefined || Number.isFinite(value.end))
+    && (value.recurrenceId === undefined || validMoment(value.recurrenceId))
+    && (value.excluded === undefined || (isObject(value.excluded) && Object.values(value.excluded).every(validMoment)))
+}
+
 export function eventsFor(store: CalendarCacheStore | null | undefined, scope: string | null | undefined,
     startMs: number, endMs: number, enabledSourceIds?: string[] | null): CalendarEvent[] {
   var source = store && store.ranges ? store.ranges[rangeKey(scope, startMs, endMs)] : null
@@ -50,18 +63,30 @@ export function eventsFor(store: CalendarCacheStore | null | undefined, scope: s
     if (candidates.length) source = store.ranges[candidates[0]]
   }
   var values: unknown[] = source && Array.isArray(source.events) ? source.events : []
-  var enabled: { [id: string]: boolean } = {}
-  var ids = Array.isArray(enabledSourceIds) ? enabledSourceIds : []
-  for (var i = 0; i < ids.length; i++) enabled[String(ids[i])] = true
+  const enabled = new Set(enabledSourceIds || [])
+  const resources = new Map<string, CalendarEvent[]>()
   var out: CalendarEvent[] = []
   for (var j = 0; j < values.length; j++) {
-    // A cached event is read back as it was written; only these fields are checked.
-    var event = values[j] as CalendarEvent | null | undefined
-    if (event && enabled[String(event.sourceId || "")]
-        && (!event.start || Number(event.start.ms) < Number(endMs))
-        && (!event.end || Number(event.end.ms) > Number(startMs))) out.push(event)
+    const event = values[j] as CalendarEvent | null | undefined
+    if (!event || !enabled.has(event.sourceId || "") || !validMoment(event.start)
+        || (event.end && !validMoment(event.end))
+        || (event.summary != null && typeof event.summary !== "string")
+        || (event.wall !== undefined && !validWall(event.wall))) continue
+    // Older caches kept only the numbers for exceptions. Recover their
+    // zones from the saved resource once per series.
+    let restored = event
+    const data = event.calendarData
+    if (!event.wall && (event.source?.recurrenceId || event.excludedMs?.length)
+        && typeof data === "string" && /TZID/i.test(data)) {
+      if (!resources.has(data)) resources.set(data, Ics.eventsFrom(data))
+      const original = resources.get(data)!.find(item => item.uid === event.uid
+        && item.source?.recurrenceId === event.source?.recurrenceId)
+      if (original?.wall) restored = { ...event, wall: original.wall }
+    }
+    var placed = placeEvent(restored)
+    if (eventInRange(placed, startMs, endMs)) out.push(placed)
   }
-  return out
+  return out.sort(compareEvents)
 }
 
 export function putRange(store: CalendarCacheStore | null | undefined, scope: string | null | undefined,

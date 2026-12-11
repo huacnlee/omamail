@@ -3,6 +3,7 @@
 // function; the comments are the original's.
 /* eslint-disable */
 import * as Mail from "./mime";
+import type { CalendarEvent } from "../calendar/types";
 // A meeting invitation, out of the message that carried it.
 //
 // Google Calendar does not send a special kind of mail. It sends an ordinary
@@ -661,9 +662,8 @@ export function resolveTime(found?: any, calendar?: any): any {
     if (offset !== null) {
       return { ms: naiveKey(fields) - offset * 60000, allDay: false, tzid: tzid, resolved: true }
     }
-    // QML has no IANA timezone database API. Keep the wall fields as a stable
-    // UTC placeholder and mark them unresolved. Using `new Date(...)` here
-    // would silently reinterpret them in each machine's local zone.
+    // Keep the written clock stable for replies and recurrence cutoffs.
+    // Only the calendar view places it on the viewer's local clock.
     return {
       ms: naiveKey(fields),
       allDay: false, tzid: tzid, resolved: false
@@ -920,6 +920,8 @@ export function eventFromComponent(calendar?: any, event?: any, fallbackMethod?:
   var recurrence: any = property(event, "RRULE")
   var recurrenceId: any = resolveTime(property(event, "RECURRENCE-ID"), calendar)
   var excluded: any = []
+  var wall: NonNullable<CalendarEvent["wall"]> = {}
+  if (recurrenceId && !recurrenceId.resolved) wall.recurrenceId = recurrenceId
   var exclusionLines: any = properties(event, "EXDATE")
   for (var exclusionIndex: any = 0; exclusionIndex < exclusionLines.length; exclusionIndex++) {
     var values: any = String(exclusionLines[exclusionIndex].value || "").split(",")
@@ -928,7 +930,12 @@ export function eventFromComponent(calendar?: any, event?: any, fallbackMethod?:
         name: "EXDATE", params: exclusionLines[exclusionIndex].params,
         value: values[valueIndex], raw: exclusionLines[exclusionIndex].raw
       }, calendar)
-      if (excludedAt) excluded.push(excludedAt.ms)
+      if (!excludedAt) continue
+      if (!excludedAt.resolved) {
+        if (!wall.excluded) wall.excluded = {}
+        wall.excluded[excluded.length] = excludedAt
+      }
+      excluded.push(excludedAt.ms)
     }
   }
 
@@ -948,6 +955,7 @@ export function eventFromComponent(calendar?: any, event?: any, fallbackMethod?:
     recurrenceRule: recurrence ? String(recurrence.value || "") : "",
     recurrenceIdMs: recurrenceId ? recurrenceId.ms : 0,
     excludedMs: excluded,
+    ...(wall.recurrenceId !== undefined || wall.excluded ? { wall } : {}),
     meetLink: conferenceLink(event),
     // Kept verbatim for the reply. A DTSTART rebuilt out of the moment this
     // parser settled on would answer a question the organiser did not ask; the

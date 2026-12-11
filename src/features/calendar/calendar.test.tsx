@@ -1,9 +1,9 @@
 // The calendar page on a stand-in backend: one Gmail account's Google
 // calendar with one event today. What it asks the backend, what it shows,
 // and that nothing is written before the owner says so.
-import { expect, test } from "nsh/test";
+import { expect, open, test } from "nsh/test";
 
-import { EVENT, TOMORROW, openCalendar, today, writes } from "./testing/stub";
+import { EVENT, TOMORROW, backend, openCalendar, today, writes, type Call } from "./testing/stub";
 
 test("the week lists the Google calendar's range and shows its event", async () => {
   const { app, log } = await openCalendar();
@@ -122,3 +122,46 @@ test("the keyboard reaches an event and opens it with Return or Space", async ()
   // Opening by keyboard moves nothing.
   expect(writes(log)).toEqual([]);
 });
+
+for (const [date, times, start, end] of [
+  ["2026-11-05", ["DTSTART;TZID=Europe/Berlin:20261105T170012", "DTEND;TZID=Europe/Berlin:20261105T174534"], "17:00", "17:45"],
+  ["2026-11-05", ["DTSTART;TZID=Europe/Berlin:20261105T170012", "DTEND;TZID=Europe/Berlin:20261105T170034"], "17:00", "17:00"],
+  ["2026-11-01", ["DTSTART;TZID=Europe/Berlin:20261101T014500", "DTEND;TZID=Europe/Berlin:20261101T023000"], "01:45", "02:30"],
+  ["2026-11-05", ["DTSTART;TZID=Europe/Berlin:20261105T170000", "DTEND:20261105T174500Z"], "17:00", "17:45"],
+  ["2026-11-01", ["DTSTART;TZID=Europe/Berlin:20261101T014500", "DURATION:PT1H15M"], "01:45", "03:00"],
+  ["2026-11-01", ["DTSTART;TZID=Europe/Berlin:20261101T014500"], "01:45", "02:45"],
+  ["2026-03-29", ["DTSTART;TZID=Europe/Berlin:20260329T014500", "DTEND;TZID=Europe/Berlin:20260329T034500"], "01:45", "03:45"],
+  ["2026-03-08", ["DTSTART;TZID=Europe/Berlin:20260308T014500", "DTEND;TZID=Europe/Berlin:20260308T023000"], "01:45", ""],
+] as const) {
+  test("renaming a CalDAV event keeps " + times.join(" and "), async () => {
+    const log: Call[] = [];
+    const body = ["<response><href>/work/call.ics</href><calendar-data>BEGIN:VCALENDAR",
+      "BEGIN:VEVENT", "UID:call", "SUMMARY:Interview", ...times, "END:VEVENT", "END:VCALENDAR</calendar-data></response>"].join("\r\n");
+    const modules = backend(log, [], body);
+    const app = await open("./testing/CalDavHarness.tsx", { modules, width: 1100, height: 800,
+      clock: { time: new Date(date + "T12:00:00") }, localeSettings: { hourCycle: "h23" } });
+    await app.waitFor("id:calendar-view");
+    await app.press("text:Week");
+    await app.waitFor("text:? Interview");
+    await app.press("text:? Interview");
+    await app.waitFor("id:event-date-text");
+    expect(app.texts().some(t => t.includes(start) && t.includes("(Europe/Berlin)"))).toBe(true);
+    const mixed = times[1]?.endsWith("Z");
+    if (mixed) expect(app.texts().some(t => t.includes("17:45 UTC"))).toBe(true);
+    await app.press("id:event-edit");
+    await app.waitFor("id:event-title-field");
+    if (mixed) expect(app.texts().some(t => t.includes("Estimated range") && t.includes("17:45 UTC"))).toBe(true);
+    expect(app.value("id:event-start-time-field")).toBe(start);
+    if (end) expect(app.value("id:event-end-time-field")).toBe(end);
+    await app.type("id:event-title-field", "Renamed");
+    expect(writes(log)).toEqual([]);
+    await app.press("id:event-save-button");
+    await app.waitUntil(() => writes(log).length > 0);
+    expect(writes(log).length).toBe(1);
+    const [update] = writes(log);
+    expect(update.params.operation).toBe("update");
+    const lines = String(update.params.body).split("\r\n");
+    expect(lines.some(line => line.startsWith("SUMMARY:") && line.includes("Renamed"))).toBe(true);
+    expect(lines.filter(line => /^(DTSTART|DTEND|DURATION)[:;]/.test(line))).toEqual(times);
+  });
+}
