@@ -18,18 +18,25 @@ function row(accountId: string): Accounts.Account | null {
 }
 
 /** The registry's side of compose's host; the provider calls stay the default host's. */
-export function accountsComposeHost(base: ComposeHost): ComposeHost {
+export function accountsComposeHost(
+  base: ComposeHost,
+  findAccount: (accountId: string) => Accounts.Account | null = row,
+): ComposeHost {
   return {
     ...base,
     providerFor(accountId) {
-      return row(accountId)?.provider ?? base.providerFor(accountId);
+      return findAccount(accountId)?.provider ?? base.providerFor(accountId);
     },
     ownAddressFor(accountId) {
-      return row(accountId)?.email ?? base.ownAddressFor(accountId);
+      return findAccount(accountId)?.email ?? base.ownAddressFor(accountId);
     },
     aliasesFor(accountId) {
-      const account = row(accountId);
+      const account = findAccount(accountId);
       if (!account) return base.aliasesFor(accountId);
+      // Gmail send-as aliases are fetched from the Gmail API by the compose
+      // host. Keep that live list instead of replacing it with the primary
+      // mailbox address here.
+      if (account.provider === "gmail") return base.aliasesFor(accountId);
       // MailAccount.qml: the address under the sender's name, then the
       // send-as addresses an IMAP or Outlook mailbox lists in its settings.
       const out: Alias[] = [{ email: account.email, displayName: account.senderName, isPrimary: true }];
@@ -41,7 +48,7 @@ export function accountsComposeHost(base: ComposeHost): ComposeHost {
       return out;
     },
     signatureFor(accountId) {
-      const account = row(accountId);
+      const account = findAccount(accountId);
       return account ? { text: account.signature, html: account.signatureHtml } : base.signatureFor(accountId);
     },
   };

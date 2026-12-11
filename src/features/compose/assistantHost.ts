@@ -98,8 +98,12 @@ export const composer: AssistantComposer = {
     if (routingChanged(envelope)) {
       return { ok: false, error: "The sender, recipients or quoted history changed. Edit the draft to send with your current choices." };
     }
+    const wasOpen = compose.opened() && sameDraft(envelope);
+    const draftKey = wasOpen ? compose.draft().draftKey : "";
     const draft = Agent.proposalDraft(envelope, jobId, String(envelope.draftKey || Draft.newDraftKey()));
-    return sendProposalDraft(draft, sendId);
+    return sendProposalDraft(draft, sendId, () =>
+      (!wasOpen || (compose.opened() && compose.draft().draftKey === draftKey && sameDraft(envelope))) && !routingChanged(envelope),
+    );
   },
   routingChanged: (envelope) => routingChanged(envelope),
   deliveryState: (accountId, sendId) => deliveryStateOf(accountId, sendId) as ReturnType<AssistantComposer["deliveryState"]>,
