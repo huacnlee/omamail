@@ -88,7 +88,7 @@ test("Gmail setup uses the chosen route before sign-in and saves it on the verif
   const app = await open("../../../App.tsx", { modules, platform: "linux" });
   await app.press("id:provider-gmail");
   await app.waitFor("id:gmail-use-proxy");
-  await app.waitUntil(() => app.accessibility("id:gmail-use-proxy")?.disabled !== true);
+  await app.waitUntil(() => app.accessibility("id:gmail-sign-in")?.disabled === false);
   expect(app.accessibility("id:gmail-use-proxy")?.checked).toBe("false");
   await app.press("id:gmail-use-proxy");
   expect(app.accessibility("id:gmail-sign-in")?.disabled).toBe(true);
@@ -101,6 +101,7 @@ test("Gmail setup uses the chosen route before sign-in and saves it on the verif
   await app.waitUntil(() => requests.some(r => r.method === "accounts.save" &&
     r.params.registry.accounts.some((a: any) => a.id === "test@example.org" && a.useProxy === true)));
   expect(begin.useProxy).toBe(true);
+  await app.waitFor("id:setup-gmail", { state: "gone" });
   await app.keyboard.press("ctrl+,");
   await app.waitFor("id:settings-mailbox-edit-test@example.org");
   await app.press("id:settings-mailbox-edit-test@example.org");
