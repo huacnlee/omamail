@@ -2,20 +2,64 @@
 // stand-in reports, with the keys the shell routes and a "New message"
 // button standing in for the shell's compose command.
 import "./memoryPrefs";
-import { mount, View } from "nsh";
+import { mount, signal, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { app } from "../../../app/store";
 import { loadAccounts } from "../../../app/bootstrap";
+import { composeHost, composeRpc, setComposeHost, setComposeRpc } from "../../../mail/compose/host";
 import { useKeyRouter } from "../../../keys/router";
 import { Button, Omarchy, Toaster } from "../../../ui";
 import { ComposeSurface, openCompose } from "..";
+
+const saving = signal(false);
+let failSave = () => {};
+
+function holdSave() {
+  const host = composeHost();
+  setComposeHost({
+    ...host,
+    saveDraft: () => new Promise((_, reject) => {
+      setComposeHost(host);
+      failSave = () => reject(new Error("offline"));
+      saving.set(true);
+    }),
+  });
+}
+
+const reading = signal(false);
+let releaseFile = () => {};
+
+function holdFile() {
+  const rpc = composeRpc();
+  setComposeRpc({
+    ...rpc,
+    async call<T>(method: string, params?: object) {
+      if (method === "attachment.read") {
+        await new Promise<void>((resolve) => {
+          releaseFile = resolve;
+          reading.set(true);
+        });
+        setComposeRpc(rpc);
+      }
+      return rpc.call<T>(method, params);
+    },
+  });
+}
 
 function Harness() {
   useKeyRouter();
   void loadAccounts();
   return (
     <View class="flex-1 bg-background">
-      <Button testID="new-message" label="New message" onPress={() => openCompose()} />
+      <View class="flex-row">
+        <Button testID="new-message" label="New message" onPress={() => openCompose()} />
+        <If when={reading()} else={() => <Button testID="hold-file" label="Hold file" onPress={holdFile} />}>
+          <Button testID="release-file" label="Release file" onPress={() => releaseFile()} />
+        </If>
+      </View>
+      <If when={saving()} else={() => <Button testID="hold-save" label="Hold save" onPress={holdSave} />}>
+        <Button testID="fail-save" label="Fail save" onPress={() => failSave()} />
+      </If>
       <If when={app.composing()}>
         <ComposeSurface />
       </If>
