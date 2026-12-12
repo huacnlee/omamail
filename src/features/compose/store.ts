@@ -78,6 +78,8 @@ interface Parked {
 interface AttachJob {
   mode: "read" | "forget" | "recover" | "recover-owned";
   path: string;
+  recovering?: Attachment;
+  read?: Promise<Attachment>;
 }
 
 // ------------------------------------------------------------------ state
@@ -85,6 +87,8 @@ interface AttachJob {
 const draftSignal = signal<ComposeDraft>(Draft.emptyDraft());
 const openedSignal = signal(false);
 const parkedSignal = signal<Parked[]>([]);
+/** A detached draft still needs recovery until its provider confirms the save. */
+const savingDrafts = new Set<ComposeDraft>();
 /** A draft the user had open when a parked one came back: it reopens next. */
 const interruptedSignal = signal<ComposeDraft | null>(null);
 /** Drafts waiting to reopen, in order (recovered, or displaced). */
@@ -136,11 +140,12 @@ export const compose = {
     const host = composeHost();
     return host.aliasesFor(d.accountId).map((alias) => ({ accountId: d.accountId, email: alias.email, displayName: alias.displayName ?? "" }));
   }),
-  /** Sending is held while forwarded originals are still loading or failed. */
-  canSend: computed(() => openedSignal() && !forwardLoadingSignal() && forwardErrorSignal() === "" && !attachingSignal() && draftSignal().fromEmail !== ""),
-  /** Why Send is held for want of a sender, or "" (the other holds show their own state). */
+  canSend: computed(() => openedSignal() && !forwardLoadingSignal() && forwardErrorSignal() === "" && !attachingSignal() && !draftSignal().draftAttachments.some(unreadableFile) && draftSignal().fromEmail !== ""),
   sendBlockedReason: computed(() => {
-    if (!openedSignal() || draftSignal().fromEmail !== "") return "";
+    if (!openedSignal()) return "";
+    const file = draftSignal().draftAttachments.find(unreadableFile);
+    if (file) return "Remove or reattach " + file.filename;
+    if (draftSignal().fromEmail !== "") return "";
     return app.accounts().length === 0 ? "Add a mailbox to send from" : "Choose a From address";
   }),
   /** Seconds until the newest parked send goes, and how many are parked. */
@@ -316,8 +321,8 @@ function ownReplyAddresses(accountId: string) {
 /** Puts a draft that was open aside so a new one does not throw it away. */
 function setAsideOpen() {
   if (!openedSignal()) return;
-  const d = draftSignal();
-  if (d.userModified && Draft.meaningful(d)) recoveryDraftsSignal.set([...recoveryDraftsSignal(), Draft.snapshot(d)]);
+  const d = recoverySnapshot();
+  if (d.userModified && Draft.meaningful(d)) recoveryDraftsSignal.set([...recoveryDraftsSignal(), d]);
   else owned(d.draftAttachments);
 }
 
@@ -607,29 +612,27 @@ function restoreDraft(saved: ComposeDraft) {
   }
   if (recover.length > 0) {
     draftSignal.set({ ...d, draftAttachments: keep });
-    for (const file of recover) enqueueAttach(file.owned === true ? "recover-owned" : "recover", String(file.path));
+    for (const file of recover) attachJobs.push(recoverJob(file));
+    pumpAttach();
   }
   if (d.mode === "forward" && d.originalAttachments.length > 0 && d.forwardedAttachments.length === 0) loadForwardAttachments();
 }
 
 /** The draft closes: the next held one reopens, or compose goes away. */
-function finish() {
-  clearCurrent(true);
+function finish(forgetAttachments = true) {
+  clearCurrent(forgetAttachments);
   const held = interruptedSignal();
+  const queued = recoveryDraftsSignal();
   if (held) {
     interruptedSignal.set(null);
     restoreDraft(held);
-    scheduleRecovery();
-    return;
-  }
-  const queued = recoveryDraftsSignal();
-  if (queued.length > 0) {
+  } else if (queued.length > 0) {
     recoveryDraftsSignal.set(queued.slice(1));
     restoreDraft(queued[0]);
-    scheduleRecovery();
-    return;
+  } else {
+    close();
   }
-  close();
+  saveRecovery();
 }
 
 function closeWindow() {
@@ -645,8 +648,6 @@ function close() {
   });
   closeWindow();
   if (app.composing()) app.closeOverlay();
-  if (parkedSignal().length > 0) scheduleRecovery();
-  else clearRecovery();
 }
 
 // --------------------------------------------------------------- leaving
@@ -675,47 +676,36 @@ export function discard() {
 export function saveAndLeave(force = false) {
   exitDialogSignal.set(false);
   if (!openedSignal()) return;
-  const d = draftSignal();
-  if (!force && !Draft.meaningful(d)) {
+  const saved = recoverySnapshot();
+  if (!force && !Draft.meaningful(saved)) {
     finish();
     return;
   }
-  const saved = Draft.snapshot(d);
-  let revision = saveRecovery(saved);
-  // Detach: close (or reopen what was held) without forgetting the files the save needs.
-  clearCurrent(false);
-  const held = interruptedSignal();
-  if (held) {
-    interruptedSignal.set(null);
-    restoreDraft(held);
-  } else {
-    close();
-    // close() cleared recovery; the record must hold this draft until the save lands.
-    revision = saveRecovery(saved);
-  }
-  saveProviderDraft(Draft.fieldsForDraft(saved)).then(
+  saveDetached(saved, false);
+  finish(false);
+}
+
+// An interrupted draft must not reopen for editing while its older save can still land.
+function saveDetached(saved: ComposeDraft, interrupted: boolean) {
+  savingDrafts.add(saved);
+  saveCurrentDraft().then(
     (result) => {
+      savingDrafts.delete(saved);
       owned(saved.draftAttachments);
-      if (openedSignal() || parkedSignal().length > 0) scheduleRecovery();
-      else clearRecovery(revision);
+      saveRecovery();
       const warning = String(result?.warning || "");
       toast({ title: warning === "" ? "Draft saved" : warning, kind: warning === "" ? "success" : "warning", id: "draft-saved" });
     },
     (error) => {
-      recoverDetachedSave(saved);
-      fail("Could not save draft: " + String((error as Error)?.message || error));
+      savingDrafts.delete(saved);
+      if (!openedSignal()) restoreDraft(saved);
+      else if (interrupted && !interruptedSignal()) interruptedSignal.set(saved);
+      else recoveryDraftsSignal.set([...recoveryDraftsSignal(), saved]);
+      saveRecovery();
+      const message = interrupted ? "Could not save the newer draft: " : "Could not save draft: ";
+      fail(message + String((error as Error)?.message || error));
     },
   );
-}
-
-function recoverDetachedSave(saved: ComposeDraft) {
-  if (!openedSignal()) {
-    restoreDraft(saved);
-    scheduleRecovery();
-    return;
-  }
-  recoveryDraftsSignal.set([...recoveryDraftsSignal(), saved]);
-  scheduleRecovery();
 }
 
 /** The fields `message.compose` takes, through the owning mailbox's alias list. */
@@ -750,7 +740,14 @@ function ownerOf(values: { accountId?: string; draftId?: string }): string {
   return owner;
 }
 
-async function saveProviderDraft(values: Draft.DraftFields): Promise<any> {
+async function saveCurrentDraft(): Promise<any> {
+  const values = Draft.fieldsForDraft(draftSignal());
+  // The editor can switch drafts while these reads are still in flight.
+  const pending = attachJobs.filter((job) => job.recovering);
+  for (const [index, file] of values.attachments.entries()) {
+    if (unreadableFile(file)) values.attachments[index] = await readAttachment(recoverJob(file));
+  }
+  for (const job of pending) values.attachments.push(await readAttachment(job));
   const accountId = ownerOf(values);
   if (accountId === "") throw new Error("The mailbox for this draft is unavailable");
   const fields = composeFields(values, accountId, true);
@@ -882,12 +879,7 @@ function parkForSend(sendId: string, draft?: ComposeDraft) {
     scheduleRecovery();
     return;
   }
-  batch(() => {
-    openedSignal.set(false);
-    exitDialogSignal.set(false);
-  });
-  closeWindow();
-  if (app.composing()) app.closeOverlay();
+  close();
   scheduleRecovery();
 }
 
@@ -923,28 +915,15 @@ function restoreParkedDraft(sendId: string, oldest: boolean): boolean {
   const draft = takeParked(sendId, oldest);
   if (!draft) return false;
   if (openedSignal()) {
-    const displaced = Draft.snapshot(draftSignal());
+    const displaced = recoverySnapshot();
     if (interruptedSignal()) recoveryDraftsSignal.set([...recoveryDraftsSignal(), displaced]);
+    else if (Draft.meaningful(displaced)) saveDetached(displaced, true);
     else interruptedSignal.set(displaced);
   }
   clearCurrent(false);
   restoreDraft(draft);
   const revision = saveRecovery();
   if (receiptAccount !== "" && sendId !== "") queueReceiptAck(receiptAccount, sendId, revision);
-  // The draft that was open is saved to the provider so it is not lost behind this one.
-  const interrupted = interruptedSignal();
-  if (interrupted && Draft.meaningful(interrupted)) {
-    saveProviderDraft(Draft.fieldsForDraft(interrupted)).then(
-      () => {
-        if (interruptedSignal() !== interrupted) return;
-        owned(interrupted.draftAttachments);
-        interruptedSignal.set(null);
-        toast({ title: "Draft saved", kind: "success", id: "draft-saved" });
-        scheduleRecovery();
-      },
-      (error) => fail("Could not save the newer draft: " + String((error as Error)?.message || error)),
-    );
-  }
   return true;
 }
 
@@ -996,58 +975,66 @@ function startUndoToast() {
 const attachJobs: AttachJob[] = [];
 let attachBusy = false;
 
-function enqueueAttach(mode: AttachJob["mode"], path: string) {
+function unreadableFile(file: Attachment): boolean {
+  return !!file.path && file.data === undefined;
+}
+
+function recoverJob(file: Attachment): AttachJob {
+  return { mode: file.owned === true ? "recover-owned" : "recover", path: String(file.path), recovering: file };
+}
+
+function enqueueAttach(mode: "read" | "forget", path: string) {
   attachJobs.push({ mode, path: String(path || "") });
   pumpAttach();
 }
 
-function pumpAttach() {
+function readAttachment(job: AttachJob): Promise<Attachment> {
+  if (!job.read) {
+    job.read = call<any>("attachment.read", { path: job.path }).then(
+      (result) => {
+        if (result?.ok !== true) throw new Error(result?.error || "That file could not be attached");
+        return {
+          filename: String(result.filename || "attachment"),
+          mimeType: String(result.mimeType || "application/octet-stream"),
+          size: Math.max(0, Math.floor(Number(result.size) || 0)),
+          data: String(result.data || ""),
+          path: String(result.path || ""),
+          owned: job.mode === "recover-owned",
+        };
+      },
+      (error) => {
+        throw new Error(error?.message === "attachment_too_large" ? Draft.TOO_LARGE : "That file could not be read");
+      },
+    );
+  }
+  return job.read;
+}
+
+async function pumpAttach() {
   if (attachBusy || attachJobs.length === 0) {
     attachingSignal.set(attachBusy || attachJobs.length > 0);
     return;
   }
-  const job = attachJobs.shift()!;
+  const job = attachJobs[0];
   const owner = draftSignal().draftKey;
   attachBusy = true;
   attachingSignal.set(true);
-  const method = job.mode === "forget" ? "attachment.forget" : "attachment.read";
-  call<any>(method, { path: job.path }).then(
-    (result) => finishAttach(job, result, owner),
-    (error) => {
-      const code = String((error as Error)?.message || "");
-      finishAttach(job, { ok: false, error: code === "attachment_too_large" ? Draft.TOO_LARGE : "That file could not be read" }, owner);
-    },
-  );
-}
-
-function finishAttach(job: AttachJob, result: any, owner: string) {
-  attachBusy = false;
-  // A late read must not put an old draft's file into the next one.
-  if (job.mode !== "forget" && owner !== draftSignal().draftKey) {
+  try {
+    if (job.mode === "forget") await call("attachment.forget", { path: job.path });
+    else {
+      const file = await readAttachment(job);
+      if (attachJobs[0] === job && owner === draftSignal().draftKey) addAttachment(file, job.mode === "read");
+    }
+  } catch (error) {
+    if (job.mode !== "forget" && attachJobs[0] === job && owner === draftSignal().draftKey) {
+      if (job.recovering) addAttachment({ ...job.recovering, data: undefined }, false);
+      fail((error as Error).message);
+    }
+  } finally {
+    if (attachJobs[0] === job) attachJobs.shift();
+    attachBusy = false;
     pumpAttach();
-    return;
   }
-  if (job.mode === "forget") {
-    pumpAttach();
-    return;
-  }
-  if (!result || result.ok !== true) {
-    fail(result && result.error ? String(result.error) : "That file could not be attached");
-    pumpAttach();
-    return;
-  }
-  addAttachment(
-    {
-      filename: String(result.filename || "attachment"),
-      mimeType: String(result.mimeType || "application/octet-stream"),
-      size: Math.max(0, Math.floor(Number(result.size) || 0)),
-      data: String(result.data || ""),
-      path: String(result.path || ""),
-      owned: job.mode === "recover-owned",
-    },
-    job.mode === "read",
-  );
-  pumpAttach();
 }
 
 function addAttachment(entry: Attachment, user: boolean) {
@@ -1197,52 +1184,33 @@ function scheduleRecovery() {
   }, 400);
 }
 
-/** The drafts besides `draft` the record keeps: parked ones with their send ids, then held ones. */
-function besides(draft: ComposeDraft | null): ComposeDraft[] {
-  const out: ComposeDraft[] = [];
-  for (const p of parkedSignal()) if (p.draft !== draft) out.push({ ...p.draft, pendingSendId: p.sendId });
-  const held = interruptedSignal();
-  if (held && held !== draft) out.push(held);
-  for (const r of recoveryDraftsSignal()) if (r !== draft) out.push(r);
-  return out;
+// A file stays in recovery while the backend checks it, but cannot be sent yet.
+function recoverySnapshot(): ComposeDraft {
+  const draft = Draft.snapshot(draftSignal());
+  for (const job of attachJobs) if (job.recovering) draft.draftAttachments.push(job.recovering);
+  return draft;
 }
 
 /** Writes what would be lost to a crash now. Returns the local revision it took. */
-function saveRecovery(saved?: ComposeDraft): number {
+function saveRecovery(): number {
   if (saveTimer !== null) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
-  let draft: ComposeDraft | null = saved ?? (openedSignal() ? Draft.snapshot(draftSignal()) : null);
-  let rest = besides(null);
-  if (!draft && rest.length > 0) {
-    draft = rest[0];
-    rest = rest.slice(1);
-  }
-  if (!draft) {
-    clearRecovery();
-    return localRevision;
-  }
-  const record = Recovery.record(returnView(), draft, rest);
-  const raw = JSON.stringify(record);
+  const drafts: ComposeDraft[] = [];
+  if (openedSignal()) drafts.push(recoverySnapshot());
+  for (const p of parkedSignal()) drafts.push({ ...p.draft, pendingSendId: p.sendId });
+  const held = interruptedSignal();
+  if (held) drafts.push(held);
+  drafts.push(...recoveryDraftsSignal(), ...savingDrafts);
+
+  const [draft, ...rest] = drafts;
+  const raw = draft ? JSON.stringify(Recovery.record(returnView(), draft, rest)) : "";
   if (raw === lastText) return localRevision;
   localRevision++;
   lastText = raw;
-  writeRecovery(raw);
+  writeRecovery(raw || Recovery.INACTIVE);
   return localRevision;
-}
-
-function clearRecovery(expectedRevision?: number): boolean {
-  if (expectedRevision !== undefined && expectedRevision !== localRevision) return false;
-  if (saveTimer !== null) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-  }
-  localRevision++;
-  if (lastText === "") return true;
-  lastText = "";
-  writeRecovery(Recovery.INACTIVE);
-  return true;
 }
 
 function writeRecovery(raw: string) {

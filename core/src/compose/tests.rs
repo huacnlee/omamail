@@ -70,6 +70,32 @@ fn recovery_keeps_edits_and_attachment_metadata_but_not_untouched_signatures() {
     assert!(attachment.get("extra").is_none());
 }
 #[test]
+fn an_untouched_editor_does_not_erase_other_drafts_on_disk() {
+    let temp = Temp::new();
+    let record = json!({
+        "version": 1, "active": true,
+        "draft": {"body": "Signature", "placedBody": "Signature"},
+        "parked": [
+            {},
+            {"subject": "Queued", "accountId": "one@example.org", "pendingSendId": "send-1"},
+            {"body": "Still saving", "accountId": "two@example.org"}
+        ]
+    });
+    call_at(
+        &temp.0,
+        "compose.recoverySave",
+        &json!({"record":record,"expectedRevision":revision(&[])}),
+    )
+    .unwrap();
+    let read = call_at(&temp.0, "compose.recoveryRead", &json!({})).unwrap();
+    let saved = &read["record"];
+    assert_eq!(saved["draft"]["pendingSendId"], "send-1");
+    assert_eq!(saved["draft"]["accountId"], "one@example.org");
+    assert_eq!(saved["parked"].as_array().unwrap().len(), 1);
+    assert_eq!(saved["parked"][0]["body"], "Still saving");
+    assert_eq!(saved["parked"][0]["accountId"], "two@example.org");
+}
+#[test]
 fn reply_quote_survives_active_and_parked_durable_recovery() {
     let temp = Temp::new();
     let quote = "On Monday, 合成 wrote:\r\n> \"quoted\" \\ text\n";
