@@ -1,6 +1,4 @@
-// A line-for-line port of omarchy/ui/calendar/Invitations.js, typed with the
-// shapes in types.ts; its behavior is unchanged from the Qt client's, and the
-// tests next to it are the Qt tests ported.
+// Build the calendar request from the organizer's invitation.
 import * as Calendar from "../message/calendar";
 import * as Details from "./details";
 import type {
@@ -16,7 +14,7 @@ export function destination(settings: unknown, mailbox: string): CalendarSource 
 
 export function params(source: CalendarSource | null | undefined, mailbox: string,
     invite: CalendarEvent | null | undefined, response: string): InvitationParams | null {
-  if (!source || !invite || !invite.uid) return null
+  if (!source || !invite || !invite.uid || invite.recurrenceIdZone) return null
   var organizer: string = Calendar.replyRecipient(invite)
   if (!organizer) return null
   var result: InvitationParams = { source: source, mailbox: mailbox, uid: invite.uid, organizer: organizer,
@@ -51,6 +49,7 @@ export function params(source: CalendarSource | null | undefined, mailbox: strin
   if (invite.meetLink && result.event.description.indexOf(invite.meetLink) < 0)
     result.event.description += "\n" + invite.meetLink
   if (recurringSeries) {
+    if (invite.excludedZones) return null
     // Google requires an explicit recurrence zone. UTC events keep UTC; local
     // floating recurrences need the organiser's zone before they can be saved.
     if (!invite.start.allDay && !result.event.start.timeZone) {

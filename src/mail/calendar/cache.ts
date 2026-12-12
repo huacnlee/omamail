@@ -1,13 +1,10 @@
-// A line-for-line port of omarchy/ui/calendar/Cache.js, typed with the
-// shapes in types.ts; its behavior is unchanged from the Qt client's, and the
-// tests next to it are the Qt tests ported. The cache file is read back as
-// untrusted: a range's fields stay `unknown` until a rule checks them.
+// The cache file is read back as untrusted. A range's fields stay
+// `unknown` until a rule checks them.
+import { compareEvents, eventInRange } from "./calendar";
 import type { CalendarCacheRange, CalendarCacheStore, CalendarEvent, JsonObject } from "./types";
-// Version 2 added the Google item id required by update and delete; version 3
-// adds the original CalDAV resource required to preserve fields during PUT.
-// Older ranges cannot recover either value, so they are fetched again instead
-// of restoring rows that are unwritable or unsafe to edit.
-export var VERSION = 3
+// Older ranges may contain placeholder times or omit occurrences that
+// were filtered out before their time zone could be resolved.
+export var VERSION = 4
 export var MAX_RANGES = 8
 export var MAX_EVENTS = 2500
 
@@ -37,6 +34,11 @@ export function rangeKey(scope: string | null | undefined, startMs: number, endM
     + ":" + Math.floor(Number(endMs) || 0)
 }
 
+function validMoment(value: unknown): boolean {
+  return isObject(value) && Number.isFinite(value.ms)
+    && (value.tzid === undefined || typeof value.tzid === "string")
+}
+
 export function eventsFor(store: CalendarCacheStore | null | undefined, scope: string | null | undefined,
     startMs: number, endMs: number, enabledSourceIds?: string[] | null): CalendarEvent[] {
   var source = store && store.ranges ? store.ranges[rangeKey(scope, startMs, endMs)] : null
@@ -50,18 +52,16 @@ export function eventsFor(store: CalendarCacheStore | null | undefined, scope: s
     if (candidates.length) source = store.ranges[candidates[0]]
   }
   var values: unknown[] = source && Array.isArray(source.events) ? source.events : []
-  var enabled: { [id: string]: boolean } = {}
-  var ids = Array.isArray(enabledSourceIds) ? enabledSourceIds : []
-  for (var i = 0; i < ids.length; i++) enabled[String(ids[i])] = true
+  const enabled = new Set(enabledSourceIds || [])
   var out: CalendarEvent[] = []
   for (var j = 0; j < values.length; j++) {
-    // A cached event is read back as it was written; only these fields are checked.
-    var event = values[j] as CalendarEvent | null | undefined
-    if (event && enabled[String(event.sourceId || "")]
-        && (!event.start || Number(event.start.ms) < Number(endMs))
-        && (!event.end || Number(event.end.ms) > Number(startMs))) out.push(event)
+    const event = values[j] as CalendarEvent | null | undefined
+    if (!event || !enabled.has(event.sourceId || "") || !validMoment(event.start)
+        || (event.end && !validMoment(event.end))
+        || (event.summary != null && typeof event.summary !== "string")) continue
+    if (eventInRange(event, startMs, endMs)) out.push(event)
   }
-  return out
+  return out.sort(compareEvents)
 }
 
 export function putRange(store: CalendarCacheStore | null | undefined, scope: string | null | undefined,

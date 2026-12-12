@@ -3,6 +3,7 @@
 // function; the comments are the original's.
 /* eslint-disable */
 import * as Mail from "./mime";
+import { resolveTimeZone } from "../../backend/client";
 // A meeting invitation, out of the message that carried it.
 //
 // Google Calendar does not send a special kind of mail. It sends an ordinary
@@ -626,14 +627,16 @@ export function dateFieldsFromLine(line?: any): any {
   return found ? parseDateValue(found.value) : null
 }
 
-// Recurrence expansion walks calendar dates, then asks this function for each
-// date's absolute moment. Inline VTIMEZONE rules remain authoritative. A zone
-// with no rules uses the same unresolved UTC placeholder on every machine.
+// A sender can supply custom rules even for a name in the IANA database.
+function zonedTime(fields: any, tzid: string, calendar: any) {
+  const wall = naiveKey(fields)
+  const offset = zoneOffsetMinutes(timezoneFor(calendar, tzid), fields)
+  const ms = offset === null ? resolveTimeZone(tzid, wall) : wall - offset * 60000
+  return { ms: ms ?? wall, resolved: ms != null }
+}
+
 export function timeInZone(fields?: any, tzid?: any, blocks?: any): any {
-  var offset: any = zoneOffsetMinutes(timezoneFor(timezoneDocument(blocks), tzid), fields)
-  if (offset !== null)
-    return { ms: naiveKey(fields) - offset * 60000, resolved: true }
-  return { ms: naiveKey(fields), resolved: false }
+  return zonedTime(fields, tzid, timezoneDocument(blocks))
 }
 
 // A moment, and how sure this is of it. `resolved` false means the wall clock
@@ -657,17 +660,7 @@ export function resolveTime(found?: any, calendar?: any): any {
   if (tzid !== "") {
     if (/^(UTC|GMT|Z|Etc\/UTC|Etc\/GMT)$/i.test(tzid))
       return { ms: naiveKey(fields), allDay: false, tzid: "", resolved: true }
-    var offset: any = zoneOffsetMinutes(timezoneFor(calendar, tzid), fields)
-    if (offset !== null) {
-      return { ms: naiveKey(fields) - offset * 60000, allDay: false, tzid: tzid, resolved: true }
-    }
-    // QML has no IANA timezone database API. Keep the wall fields as a stable
-    // UTC placeholder and mark them unresolved. Using `new Date(...)` here
-    // would silently reinterpret them in each machine's local zone.
-    return {
-      ms: naiveKey(fields),
-      allDay: false, tzid: tzid, resolved: false
-    }
+    return { ...zonedTime(fields, tzid, calendar), allDay: false, tzid }
   }
   // Floating: the standard says this is local time wherever it is read.
   return {
@@ -893,7 +886,14 @@ export function eventsFrom(text?: any, fallbackMethod?: any): any {
   var events: any = []
   for (var i: any = 0; i < components.length; i++) {
     var event: any = eventFromComponent(calendar, components[i], fallbackMethod)
-    if (event) events.push(event)
+    if (!event) continue
+    // A skipped start can move past its end. Use the written span for
+    // calendar layout only. Invitation import must reject the invalid pair.
+    if (event.start?.tzid && event.end?.tzid === event.start.tzid && event.end.ms <= event.start.ms) {
+      const written = naiveKey(dateFieldsFromLine(event.source.dtend)) - naiveKey(dateFieldsFromLine(event.source.dtstart))
+      if (written > 0) event.end.ms = event.start.ms + written
+    }
+    events.push(event)
   }
   return events
 }
@@ -920,6 +920,7 @@ export function eventFromComponent(calendar?: any, event?: any, fallbackMethod?:
   var recurrence: any = property(event, "RRULE")
   var recurrenceId: any = resolveTime(property(event, "RECURRENCE-ID"), calendar)
   var excluded: any = []
+  const excludedZones: Record<number, string> = {}
   var exclusionLines: any = properties(event, "EXDATE")
   for (var exclusionIndex: any = 0; exclusionIndex < exclusionLines.length; exclusionIndex++) {
     var values: any = String(exclusionLines[exclusionIndex].value || "").split(",")
@@ -928,7 +929,9 @@ export function eventFromComponent(calendar?: any, event?: any, fallbackMethod?:
         name: "EXDATE", params: exclusionLines[exclusionIndex].params,
         value: values[valueIndex], raw: exclusionLines[exclusionIndex].raw
       }, calendar)
-      if (excludedAt) excluded.push(excludedAt.ms)
+      if (!excludedAt) continue
+      if (!excludedAt.resolved) excludedZones[excluded.length] = excludedAt.tzid
+      excluded.push(excludedAt.ms)
     }
   }
 
@@ -948,6 +951,8 @@ export function eventFromComponent(calendar?: any, event?: any, fallbackMethod?:
     recurrenceRule: recurrence ? String(recurrence.value || "") : "",
     recurrenceIdMs: recurrenceId ? recurrenceId.ms : 0,
     excludedMs: excluded,
+    ...(recurrenceId && !recurrenceId.resolved ? { recurrenceIdZone: recurrenceId.tzid } : {}),
+    ...(Object.keys(excludedZones).length ? { excludedZones } : {}),
     meetLink: conferenceLink(event),
     // Kept verbatim for the reply. A DTSTART rebuilt out of the moment this
     // parser settled on would answer a question the organiser did not ask; the

@@ -7,6 +7,10 @@
 // uploads are gone because nothing crosses a pipe.
 import { Backend } from "omamail-native";
 
+export function resolveTimeZone(tzid: string, wallMs: number): number | null {
+  return Backend.resolveTimeZone(tzid, wallMs);
+}
+
 export interface RpcError {
   code: number;
   message: string;

@@ -52,3 +52,17 @@ test("test_calendar_cache.js", () => {
 
 
 });
+
+test("bad times cannot interrupt restoration of other cached meetings", () => {
+  const valid = { uid: "call", sourceId: "work", start: { ms: 100 }, end: { ms: 200 } }
+  const invalid = { valueOf: null, toString: null }
+  const rows = [
+    { ...valid, start: { ms: invalid } },
+    { ...valid, end: { ms: invalid } },
+    { ...valid, start: { ms: 100, resolved: false, tzid: invalid } },
+    valid,
+  ] as CalendarEvent[]
+  const store = cache.putRange(cache.emptyStore(), "me", 0, 1000, rows)
+  assert.deepStrictEqual(cache.load(JSON.stringify({ ...store, version: 3 })), cache.emptyStore())
+  assert.deepStrictEqual(cache.eventsFor(cache.load(cache.serialize(store)), "me", 0, 1000, ["work"]), [valid])
+})

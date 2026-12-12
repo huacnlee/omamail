@@ -10,6 +10,7 @@ import { batch, computed, signal, untracked } from "nsh";
 import { app } from "../../app/store";
 import { call } from "../../backend/client";
 import * as Calendar from "../../mail/calendar/calendar";
+import type { EditorDateRange } from "../../mail/calendar/types";
 import * as Recipients from "../../mail/compose/recipients";
 import { parseObject, type CalendarController, type CalendarEvent, type CalendarSource } from "./controller";
 import type { ComposeRequest } from "./view";
@@ -102,7 +103,20 @@ export function createComposer(controller: CalendarController) {
   });
   const pristine = computed(() => !editing() && !writePending() && title() === "" && location() === ""
     && notes() === "" && guests().trim() === "");
-  const dateRange = computed(() => Calendar.editorDateRange(date(), start(), endDate(), end(), allDay()));
+  const dateRange = computed<EditorDateRange>(() => {
+    const event = editingEvent();
+    // The inputs show only minutes. Re-parsing untouched clocks can lose
+    // seconds, choose another repeated hour or collapse a short meeting.
+    if (event?.calendarData && !event.start.allDay && !allDay()) {
+      const first = new Date(event.start.ms);
+      const last = new Date(event.end?.ms ?? event.start.ms + 3600000);
+      if (date() === localDate(first) && start() === localTime(first)
+          && endDate() === localDate(last) && end() === localTime(last) && last > first) {
+        return { ok: true, error: "", startMs: first.getTime(), endMs: last.getTime() };
+      }
+    }
+    return Calendar.editorDateRange(date(), start(), endDate(), end(), allDay());
+  });
   const guestSuggestions = computed<Recipients.Contact[]>(() =>
     opened() && guestsFocused() && !guestSuggestionsDismissed() && guestsVisible()
       ? Recipients.suggest(contacts(), guests(), 5) : []);

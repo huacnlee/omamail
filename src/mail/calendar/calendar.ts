@@ -1,7 +1,5 @@
-// A line-for-line port of omarchy/ui/calendar/Calendar.js, typed with the
-// shapes in types.ts; its behavior is unchanged from the Qt client's, and the
-// tests next to it are the Qt tests ported. Server payloads stay unchecked
-// until a rule here has read them.
+// Calendar feeds, layout and writes. Server payloads stay unchecked until
+// a rule here has read them.
 import * as Ics from "../message/calendar";
 import { formatDate, formatTime, type HourCycle } from "./format";
 import type {
@@ -292,7 +290,7 @@ export function recurrenceStarts(event: CalendarEvent | null | undefined, rangeS
       matches = yearDelta >= 0 && yearDelta % interval === 0 && monthMatch && yearDayMatch
     }
     var occurrenceMs = cursor.getTime()
-    if (zoned) {
+    if (zoned && matches) {
       occurrenceMs = Ics.timeInZone({
         year: cursor.getUTCFullYear(), month: cursor.getUTCMonth() + 1,
         day: cursor.getUTCDate(), hour: cursor.getUTCHours(),
@@ -304,7 +302,7 @@ export function recurrenceStarts(event: CalendarEvent | null | undefined, rangeS
       if (countLimit > 0 && count > countLimit) break
       if (!until || occurrenceMs <= until) out.push(occurrenceMs)
     }
-    if (until && occurrenceMs > until) break
+    if (matches && until && occurrenceMs > until) break
     if (utc) cursor.setUTCDate(cursor.getUTCDate() + 1)
     else cursor.setDate(cursor.getDate() + 1)
   }
@@ -330,6 +328,12 @@ export function occurrenceOf(event: CalendarEvent, startMs: number): CalendarEve
   return copy
 }
 
+// A placeholder and a UTC instant can have identical digits without
+// identifying the same occurrence. Only unresolved keys need a zone.
+function recurrenceKey(ms: number, zone?: string): string {
+  return JSON.stringify([zone, ms])
+}
+
 export function expandRecurringEvents(events: CalendarEvent[] | null | undefined, startMs: number, endMs: number): CalendarEvent[] {
   var values = Array.isArray(events) ? events : []
   var masters: CalendarEvent[] = []
@@ -339,39 +343,37 @@ export function expandRecurringEvents(events: CalendarEvent[] | null | undefined
     var item = values[i]
     if (!item) continue
     if (item.recurrenceIdMs) {
-      overrides[String(item.uid) + "\n" + Number(item.recurrenceIdMs)] = item
+      overrides[String(item.uid) + "\n" + recurrenceKey(item.recurrenceIdMs, item.recurrenceIdZone)] = item
     } else if (item.recurrenceRule) masters.push(item)
     else standalone.push(item)
   }
   var out: CalendarEvent[] = []
   var usedOverrides: { [key: string]: boolean } = {}
-  for (var s = 0; s < standalone.length; s++) {
-    if (standalone[s].status !== "CANCELLED" && eventInRange(standalone[s], startMs, endMs))
-      out.push(standalone[s])
+  function include(event: CalendarEvent) {
+    if (event.status !== "CANCELLED" && eventInRange(event, startMs, endMs)) out.push(event)
   }
+  for (var s = 0; s < standalone.length; s++) include(standalone[s])
   for (var m = 0; m < masters.length; m++) {
     var master = masters[m]
-    var excluded: { [ms: number]: boolean } = {}
+    var excluded = new Set<string>()
     var exclusions = Array.isArray(master.excludedMs) ? master.excludedMs : []
-    for (var x = 0; x < exclusions.length; x++) excluded[Number(exclusions[x])] = true
+    for (var x = 0; x < exclusions.length; x++)
+      excluded.add(recurrenceKey(exclusions[x], master.excludedZones?.[x]))
     var starts = recurrenceStarts(master, startMs, endMs)
     for (var o = 0; o < starts.length; o++) {
-      var key = String(master.uid) + "\n" + Number(starts[o])
+      var identity = recurrenceKey(starts[o], master.start.resolved === false ? master.start.tzid : undefined)
+      var key = String(master.uid) + "\n" + identity
       var replacement = overrides[key]
       if (replacement) {
         usedOverrides[key] = true
-        if (replacement.status !== "CANCELLED" && eventInRange(replacement, startMs, endMs))
-          out.push(replacement)
-      } else if (!excluded[Number(starts[o])]) {
-        var occurrence = occurrenceOf(master, starts[o])
-        if (eventInRange(occurrence, startMs, endMs)) out.push(occurrence)
+        include(replacement)
+      } else if (!excluded.has(identity)) {
+        include(occurrenceOf(master, starts[o]))
       }
     }
   }
   for (var overrideKey in overrides) {
-    var detached = overrides[overrideKey]
-    if (!usedOverrides[overrideKey] && detached.status !== "CANCELLED"
-        && eventInRange(detached, startMs, endMs)) out.push(detached)
+    if (!usedOverrides[overrideKey]) include(overrides[overrideKey])
   }
   out.sort(compareEvents)
   return out
@@ -703,13 +705,15 @@ export function veventLines(uid: string, sequence: number, stampMs: number, fiel
   return lines
 }
 
-export function editableEventLines(sequence: number, stampMs: number, fields: CheckedEventFields, allDay: boolean): string[] {
+export function editableEventLines(sequence: number, stampMs: number, fields: CheckedEventFields, allDay: boolean, keepTimes = false): string[] {
   var lines = ["DTSTAMP:" + icsUtc(stampMs), "SEQUENCE:" + sequence]
-  if (allDay === true)
-    lines.push("DTSTART;VALUE=DATE:" + icsDate(fields.start),
-      "DTEND;VALUE=DATE:" + icsDate(fields.end))
-  else
-    lines.push("DTSTART:" + icsUtc(fields.start), "DTEND:" + icsUtc(fields.end))
+  if (!keepTimes) {
+    if (allDay)
+      lines.push("DTSTART;VALUE=DATE:" + icsDate(fields.start),
+        "DTEND;VALUE=DATE:" + icsDate(fields.end))
+    else
+      lines.push("DTSTART:" + icsUtc(fields.start), "DTEND:" + icsUtc(fields.end))
+  }
   lines.push("SUMMARY:" + icsText(fields.title))
   if (fields.description !== "") lines.push("DESCRIPTION:" + icsText(fields.description))
   if (fields.location !== "") lines.push("LOCATION:" + icsText(fields.location))
@@ -1014,13 +1018,17 @@ export function updateEvent(fields: EventFields, existing: Partial<CalendarEvent
   var checked = validateEventFields(fields)
   if (!checked.ok) return checked
   var sequence = Math.max(0, Math.floor(Number(event.sequence) || 0)) + 1
-   var allDay = fields.allDay === undefined ? !!(event.start && event.start.allDay) : fields.allDay === true
+  var allDay = fields.allDay === undefined ? !!(event.start && event.start.allDay) : fields.allDay === true
   var stampMs = Number(nowMs) || Date.now()
   var original = String(event.calendarData || "")
+  var keepTimes = original !== "" && !!event.start && !allDay && !event.start.allDay
+    && event.start.ms === checked.start && (event.end?.ms ?? event.start.ms + 3600000) === checked.end
+  var replaced = ["DTSTAMP", "SEQUENCE", "SUMMARY", "DESCRIPTION", "LOCATION"]
+  if (!keepTimes) replaced.push("DTSTART", "DTEND", "DURATION")
   var rewritten = original === "" ? "" : Ics.rewriteEvent(original, uid,
-    editableEventLines(sequence, stampMs, checked, allDay),
-    ["DTSTAMP", "SEQUENCE", "DTSTART", "DTEND", "DURATION", "SUMMARY",
-      "DESCRIPTION", "LOCATION"])
+    editableEventLines(sequence, stampMs, checked, allDay, keepTimes), replaced)
+  if (keepTimes && !rewritten)
+    return { ok: false, error: "Could not identify a single event to update" }
   return {
     ok: true, uid: uid,
     ics: rewritten !== "" ? rewritten
@@ -1299,8 +1307,11 @@ export function eventHeight(event: CalendarEvent | null | undefined, day: DayBou
   if (!event || !event.start || event.start.allDay) return 0
   var start = Math.max(Number(event.start.ms), Number(day.startMs))
   var end = event.end ? Math.min(Number(event.end.ms), Number(day.endMs)) : start + 1800000
-  return Math.max(2,
-    (dayMinutes(end, day) - dayMinutes(start, day)) / 60 * Number(hourHeight))
+  // The grid draws a repeated hour only once. Keep the elapsed duration
+  // when the clock moves back during the meeting.
+  const top = dayMinutes(start, day)
+  const minutes = Math.max(dayMinutes(end, day) - top, (end - start) / 60000)
+  return Math.max(2, Math.min(minutes, 1440 - top) / 60 * Number(hourHeight))
 }
 
 // Where "now" sits in a day column, or -1 when it does not belong on the grid:

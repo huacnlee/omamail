@@ -64,6 +64,9 @@ export interface CalendarEvent {
   recurrenceLines?: string[];
   recurrenceIdMs?: number;
   excludedMs?: number[];
+  /** Unknown zone names distinguish written clocks from real instants. */
+  recurrenceIdZone?: string;
+  excludedZones?: Record<number, string>;
   meetLink?: string;
   sourceId?: string;
   href?: string;
