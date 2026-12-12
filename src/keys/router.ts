@@ -29,7 +29,7 @@ export const keyContext = computed<Keys.KeyContext>(() => {
   const report = keyReport();
   if (composeWindowFocused()) {
     return Keys.contextFor({ assistantEditing: report.assistantEditing, assistantCommands: report.assistantCommands,
-      composing: true });
+      recipientSuggestions: report.recipientSuggestions, composing: true });
   }
   return Keys.contextFor({
     ...report,
@@ -121,7 +121,7 @@ const SHELL_FIRST = new Set(["back", "help"]);
 /** Rows whose held key repeats (moving, scrolling). */
 const REPEATS = new Set([
   "cursorDown", "cursorUp", "scrollDown", "scrollUp", "calendarNext", "calendarPrevious",
-  "guestNext", "guestPrevious", "assistantCommandNext", "assistantCommandPrevious",
+  "guestNext", "guestPrevious", "recipientNext", "recipientPrevious", "assistantCommandNext", "assistantCommandPrevious",
   "calendarPreviousPeriod", "calendarNextPeriod", "nextMember", "previousMember",
 ]);
 
