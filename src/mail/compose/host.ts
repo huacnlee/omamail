@@ -63,6 +63,8 @@ export interface ComposeHost {
   ownAddressFor(accountId: string): string;
   /** The addresses it may send as. */
   aliasesFor(accountId: string): Alias[];
+  /** Gmail's last discovered addresses, without locally saved fallbacks. */
+  gmailAliasesFor?(accountId: string): Alias[];
   signatureFor(accountId: string): Signature;
   /** Every From row, optionally for one mailbox or excluding one mailbox. */
   identities(accountId?: string, excludeAccountId?: string): Promise<SendIdentity[]>;
@@ -89,7 +91,44 @@ interface RegistryAccount {
 
 let registry: RegistryAccount[] = [];
 let loaded: Promise<void> | null = null;
-const discoveredAliases = new Map<string, Alias[]>();
+const gmailAliasesTtlMs = 5 * 60 * 1000;
+const discoveredAliases = new Map<string, { aliases?: Alias[]; expiresAt: number; request?: Promise<void> }>();
+
+/** Discard both the aliases and any lookup started before a mailbox change. */
+export function forgetGmailAliases(accountId: string): void {
+  discoveredAliases.delete(accountId);
+}
+
+async function refreshGmailAliases(accountId: string): Promise<void> {
+  let cached = discoveredAliases.get(accountId);
+  if (!cached) {
+    cached = { expiresAt: 0 };
+    discoveredAliases.set(accountId, cached);
+  }
+  if (cached.expiresAt > Date.now()) return;
+  if (!cached.request) {
+    const entry = cached;
+    entry.request = call<unknown>("gmail.sendAs", { accountId })
+      .then((rows) => {
+        if (!Array.isArray(rows)) return;
+        const aliases = rows.filter((row): row is Alias => {
+          if (!row || typeof row !== "object") return false;
+          const item = row as Alias;
+          return typeof item.email === "string" && item.email.includes("@") && !/[\r\n\0]/.test(item.email);
+        });
+        if (aliases.length === 0) return;
+        entry.aliases = aliases;
+        entry.expiresAt = Date.now() + gmailAliasesTtlMs;
+      })
+      .catch(() => {
+        // Keep the last successful aliases if Gmail is temporarily unavailable.
+      })
+      .finally(() => {
+        entry.request = undefined;
+      });
+  }
+  await cached.request;
+}
 
 /** Reads the saved accounts (signatures, names) once; `refresh` reads again. */
 export function loadRegistry(refresh = false): Promise<void> {
@@ -180,9 +219,12 @@ export const defaultHost: ComposeHost = {
   ownAddressFor(accountId) {
     return str(account(accountId)?.email ?? entry(accountId)?.email);
   },
+  gmailAliasesFor(accountId) {
+    return discoveredAliases.get(accountId)?.aliases ?? [];
+  },
   aliasesFor(accountId) {
-    const live = discoveredAliases.get(accountId);
-    if (live) return live;
+    const live = this.gmailAliasesFor?.(accountId);
+    if (live?.length) return live;
     const saved = entry(accountId);
     const listed = Array.isArray(saved?.aliases) ? (saved!.aliases as Alias[]) : [];
     const own = this.ownAddressFor(accountId);
@@ -204,33 +246,14 @@ export const defaultHost: ComposeHost = {
     await loadRegistry();
     const accounts = accountsSource().filter((a) => (!accountId || a.id === accountId) && a.id !== excludeAccountId);
     const mailboxes = await Promise.all(accounts.map(async (a) => {
-      let aliases = this.aliasesFor(a.id);
-      if (clientFor(a.provider) === "gmail") {
-        try {
-          const rows = await call<unknown>("gmail.sendAs", { accountId: a.id });
-          if (Array.isArray(rows)) {
-            const usable = rows.filter((row): row is Alias => {
-              if (!row || typeof row !== "object") return false;
-              const item = row as Alias;
-              return typeof item.email === "string" && item.email.includes("@") && !/[\r\n\0]/.test(item.email);
-            });
-            if (usable.length > 0) {
-              discoveredAliases.set(a.id, usable);
-              aliases = usable;
-            }
-          }
-        } catch {
-          // Keep the mailbox address and any saved send-as settings available
-          // if Gmail cannot return its aliases at this moment.
-        }
-      }
+      if (clientFor(a.provider) === "gmail") await refreshGmailAliases(a.id);
       return {
         id: a.id,
         email: a.email,
         label: a.label,
         ready: true,
         canSend: true,
-        aliases,
+        aliases: this.aliasesFor(a.id),
       };
     }));
     const result = await call<{ identities?: SendIdentity[] }>("account.identities", { mailboxes });

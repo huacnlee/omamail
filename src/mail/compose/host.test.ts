@@ -5,6 +5,7 @@ import {
   composeRpc,
   defaultHost,
   draftRequest,
+  forgetGmailAliases,
   loadRegistry,
   setAccountsSource,
   setComposeRpc,
@@ -127,12 +128,17 @@ test("a mailbox's identity refresh does not wait for another Gmail mailbox", asy
 });
 
 
-test("Gmail keeps the last successful aliases while a refresh is pending or fails", async () => {
+test("Gmail shares lookups, reuses fresh aliases and keeps them if a later refresh fails", async () => {
   const { previousRpc, previousAccounts } = useTestGmailAccount();
+  const previousNow = Date.now;
+  let now = previousNow();
+  Date.now = () => now;
+  let requests = 0;
   let failAliasRequest = false;
   const pending = { rejectAliasRequest: null as (() => void) | null };
   setComposeRpc(gmailRpc((accountId) => {
     if (accountId !== "me@example.org") throw new Error("Unexpected account " + accountId);
+    requests++;
     if (failAliasRequest) {
       return new Promise<never>((_, reject) => {
         pending.rejectAliasRequest = () => reject(new Error("temporary API failure"));
@@ -143,17 +149,54 @@ test("Gmail keeps the last successful aliases while a refresh is pending or fail
 
   try {
     await loadRegistry(true);
+    const [all, one] = await Promise.all([defaultHost.identities(), defaultHost.identities("me@example.org")]);
+    expect(all).toEqual(one);
     await defaultHost.identities();
+    expect(requests).toBe(1);
+    now += 10 * 60 * 1000;
     failAliasRequest = true;
     const refreshing = defaultHost.identities();
     for (let i = 0; i < 20 && pending.rejectAliasRequest === null; i++) await new Promise((resolve) => setTimeout(resolve, 0));
     expect(defaultHost.aliasesFor("me@example.org").map((row) => row.email)).toEqual(["me@example.org", "sales@example.org"]);
+    expect(requests).toBe(2);
     pending.rejectAliasRequest?.();
     await refreshing;
     expect(defaultHost.aliasesFor("me@example.org").map((row) => row.email)).toEqual(["me@example.org", "sales@example.org"]);
   } finally {
+    Date.now = previousNow;
     await loadRegistry(true);
     setComposeRpc(previousRpc);
     setAccountsSource(previousAccounts);
+  }
+});
+
+test("an invalidated Gmail lookup cannot replace a mailbox's newer aliases", async () => {
+  const { previousRpc, previousAccounts } = useTestGmailAccount();
+  let signalStarted!: () => void;
+  let finishPrevious!: (aliases: Alias[]) => void;
+  const started = new Promise<void>((resolve) => { signalStarted = resolve; });
+  const previous = new Promise<Alias[]>((resolve) => { finishPrevious = resolve; });
+  const current = [sendAsAliases[0]!, { email: "support@example.org", displayName: "Support" }];
+  const accountId = "me@example.org";
+  let requests = 0;
+  setComposeRpc(gmailRpc(() => {
+    if (++requests > 1) return current;
+    signalStarted();
+    return previous;
+  }));
+
+  try {
+    await loadRegistry(true);
+    const oldLookup = defaultHost.identities(accountId);
+    await started;
+    forgetGmailAliases(accountId);
+    await defaultHost.identities(accountId);
+    finishPrevious(sendAsAliases);
+    await oldLookup;
+    expect(requests).toBe(2);
+    expect(defaultHost.aliasesFor(accountId)).toEqual(current);
+  } finally {
+    finishPrevious(sendAsAliases);
+    await restoreCompose(previousRpc, previousAccounts);
   }
 });

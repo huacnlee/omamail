@@ -20,7 +20,7 @@ import { registerCommand } from "../../keys/commands";
 import { dismissToast, toast } from "../../ui";
 import * as Draft from "../../mail/compose/draft";
 import type { Attachment, ComposeDraft, ComposeMode } from "../../mail/compose/draft";
-import { composeHost, loadRegistry, setAccountsSource, composeRpc, type PreparedMessage } from "../../mail/compose/host";
+import { composeHost, forgetGmailAliases, loadRegistry, setAccountsSource, composeRpc, type PreparedMessage } from "../../mail/compose/host";
 import * as Mailto from "../../mail/compose/mailto";
 import { normalizeDelay } from "../../mail/compose/outbox";
 import * as Recipients from "../../mail/compose/recipients";
@@ -95,7 +95,9 @@ const attachingSignal = signal(false);
 const identitiesSignal = signal<SendIdentity[]>([]);
 const identityRefreshes = new Map<string, Promise<void>>();
 const identityLoadingSignal = signal<string[]>([]);
-const sendsPreparing = new Set<string>();
+let updateReplyRouting: (() => void) | null = null;
+const gmailSenderSignedOut = computed(() => app.accounts().some((a) =>
+  a.id === draftSignal().accountId && a.provider === "gmail" && a.signedIn === false));
 const recoveryNoticeSignal = signal("");
 const exitDialogSignal = signal(false);
 const busySignal = signal(false);
@@ -140,10 +142,11 @@ export const compose = {
     return host.aliasesFor(d.accountId).map((alias) => ({ accountId: d.accountId, email: alias.email, displayName: alias.displayName ?? "" }));
   }),
   /** Sending waits for the mailbox's sender list and any forwarded originals. */
-  canSend: computed(() => openedSignal() && !identityLoadingSignal().includes(draftSignal().accountId) && !forwardLoadingSignal() && forwardErrorSignal() === "" && !attachingSignal() && draftSignal().fromEmail !== ""),
+  canSend: computed(() => openedSignal() && !gmailSenderSignedOut() && !identityLoadingSignal().includes(draftSignal().accountId) && !forwardLoadingSignal() && forwardErrorSignal() === "" && !attachingSignal() && draftSignal().fromEmail !== ""),
   /** Why Send is held for want of a sender, or "" (the other holds show their own state). */
   sendBlockedReason: computed(() => {
     if (!openedSignal()) return "";
+    if (gmailSenderSignedOut()) return "Sign in to send from this mailbox";
     if (identityLoadingSignal().includes(draftSignal().accountId)) return "Loading sender addresses";
     if (draftSignal().fromEmail !== "") return "";
     return app.accounts().length === 0 ? "Add a mailbox to send from" : "Choose a From address";
@@ -330,6 +333,7 @@ function clearCurrent(forgetAttachments: boolean) {
   const d = draftSignal();
   composeTextSerial++;
   forwardLoadSerial++;
+  updateReplyRouting = null;
   batch(() => {
     draftSignal.set(Draft.emptyDraft());
     forwardLoadingSignal.set(false);
@@ -476,7 +480,7 @@ async function reopenSavedDraft(accountId: string, messageId: string) {
 
 async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, accountId: string) {
   const key = draftSignal().draftKey;
-  const identitiesReady = refreshIdentities(accountId);
+  void refreshIdentities(accountId);
   let summary = reply.summary;
   let body = String(reply.body ?? "");
   let attachments = Array.isArray(reply.attachments) ? reply.attachments : [];
@@ -529,24 +533,26 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
   placeBody(summary, body);
   if (d.mode === "forward" && d.originalAttachments.length > 0) loadForwardAttachments();
   if (Draft.isReply(d.mode)) {
-    const initial = { to: d.to, cc: d.cc };
-    void identitiesReady.then(() => {
+    let generated = { to: d.to, cc: d.cc };
+    updateReplyRouting = () => {
       const current = draftSignal();
-      if (current.draftKey !== key || !openedSignal()) return;
+      if (current.draftKey !== key || current.accountId !== accountId || !openedSignal()) return;
       const fields = Recipients.replyFields(summary, current.mode, ownReplyAddresses(accountId));
       const replyRecipients = fields.outgoing && summary?.from
         ? [summary.from]
         : [...(summary?.to ?? []), ...(summary?.cc ?? [])];
       const next = { ...current, replyRecipients };
-      if (current.to === initial.to && current.cc === initial.cc) {
+      if (current.to === generated.to && current.cc === generated.cc) {
         next.to = committed(fields.to);
         next.cc = committed(fields.cc);
         next.ccVisible = next.ccVisible || fields.cc !== "";
+        generated = { to: next.to, cc: next.cc };
       }
       if (!current.fromWasChosen) next.fromEmail = "";
       draftSignal.set(next);
       ensureFrom();
-    });
+    };
+    if (!identityLoadingSignal().includes(accountId)) updateReplyRouting();
   }
 }
 
@@ -850,45 +856,35 @@ function latestQueue(): SendQueue | null {
 }
 
 /** Send (the button or Ctrl+Enter): checks, parks the draft for the undo window, queues it. */
-export async function send() {
-  if (!openedSignal()) return;
-  const refreshAccountId = draftSignal().accountId;
-  if (identityLoadingSignal().includes(refreshAccountId)) return;
-  const draftKey = draftSignal().draftKey;
-  if (sendsPreparing.has(draftKey)) return;
-  sendsPreparing.add(draftKey);
-  try {
-    if (!openedSignal() || draftSignal().draftKey !== draftKey || draftSignal().accountId !== refreshAccountId) return;
-    ensureFrom();
-    if (!compose.canSend()) return;
-    const d = draftSignal();
-    const values = Draft.fieldsForDraft(d);
-    const accountId = ownerOf({ accountId: d.accountId, draftId: d.sourceDraftId });
-    if (accountId === "") {
-      fail("This draft belongs to an unavailable account.");
-      return;
-    }
-    const hasFiles = values.attachments.some((f) => f && (f.data || f.path));
-    if (values.body.trim() === "" && !hasFiles) {
-      fail("Write something before sending");
-      return;
-    }
-    if (addressList(values.to) === "") {
-      fail("Add a recipient first");
-      return;
-    }
-    let fields: ReturnType<typeof composeFields>;
-    try {
-      fields = composeFields(values, accountId, false);
-    } catch (error) {
-      fail(String((error as Error).message));
-      return;
-    }
-    sendSequence += 1;
-    void queueSend(`send-${sendSession}-${sendSequence}`, fields, accountId);
-  } finally {
-    sendsPreparing.delete(draftKey);
+export function send() {
+  if (!openedSignal() || identityLoadingSignal().includes(draftSignal().accountId)) return;
+  ensureFrom();
+  if (!compose.canSend()) return;
+  const d = draftSignal();
+  const values = Draft.fieldsForDraft(d);
+  const accountId = ownerOf({ accountId: d.accountId, draftId: d.sourceDraftId });
+  if (accountId === "") {
+    fail("This draft belongs to an unavailable account.");
+    return;
   }
+  const hasFiles = values.attachments.some((f) => f && (f.data || f.path));
+  if (values.body.trim() === "" && !hasFiles) {
+    fail("Write something before sending");
+    return;
+  }
+  if (addressList(values.to) === "") {
+    fail("Add a recipient first");
+    return;
+  }
+  let fields: ReturnType<typeof composeFields>;
+  try {
+    fields = composeFields(values, accountId, false);
+  } catch (error) {
+    fail(String((error as Error).message));
+    return;
+  }
+  sendSequence += 1;
+  void queueSend(`send-${sendSession}-${sendSequence}`, fields, accountId);
 }
 
 /** Parks the draft and hands its message to the owning mailbox's outbox. */
@@ -1205,6 +1201,21 @@ export function refreshContacts() {
   contactBook.refresh();
 }
 
+/** Discard From choices and lookups from before a Gmail mailbox was removed or reconnected. */
+export function invalidateGmailIdentities(accountId: string, reconnecting = false) {
+  forgetGmailAliases(accountId);
+  for (const key of identityRefreshes.keys()) {
+    if (key === `account:${accountId}` || (key.startsWith("all-except:") && key !== `all-except:${accountId}`)) {
+      identityRefreshes.delete(key);
+    }
+  }
+  batch(() => {
+    identitiesSignal.set(identitiesSignal().filter((row) => row.accountId !== accountId));
+    identityLoadingSignal.set(identityLoadingSignal().filter((id) => id !== accountId));
+    if (reconnecting && openedSignal() && draftSignal().accountId === accountId) void refreshIdentities(accountId);
+  });
+}
+
 function refreshIdentities(accountId = "", excludeAccountId = ""): Promise<void> {
   const key = accountId !== "" ? `account:${accountId}` : `all-except:${excludeAccountId}`;
   const existing = identityRefreshes.get(key);
@@ -1214,6 +1225,7 @@ function refreshIdentities(accountId = "", excludeAccountId = ""): Promise<void>
   request = composeHost()
     .identities(accountId || undefined, excludeAccountId || undefined)
     .then((rows) => {
+      if (identityRefreshes.get(key) !== request) return;
       const draft = draftSignal();
       batch(() => {
         identitiesSignal.set(accountId === ""
@@ -1223,11 +1235,18 @@ function refreshIdentities(accountId = "", excludeAccountId = ""): Promise<void>
           : [...identitiesSignal().filter((row) => row.accountId !== accountId), ...rows]);
         if (accountId !== "" && openedSignal() && draft.accountId === accountId && !draft.fromWasChosen) draftSignal.set({ ...draft, fromEmail: "" });
       });
-      if (accountId !== "") ensureFrom();
+    }, () => {
+      // The host can still have discovered aliases if building the From list failed.
+    })
+    .then(() => {
+      if (accountId === "" || identityRefreshes.get(key) !== request) return;
+      if (draftSignal().accountId === accountId) updateReplyRouting?.();
+      ensureFrom();
     })
     .catch(() => {})
     .finally(() => {
-      if (identityRefreshes.get(key) === request) identityRefreshes.delete(key);
+      if (identityRefreshes.get(key) !== request) return;
+      identityRefreshes.delete(key);
       if (accountId !== "") identityLoadingSignal.set(identityLoadingSignal().filter((id) => id !== accountId));
     });
   identityRefreshes.set(key, request);

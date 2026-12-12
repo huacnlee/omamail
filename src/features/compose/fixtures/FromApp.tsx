@@ -9,7 +9,7 @@ import { setComposeHost, defaultHost, type Alias } from "../../../mail/compose/h
 import type { SendIdentity } from "../../../mail/compose/senders";
 import { Button, Toaster } from "../../../ui";
 import { compose, ComposeSurface, openCompose } from "..";
-import { send } from "../store";
+import { invalidateGmailIdentities, send } from "../store";
 import { syntheticOutbox } from "./syntheticBackend";
 export { syntheticOutbox };
 
@@ -35,7 +35,8 @@ const registryLoaded = signal(false);
 let releaseIdentities: (() => void) | null = null;
 const identitiesHeld = signal(false);
 const gmailAliasesHeld = signal(false);
-let releaseGmailAliases: (() => void) | null = null;
+const failGmailIdentities = signal(false);
+const gmailAliasLookups: (() => void)[] = [];
 
 setComposeHost({
   ...defaultHost,
@@ -47,11 +48,13 @@ setComposeHost({
     const selected = IDENTITIES.filter((row) => (!accountId || row.accountId === accountId) && row.accountId !== excludeAccountId);
     if (identitiesHeld() && !excludeAccountId) return new Promise<SendIdentity[]>((resolve) => (releaseIdentities = () => resolve(selected)));
     if (gmailAliasesHeld() && accountId === JANE.id && !excludeAccountId) {
-      return new Promise<SendIdentity[]>((resolve) => {
-        releaseGmailAliases = () => {
-          ALIASES[JANE.id] = [...ALIASES[JANE.id]!, SALES];
-          resolve([...selected, { accountId: JANE.id, ...SALES }]);
-        };
+      const shouldFail = failGmailIdentities();
+      return new Promise<SendIdentity[]>((resolve, reject) => {
+        gmailAliasLookups.push(() => {
+          if (!ALIASES[JANE.id]!.includes(SALES)) ALIASES[JANE.id] = [...ALIASES[JANE.id]!, SALES];
+          if (shouldFail) reject(new Error("Could not build the From list"));
+          else resolve([...selected, { accountId: JANE.id, ...SALES }]);
+        });
       });
     }
     return Promise.resolve(selected);
@@ -105,7 +108,9 @@ function Harness() {
         <Button testID="hold-identities" label="Hold identities" onPress={() => identitiesHeld.set(true)} />
         <Button testID="release-identities" label="Release identities" onPress={() => releaseIdentities?.()} />
         <Button testID="hold-gmail-aliases" label="Hold Gmail aliases" onPress={() => gmailAliasesHeld.set(true)} />
-        <Button testID="release-gmail-aliases" label="Release Gmail aliases" onPress={() => releaseGmailAliases?.()} />
+        <Button testID="release-gmail-aliases" label="Release Gmail aliases" onPress={() => gmailAliasLookups.shift()?.()} />
+        <Button testID="fail-gmail-identities" label="Fail the Gmail From list" onPress={() => failGmailIdentities.set(true)} />
+        <Button testID="reconnect-gmail" label="Reconnect Gmail" onPress={() => invalidateGmailIdentities(JANE.id, true)} />
         <Button testID="send-now" label="Send now" onPress={() => void send()} />
         <Button testID="new" label="New" onPress={() => openCompose()} />
         <Button testID="bare-overlay" label="Bare overlay" onPress={() => app.openOverlay("compose")} />

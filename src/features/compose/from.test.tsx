@@ -115,6 +115,34 @@ test("Send stays unavailable until the current mailbox's From list is ready", as
   assertGuarded(guard);
 });
 
+async function checkReplyAfterGmailReconnect(failFromList: boolean) {
+  const { app, guard } = await start();
+  await app.press("id:load-accounts");
+  await app.press("id:activate-jane");
+  await app.press("id:hold-gmail-aliases");
+  await app.press("id:reply-all-gmail");
+  await expectProbe(app, "send=false reason=Loading sender addresses");
+  await expectProbe(app, "cc=sales@example.org");
+  if (failFromList) await app.press("id:fail-gmail-identities");
+  await app.press("id:reconnect-gmail");
+  await app.press("id:release-gmail-aliases");
+  await expectProbe(app, "send=false reason=Loading sender addresses");
+  await app.press("id:send-now");
+  await expectProbe(app, "queued=0 pending=0");
+  await app.press("id:release-gmail-aliases");
+  await expectProbe(app, "from=sales@example.org acct=jane@example.com send=true");
+  await expectProbe(app, "to=ann@example.net,  cc=bob@example.net");
+  assertGuarded(guard);
+}
+
+test("reconnecting Gmail keeps an open reply blocked until From and Cc are refreshed", async () => {
+  await checkReplyAfterGmailReconnect(false);
+});
+
+test("a Gmail reply uses discovered aliases even if rebuilding the From list fails", async () => {
+  await checkReplyAfterGmailReconnect(true);
+});
+
 test("reply-all drops the sender's alias from Cc when Gmail aliases arrive", async () => {
   const { app, guard } = await start();
   await app.press("id:load-accounts");
