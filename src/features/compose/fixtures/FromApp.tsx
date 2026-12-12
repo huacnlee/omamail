@@ -38,6 +38,8 @@ const gmailAliasesHeld = signal(false);
 const failGmailIdentities = signal(false);
 const gmailAliasLookups: (() => void)[] = [];
 
+const savedRoute = signal("none");
+
 setComposeHost({
   ...defaultHost,
   providerFor: (id) => (id === SAM.id ? "imap" : "gmail"),
@@ -59,7 +61,11 @@ setComposeHost({
     }
     return Promise.resolve(selected);
   },
-  saveDraft: async () => ({}),
+  async saveDraft(accountId, payload) {
+    const { from, to, cc, body } = payload.fields;
+    savedRoute.set([accountId, from, to, cc, body].join("|"));
+    return {};
+  },
   attachment: async () => "",
 });
 
@@ -99,7 +105,7 @@ const original = {
 function Harness() {
   return (
     <View class="flex-1 bg-background gap-1">
-      <Text testID="probe">{`from=${compose.draft().fromEmail} acct=${compose.draft().accountId} send=${compose.canSend()} reason=${compose.sendBlockedReason()} to=${compose.draft().to} cc=${compose.draft().cc} subject=${compose.draft().subject} body=${compose.draft().body} queued=${syntheticOutbox().length} pending=${compose.sendPendingCount()}`}</Text>
+      <Text testID="probe">{`from=${compose.draft().fromEmail} acct=${compose.draft().accountId} send=${compose.canSend()} reason=${compose.sendBlockedReason()} to=${compose.draft().to} cc=${compose.draft().cc} subject=${compose.draft().subject} body=${compose.draft().body} queued=${syntheticOutbox().length} pending=${compose.sendPendingCount()} saved=${savedRoute()}`}</Text>
       <View class="flex-row flex-wrap gap-1">
         <Button testID="load-accounts" label="Load accounts" onPress={loadAccounts} />
         <Button testID="list-accounts" label="List accounts only" onPress={() => app.setAccounts([JANE, SAM])} />

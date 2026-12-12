@@ -236,3 +236,35 @@ test("an address the user chose is not replaced when the lists change", async ()
   await expectProbe(app, "from=team@example.org");
   assertGuarded(guard);
 });
+
+async function saveReplyDuringDiscovery(reconnect: boolean) {
+  const { app, guard } = await start();
+  await app.press("id:load-accounts");
+  await app.press("id:activate-jane");
+  await app.press("id:hold-gmail-aliases");
+  await app.press("id:reply-all-gmail");
+  await expectProbe(app, "cc=sales@example.org");
+  await app.type("id:compose-body", "Lunch");
+  await app.press("id:compose-back");
+  await app.press("id:compose-exit-save");
+  await expectProbe(app, "saved=none");
+  if (reconnect) await app.press("id:reconnect-gmail");
+  await app.press("id:release-gmail-aliases");
+  if (reconnect) {
+    await expectProbe(app, "send=false reason=Loading sender addresses");
+    await app.press("id:release-gmail-aliases");
+    await expectProbe(app, "to=ann@example.net,  cc=bob@example.net");
+    await app.press("id:compose-back");
+    await app.press("id:compose-exit-save");
+  }
+  await expectProbe(app, "saved=jane@example.com|sales@example.org|ann@example.net|bob@example.net|Lunch");
+  assertGuarded(guard);
+}
+
+test("saving Reply All during Gmail discovery uses the resolved route in the provider draft", async () => {
+  await saveReplyDuringDiscovery(false);
+});
+
+test("a detached reply recovered after reconnect resolves its route before retrying Save", async () => {
+  await saveReplyDuringDiscovery(true);
+});

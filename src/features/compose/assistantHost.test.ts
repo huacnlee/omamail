@@ -2,7 +2,7 @@
 // whose routing no longer matches the editor is refused.
 import { expect, test } from "nsh/test";
 import { composer, routingChanged } from "./assistantHost";
-import { compose, discard, openCompose, update } from "./store";
+import { compose, discard, invalidateGmailIdentities, openCompose, update } from "./store";
 import { app } from "../../app/store";
 import { composeHost, composeRpc, setComposeHost, setComposeRpc, type ComposeRpc } from "../../mail/compose/host";
 
@@ -61,8 +61,9 @@ async function proposalDuringTransition(transition: () => void) {
     openCompose({ accountId: account.id, to: "ann@example.net" });
     const envelope = composer.fields()!.envelope!;
     const pending = composer.sendProposal(envelope, "agent-delayed", "job");
+    const originalLookup = held.release;
     transition();
-    held.release?.();
+    originalLookup?.();
     const result = await pending;
     expect(result.ok).toBe(false);
     expect(result.error).toBe("The sender, recipients or quoted history changed. Edit the draft to send with your current choices.");
@@ -170,4 +171,8 @@ test("a proposal sends when compose is closed", async () => {
 
 test("a proposal sends while an unrelated draft stays open", async () => {
   await proposalWithoutMatchingEditor(true);
+});
+
+test("a proposal awaiting a superseded Gmail lookup cannot prepare or enqueue mail", async () => {
+  await proposalDuringTransition(() => invalidateGmailIdentities("jane@example.com", true));
 });

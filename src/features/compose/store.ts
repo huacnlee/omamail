@@ -95,7 +95,11 @@ const attachingSignal = signal(false);
 const identitiesSignal = signal<SendIdentity[]>([]);
 const identityRefreshes = new Map<string, Promise<void>>();
 const identityLoadingSignal = signal<string[]>([]);
-let updateReplyRouting: (() => void) | null = null;
+const identityVersions = new Map<string, number>();
+type ReplyRoute = (draft: ComposeDraft) => ComposeDraft;
+let resolveReply: ReplyRoute | null = null;
+// Keep reply context with an in-memory snapshot through a failed save or an interrupted editor.
+const detachedRoutes = new WeakMap<ComposeDraft, ReplyRoute>();
 const gmailSenderSignedOut = computed(() => app.accounts().some((a) =>
   a.id === draftSignal().accountId && a.provider === "gmail" && a.signedIn === false));
 const recoveryNoticeSignal = signal("");
@@ -333,7 +337,7 @@ function clearCurrent(forgetAttachments: boolean) {
   const d = draftSignal();
   composeTextSerial++;
   forwardLoadSerial++;
-  updateReplyRouting = null;
+  resolveReply = null;
   batch(() => {
     draftSignal.set(Draft.emptyDraft());
     forwardLoadingSignal.set(false);
@@ -534,9 +538,8 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
   if (d.mode === "forward" && d.originalAttachments.length > 0) loadForwardAttachments();
   if (Draft.isReply(d.mode)) {
     let generated = { to: d.to, cc: d.cc };
-    updateReplyRouting = () => {
-      const current = draftSignal();
-      if (current.draftKey !== key || current.accountId !== accountId || !openedSignal()) return;
+    resolveReply = (current) => {
+      if (current.draftKey !== key || current.accountId !== accountId) return current;
       const fields = Recipients.replyFields(summary, current.mode, ownReplyAddresses(accountId));
       const replyRecipients = fields.outgoing && summary?.from
         ? [summary.from]
@@ -548,11 +551,12 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
         next.ccVisible = next.ccVisible || fields.cc !== "";
         generated = { to: next.to, cc: next.cc };
       }
-      if (!current.fromWasChosen) next.fromEmail = "";
-      draftSignal.set(next);
-      ensureFrom();
+      if (!current.fromWasChosen) {
+        next.fromEmail = Senders.preferredSendAs(fromCandidates(accountId), replyRecipients)?.email ?? "";
+      }
+      return next;
     };
-    if (!identityLoadingSignal().includes(accountId)) updateReplyRouting();
+    if (!identityLoadingSignal().includes(accountId)) draftSignal.set(resolveReply(draftSignal()));
   }
 }
 
@@ -634,6 +638,7 @@ export function retryOriginalAttachments() {
 
 /** Reopens a stored draft (recovery, an undone send). */
 function restoreDraft(saved: ComposeDraft) {
+  resolveReply = detachedRoutes.get(saved) ?? null;
   const d = Draft.restore(saved);
   draftSignal.set(d);
   show();
@@ -723,6 +728,7 @@ export function saveAndLeave(force = false) {
     return;
   }
   const saved = Draft.snapshot(d);
+  if (resolveReply) detachedRoutes.set(saved, resolveReply);
   let revision = saveRecovery(saved);
   // Detach: close (or reopen what was held) without forgetting the files the save needs.
   clearCurrent(false);
@@ -735,7 +741,7 @@ export function saveAndLeave(force = false) {
     // close() cleared recovery; the record must hold this draft until the save lands.
     revision = saveRecovery(saved);
   }
-  saveProviderDraft(Draft.fieldsForDraft(saved)).then(
+  saveProviderDraft(saved).then(
     (result) => {
       owned(saved.draftAttachments);
       if (openedSignal() || parkedSignal().length > 0) scheduleRecovery();
@@ -792,8 +798,20 @@ function ownerOf(values: { accountId?: string; draftId?: string }): string {
   return owner;
 }
 
-async function saveProviderDraft(values: Draft.DraftFields): Promise<any> {
-  await waitForIdentityRefresh(String(values.accountId || draftSignal().accountId));
+async function saveProviderDraft(saved: ComposeDraft): Promise<any> {
+  const version = identityVersions.get(saved.accountId);
+  const pending = identityRefreshes.get(`account:${saved.accountId}`);
+  if (pending) {
+    await pending;
+    if (version !== identityVersions.get(saved.accountId)) throw new Error("The mailbox changed. Try saving again.");
+    // The editor may already hold another draft. Resolve only the detached copy.
+    const route = detachedRoutes.get(saved);
+    if (route) Object.assign(saved, route(saved));
+    else if (!saved.fromWasChosen) {
+      saved.fromEmail = Senders.preferredSendAs(fromCandidates(saved.accountId), saved.replyRecipients)?.email ?? saved.fromEmail;
+    }
+  }
+  const values = Draft.fieldsForDraft(saved);
   const accountId = ownerOf(values);
   if (accountId === "") throw new Error("The mailbox for this draft is unavailable");
   const fields = composeFields(values, accountId, true);
@@ -969,6 +987,7 @@ function restoreParkedDraft(sendId: string, oldest: boolean): boolean {
   if (!draft) return false;
   if (openedSignal()) {
     const displaced = Draft.snapshot(draftSignal());
+    if (resolveReply) detachedRoutes.set(displaced, resolveReply);
     if (interruptedSignal()) recoveryDraftsSignal.set([...recoveryDraftsSignal(), displaced]);
     else interruptedSignal.set(displaced);
   }
@@ -979,7 +998,7 @@ function restoreParkedDraft(sendId: string, oldest: boolean): boolean {
   // The draft that was open is saved to the provider so it is not lost behind this one.
   const interrupted = interruptedSignal();
   if (interrupted && Draft.meaningful(interrupted)) {
-    saveProviderDraft(Draft.fieldsForDraft(interrupted)).then(
+    saveProviderDraft(interrupted).then(
       () => {
         if (interruptedSignal() !== interrupted) return;
         owned(interrupted.draftAttachments);
@@ -1203,6 +1222,7 @@ export function refreshContacts() {
 
 /** Discard From choices and lookups from before a Gmail mailbox was removed or reconnected. */
 export function invalidateGmailIdentities(accountId: string, reconnecting = false) {
+  identityVersions.set(accountId, (identityVersions.get(accountId) ?? 0) + 1);
   forgetGmailAliases(accountId);
   for (const key of identityRefreshes.keys()) {
     if (key === `account:${accountId}` || (key.startsWith("all-except:") && key !== `all-except:${accountId}`)) {
@@ -1240,7 +1260,7 @@ function refreshIdentities(accountId = "", excludeAccountId = ""): Promise<void>
     })
     .then(() => {
       if (accountId === "" || identityRefreshes.get(key) !== request) return;
-      if (draftSignal().accountId === accountId) updateReplyRouting?.();
+      if (resolveReply && openedSignal() && draftSignal().accountId === accountId) draftSignal.set(resolveReply(draftSignal()));
       ensureFrom();
     })
     .catch(() => {})
@@ -1251,10 +1271,6 @@ function refreshIdentities(accountId = "", excludeAccountId = ""): Promise<void>
     });
   identityRefreshes.set(key, request);
   return request;
-}
-
-function waitForIdentityRefresh(accountId: string): Promise<void> {
-  return identityRefreshes.get(`account:${accountId}`) ?? Promise.resolve();
 }
 
 // -------------------------------------------------------------- recovery
@@ -1618,9 +1634,10 @@ export function beginProposalDraft(saved: unknown) {
 export async function sendProposalDraft(saved: unknown, sendId: string, stillCurrent?: () => boolean): Promise<{ ok: boolean; error?: string }> {
   const draft = Draft.restore(saved);
   if (parkedSignal().some((p) => p.sendId === sendId)) return { ok: true };
+  const version = identityVersions.get(draft.accountId);
   await refreshIdentities(draft.accountId);
   if (parkedSignal().some((p) => p.sendId === sendId)) return { ok: true };
-  if (stillCurrent && !stillCurrent()) return { ok: false, error: "The sender, recipients or quoted history changed. Edit the draft to send with your current choices." };
+  if (version !== identityVersions.get(draft.accountId) || (stillCurrent && !stillCurrent())) return { ok: false, error: "The sender, recipients or quoted history changed. Edit the draft to send with your current choices." };
   const values = Draft.fieldsForDraft(draft);
   const accountId = ownerOf({ accountId: draft.accountId, draftId: draft.sourceDraftId });
   if (accountId === "") return { ok: false, error: "This draft belongs to an unavailable account." };
