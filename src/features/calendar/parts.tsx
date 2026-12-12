@@ -25,18 +25,14 @@ export function isAllDay(event: CalendarEvent | null | undefined): boolean {
 }
 
 export function zoneSuffix(event: CalendarEvent | null): string {
-  if (event?.wall && event.end && event.start.resolved !== event.end.resolved) return " (estimated)";
-  return event?.start?.resolved === false ? " (" + event.start.tzid + ")" : "";
+  return event?.start?.resolved === false || event?.end?.resolved === false ? " (estimated)" : "";
 }
 
-// A mixed range has no single clock. Show the known instant in UTC and
-// name the unresolved zone alongside its original reading.
 export function originalRange(event: CalendarEvent | null): string {
-  if (!event?.end || event.wall?.start == null || event.wall.end == null
-      || event.start.resolved === event.end.resolved) return "";
-  const label = (ms: number, time: CalendarEvent["start"]) =>
-    dayOf(ms, true) + " · " + clockOf(ms, true) + (time.resolved ? " UTC" : " (" + time.tzid + ")");
-  return label(event.wall.start, event.start) + " – " + label(event.wall.end, event.end);
+  if (!event || !zoneSuffix(event)) return "";
+  const label = (time: CalendarEvent["start"]) =>
+    dayOf(time.ms, true) + " · " + clockOf(time.ms, true) + (time.resolved ? " UTC" : " (" + time.tzid + ")");
+  return label(event.start) + (event.end ? " – " + label(event.end) : "");
 }
 
 /** "09:30" for a timed event, "" for an all-day one. */

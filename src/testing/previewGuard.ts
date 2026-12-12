@@ -23,6 +23,7 @@ type StandIn = (...args: any[]) => unknown;
  * member added there must be added here, or the guard lets it through;
  * `node scripts/check-native-members.ts` fails until it is. */
 export const NATIVE_MEMBERS = [
+  "Backend.resolveTimeZone",
   "Backend.request",
   "Backend.sendAnalyticsBatch",
   "Backend.writeAnalyticsConsent",
@@ -83,6 +84,10 @@ export function guardNative(options: GuardOptions = {}): NativeGuard {
   for (const member of NATIVE_MEMBERS) {
     // Synchronous reads take a value, so the app's call stays synchronous
     // and is not counted: they change nothing and reach no account.
+    if (member === "Backend.resolveTimeZone") {
+      native[member] = null;
+      continue;
+    }
     if (member === "Backend.os") {
       native[member] = options.os ?? "macos";
       continue;

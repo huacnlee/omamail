@@ -3,6 +3,7 @@
 // and that nothing is written before the owner says so.
 import { expect, open, test } from "nsh/test";
 
+import { localTime } from "./composer";
 import { EVENT, TOMORROW, backend, openCalendar, today, writes, type Call } from "./testing/stub";
 
 test("the week lists the Google calendar's range and shows its event", async () => {
@@ -123,36 +124,34 @@ test("the keyboard reaches an event and opens it with Return or Space", async ()
   expect(writes(log)).toEqual([]);
 });
 
-for (const [date, times, start, end] of [
-  ["2026-11-05", ["DTSTART;TZID=Europe/Berlin:20261105T170012", "DTEND;TZID=Europe/Berlin:20261105T174534"], "17:00", "17:45"],
-  ["2026-11-05", ["DTSTART;TZID=Europe/Berlin:20261105T170012", "DTEND;TZID=Europe/Berlin:20261105T170034"], "17:00", "17:00"],
-  ["2026-11-01", ["DTSTART;TZID=Europe/Berlin:20261101T014500", "DTEND;TZID=Europe/Berlin:20261101T023000"], "01:45", "02:30"],
-  ["2026-11-05", ["DTSTART;TZID=Europe/Berlin:20261105T170000", "DTEND:20261105T174500Z"], "17:00", "17:45"],
-  ["2026-11-01", ["DTSTART;TZID=Europe/Berlin:20261101T014500", "DURATION:PT1H15M"], "01:45", "03:00"],
-  ["2026-11-01", ["DTSTART;TZID=Europe/Berlin:20261101T014500"], "01:45", "02:45"],
-  ["2026-03-29", ["DTSTART;TZID=Europe/Berlin:20260329T014500", "DTEND;TZID=Europe/Berlin:20260329T034500"], "01:45", "03:45"],
-  ["2026-03-08", ["DTSTART;TZID=Europe/Berlin:20260308T014500", "DTEND;TZID=Europe/Berlin:20260308T023000"], "01:45", ""],
+for (const [times, first, last] of [
+  [["DTSTART;TZID=Europe/Berlin:20261105T170012", "DTEND;TZID=Europe/Berlin:20261105T174534"], "11-05T16:00", "11-05T16:45"],
+  [["DTSTART;TZID=Europe/Berlin:20261105T170012", "DTEND;TZID=Europe/Berlin:20261105T170034"], "11-05T16:00", "11-05T16:00"],
+  [["DTSTART;TZID=Europe/Berlin:20261105T170000", "DTEND:20261105T174500Z"], "11-05T16:00", "11-05T17:45"],
+  [["DTSTART;TZID=America/Los_Angeles:20261101T014500", "DURATION:PT1H15M"], "11-01T08:45", "11-01T10:00"],
+  [["DTSTART;TZID=America/Los_Angeles:20261101T014500", "DURATION:PT30M"], "11-01T08:45", "11-01T09:15"],
+  [["DTSTART;TZID=America/Los_Angeles:20261101T014500"], "11-01T08:45", "11-01T09:45"],
+  [["DTSTART;TZID=Europe/Berlin:20260329T024500", "DTEND;TZID=Europe/Berlin:20260329T031500"], "03-29T01:45", "03-29T02:15"],
 ] as const) {
   test("renaming a CalDAV event keeps " + times.join(" and "), async () => {
     const log: Call[] = [];
     const body = ["<response><href>/work/call.ics</href><calendar-data>BEGIN:VCALENDAR",
       "BEGIN:VEVENT", "UID:call", "SUMMARY:Interview", ...times, "END:VEVENT", "END:VCALENDAR</calendar-data></response>"].join("\r\n");
     const modules = backend(log, [], body);
+    const start = new Date("2026-" + first + ":00Z");
+    const end = new Date("2026-" + last + ":00Z");
     const app = await open("./testing/CalDavHarness.tsx", { modules, width: 1100, height: 800,
-      clock: { time: new Date(date + "T12:00:00") }, localeSettings: { hourCycle: "h23" } });
+      clock: { time: start }, localeSettings: { hourCycle: "h23" } });
     await app.waitFor("id:calendar-view");
     await app.press("text:Week");
-    await app.waitFor("text:? Interview");
-    await app.press("text:? Interview");
+    await app.waitFor("text:Interview");
+    await app.press("text:Interview");
     await app.waitFor("id:event-date-text");
-    expect(app.texts().some(t => t.includes(start) && t.includes("(Europe/Berlin)"))).toBe(true);
-    const mixed = times[1]?.endsWith("Z");
-    if (mixed) expect(app.texts().some(t => t.includes("17:45 UTC"))).toBe(true);
+    expect(app.texts().some(t => t.includes(localTime(start)))).toBe(true);
     await app.press("id:event-edit");
     await app.waitFor("id:event-title-field");
-    if (mixed) expect(app.texts().some(t => t.includes("Estimated range") && t.includes("17:45 UTC"))).toBe(true);
-    expect(app.value("id:event-start-time-field")).toBe(start);
-    if (end) expect(app.value("id:event-end-time-field")).toBe(end);
+    expect(app.value("id:event-start-time-field")).toBe(localTime(start));
+    expect(app.value("id:event-end-time-field")).toBe(localTime(end));
     await app.type("id:event-title-field", "Renamed");
     expect(writes(log)).toEqual([]);
     await app.press("id:event-save-button");

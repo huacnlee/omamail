@@ -64,13 +64,9 @@ export interface CalendarEvent {
   recurrenceLines?: string[];
   recurrenceIdMs?: number;
   excludedMs?: number[];
-  /** Unconverted readings for placing a CalDAV event again after a zone change. */
-  wall?: {
-    start?: number;
-    end?: number;
-    recurrenceId?: CalendarMoment;
-    excluded?: Record<number, CalendarMoment>;
-  };
+  /** Unknown zone names distinguish written clocks from real instants. */
+  recurrenceIdZone?: string;
+  excludedZones?: Record<number, string>;
   meetLink?: string;
   sourceId?: string;
   href?: string;

@@ -290,7 +290,7 @@ export function recurrenceStarts(event: CalendarEvent | null | undefined, rangeS
       matches = yearDelta >= 0 && yearDelta % interval === 0 && monthMatch && yearDayMatch
     }
     var occurrenceMs = cursor.getTime()
-    if (zoned) {
+    if (zoned && matches) {
       occurrenceMs = Ics.timeInZone({
         year: cursor.getUTCFullYear(), month: cursor.getUTCMonth() + 1,
         day: cursor.getUTCDate(), hour: cursor.getUTCHours(),
@@ -302,55 +302,11 @@ export function recurrenceStarts(event: CalendarEvent | null | undefined, rangeS
       if (countLimit > 0 && count > countLimit) break
       if (!until || occurrenceMs <= until) out.push(occurrenceMs)
     }
-    if (until && occurrenceMs > until) break
+    if (matches && until && occurrenceMs > until) break
     if (utc) cursor.setUTCDate(cursor.getUTCDate() + 1)
     else cursor.setDate(cursor.getDate() + 1)
   }
   return out
-}
-
-// A wall clock stored in the UTC fields of a Date. Trying the next day's
-// offset first picks the later copy of a repeated hour. If that doesn't
-// read back correctly, the earlier offset also moves a skipped time forward.
-function localClock(wall: number): number {
-  const offset = new Date(wall + 86400000).getTimezoneOffset()
-  const local = wall + offset * 60000
-  if (new Date(local).getTimezoneOffset() === offset) return local
-  return wall + new Date(wall - 86400000).getTimezoneOffset() * 60000
-}
-
-export function placeEvent(event: CalendarEvent): CalendarEvent {
-  const { start, end, wall } = event
-  if (!wall && start?.resolved !== false && end?.resolved !== false) return event
-  const placed = { ...event }
-  if (wall?.recurrenceId) placed.recurrenceIdMs = localClock(wall.recurrenceId.ms)
-  const excluded = wall?.excluded
-  if (excluded && Array.isArray(event.excludedMs)) {
-    placed.excludedMs = event.excludedMs.map((ms, i) =>
-      excluded[i] ? localClock(excluded[i].ms) : ms)
-  }
-  if (!start || (start.resolved !== false && end?.resolved !== false)) return placed
-
-  // Keep the written pair for a cache opened on a different local clock.
-  const first = wall?.start ?? start.ms
-  const last = wall?.end ?? end?.ms
-  placed.wall = { ...wall, start: first, end: last }
-  const startMs = start.resolved === false ? localClock(first) : first
-  placed.start = { ...start, ms: startMs }
-  // A generated instance takes its identity from its own start. An override
-  // has an explicit RECURRENCE-ID, which can be in a different zone.
-  if (event.recurrenceRule && event.recurrenceIdMs && !event.source?.recurrenceId)
-    placed.recurrenceIdMs = startMs
-  if (end) {
-    // For mixed clocks the only span we have is the one as written.
-    // Keep that span too if a spring gap carried the start past the end.
-    const span = last > first ? last - first : 3600000
-    const startWall = startMs - new Date(startMs).getTimezoneOffset() * 60000
-    const endWall = start.resolved === false && end.resolved === false && last > startWall
-      ? last : startWall + span
-    placed.end = { ...end, ms: localClock(endWall) }
-  }
-  return placed
 }
 
 export function eventInRange(event: CalendarEvent | null | undefined, startMs: number, endMs: number): boolean {
@@ -374,8 +330,8 @@ export function occurrenceOf(event: CalendarEvent, startMs: number): CalendarEve
 
 // A placeholder and a UTC instant can have identical digits without
 // identifying the same occurrence. Only unresolved keys need a zone.
-function recurrenceKey(ms: number, time?: CalendarMoment): string {
-  return JSON.stringify([time?.resolved === false ? time.tzid : null, ms])
+function recurrenceKey(ms: number, zone?: string): string {
+  return JSON.stringify([zone, ms])
 }
 
 export function expandRecurringEvents(events: CalendarEvent[] | null | undefined, startMs: number, endMs: number): CalendarEvent[] {
@@ -387,18 +343,14 @@ export function expandRecurringEvents(events: CalendarEvent[] | null | undefined
     var item = values[i]
     if (!item) continue
     if (item.recurrenceIdMs) {
-      overrides[String(item.uid) + "\n" + recurrenceKey(item.recurrenceIdMs, item.wall?.recurrenceId)] = item
+      overrides[String(item.uid) + "\n" + recurrenceKey(item.recurrenceIdMs, item.recurrenceIdZone)] = item
     } else if (item.recurrenceRule) masters.push(item)
     else standalone.push(item)
   }
   var out: CalendarEvent[] = []
   var usedOverrides: { [key: string]: boolean } = {}
-  // Match each exception by its own parsed time. Local placement belongs
-  // after recurrence membership, but before filtering to the visible days.
   function include(event: CalendarEvent) {
-    if (event.status === "CANCELLED") return
-    var placed = placeEvent(event)
-    if (eventInRange(placed, startMs, endMs)) out.push(placed)
+    if (event.status !== "CANCELLED" && eventInRange(event, startMs, endMs)) out.push(event)
   }
   for (var s = 0; s < standalone.length; s++) include(standalone[s])
   for (var m = 0; m < masters.length; m++) {
@@ -406,10 +358,10 @@ export function expandRecurringEvents(events: CalendarEvent[] | null | undefined
     var excluded = new Set<string>()
     var exclusions = Array.isArray(master.excludedMs) ? master.excludedMs : []
     for (var x = 0; x < exclusions.length; x++)
-      excluded.add(recurrenceKey(exclusions[x], master.wall?.excluded?.[x]))
+      excluded.add(recurrenceKey(exclusions[x], master.excludedZones?.[x]))
     var starts = recurrenceStarts(master, startMs, endMs)
     for (var o = 0; o < starts.length; o++) {
-      var identity = recurrenceKey(starts[o], master.start)
+      var identity = recurrenceKey(starts[o], master.start.resolved === false ? master.start.tzid : undefined)
       var key = String(master.uid) + "\n" + identity
       var replacement = overrides[key]
       if (replacement) {
@@ -444,7 +396,7 @@ export function eventsFromCaldav(xml: string | null | undefined, sourceId?: stri
   }
   if (Number(rangeStart) && Number(rangeEnd))
     return expandRecurringEvents(out, Number(rangeStart), Number(rangeEnd))
-  out = out.filter(function(event) { return event.status !== "CANCELLED" }).map(placeEvent)
+  out = out.filter(function(event) { return event.status !== "CANCELLED" })
   out.sort(compareEvents)
   return out
 }
@@ -1355,8 +1307,11 @@ export function eventHeight(event: CalendarEvent | null | undefined, day: DayBou
   if (!event || !event.start || event.start.allDay) return 0
   var start = Math.max(Number(event.start.ms), Number(day.startMs))
   var end = event.end ? Math.min(Number(event.end.ms), Number(day.endMs)) : start + 1800000
-  return Math.max(2,
-    (dayMinutes(end, day) - dayMinutes(start, day)) / 60 * Number(hourHeight))
+  // The grid draws a repeated hour only once. Keep the elapsed duration
+  // when the clock moves back during the meeting.
+  const top = dayMinutes(start, day)
+  const minutes = Math.max(dayMinutes(end, day) - top, (end - start) / 60000)
+  return Math.max(2, Math.min(minutes, 1440 - top) / 60 * Number(hourHeight))
 }
 
 // Where "now" sits in a day column, or -1 when it does not belong on the grid:

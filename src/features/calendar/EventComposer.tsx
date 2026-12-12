@@ -11,7 +11,7 @@ import {
   enterRise, cx, TEXT, CLASS, RADIUS, FILL, sizedBox, touchUI } from "../../ui";
 import { composer, registerComposerKeys } from "./service";
 import { narrow } from "./layout";
-import { originalRange, zoneSuffix } from "./parts";
+import { originalRange } from "./parts";
 import { localTimeZone } from "./time";
 import type { ReminderMode } from "./composer";
 
@@ -63,9 +63,7 @@ function ComposerForm() {
     const event = composer.editingEvent();
     const original = originalRange(event);
     if (original) return "Estimated range. Sent as " + original + ". Time changes use local time.";
-    const zone = zoneSuffix(event);
-    return zone ? "Check the event time" + zone + ". Changes use local time."
-      : "Times shown in " + localTimeZone() + " (local time)";
+    return "Times shown in " + localTimeZone() + " (local time)";
   };
   let titleField: InputRef | undefined;
   effect(() => {

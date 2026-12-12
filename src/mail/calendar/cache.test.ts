@@ -53,12 +53,16 @@ test("test_calendar_cache.js", () => {
 
 });
 
-test("bad wall clocks cannot interrupt restoration of other cached meetings", () => {
+test("bad times cannot interrupt restoration of other cached meetings", () => {
   const valid = { uid: "call", sourceId: "work", start: { ms: 100 }, end: { ms: 200 } }
   const invalid = { valueOf: null, toString: null }
-  const bad = [{ start: invalid }, { end: invalid }, { recurrenceId: invalid }, { excluded: { 0: invalid } }]
-  const badZone = { ...valid, start: { ms: 100, resolved: false, tzid: invalid } }
-  const rows = [...bad.map(wall => ({ ...valid, wall })), badZone, valid] as CalendarEvent[]
+  const rows = [
+    { ...valid, start: { ms: invalid } },
+    { ...valid, end: { ms: invalid } },
+    { ...valid, start: { ms: 100, resolved: false, tzid: invalid } },
+    valid,
+  ] as CalendarEvent[]
   const store = cache.putRange(cache.emptyStore(), "me", 0, 1000, rows)
+  assert.deepStrictEqual(cache.load(JSON.stringify({ ...store, version: 3 })), cache.emptyStore())
   assert.deepStrictEqual(cache.eventsFor(cache.load(cache.serialize(store)), "me", 0, 1000, ["work"]), [valid])
 })

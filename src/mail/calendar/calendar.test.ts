@@ -256,7 +256,7 @@ test("test_calendar_feed.js", () => {
   assert.strictEqual(recurringEvents[0].sourceId, "work")
   assert.strictEqual(recurringEvents[0].href, "/cal/standup.ics")
 
-  const unresolvedRecurringXml = recurringXml
+  const ianaRecurringXml = recurringXml
     .replace([
       "BEGIN:VTIMEZONE\r\nTZID:Test/PlusTwo\r\n",
       "BEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0200\r\n",
@@ -264,12 +264,11 @@ test("test_calendar_feed.js", () => {
       "END:VTIMEZONE\r\n"
     ].join(""), "")
     .replace(/Test\/PlusTwo/g, "Europe/Stockholm")
-  const unresolvedRecurringEvents = feed.eventsFromCaldav(unresolvedRecurringXml, "work",
+  const ianaRecurringEvents = feed.eventsFromCaldav(ianaRecurringXml, "work",
     Date.UTC(2026, 7, 23), Date.UTC(2026, 8, 24))
-  assert.strictEqual(unresolvedRecurringEvents.length, 1)
-  assert.strictEqual(unresolvedRecurringEvents[0].start.ms, new Date(2026, 8, 18, 14).getTime(),
-    "the moved event keeps its written time on the calendar")
-  assert.strictEqual(unresolvedRecurringEvents[0].start.resolved, false)
+  assert.strictEqual(ianaRecurringEvents.length, 1)
+  assert.strictEqual(ianaRecurringEvents[0].start.ms, Date.UTC(2026, 8, 18, 12))
+  assert.strictEqual(ianaRecurringEvents[0].start.resolved, true)
 
   const utcRecurringXml = recurringXml
     .replace(/;TZID=Test\/PlusTwo/g, "")
@@ -835,13 +834,14 @@ test("the calendar and invitation agree when Exchange names the zone differently
     "BEGIN:VEVENT", "UID:call", "DTSTART;TZID=Europe/Berlin:20261105T170000",
     "DTEND;TZID=Europe/Berlin:20261105T174500", "END:VEVENT")
   const invite = ics.invitationFrom(feed.caldavResponses(xml)[0].data)
-  assert.strictEqual(invite.start.ms, Date.UTC(2026, 10, 5, 17))
-  assert.strictEqual(ics.formatWhen(invite), "Thu, Nov 5, 2026 · 17:00 – 17:45 (Europe/Berlin)")
+  const expected = Date.UTC(2026, 10, 5, 16)
+  assert.strictEqual(invite.start.ms, expected)
+  assert.strictEqual(invite.start.resolved, true)
+  assert.ok(ics.formatWhen(invite).includes(ics.clockOf(expected, false)))
   const event = feed.eventsFromCaldav(xml, "work")[0]
-  assert.strictEqual(event.start.resolved, false)
-  assert.strictEqual(event.start.ms, new Date(2026, 10, 5, 17).getTime())
-  assert.strictEqual(event.end.ms, new Date(2026, 10, 5, 17, 45).getTime())
-  const startMs = new Date(2026, 10, 5, 18).getTime()
+  assert.deepStrictEqual(event.start, invite.start)
+  assert.strictEqual(event.end.ms, expected + 2700000)
+  const startMs = expected + 3600000
   const moved = written(feed.updateEvent({ title: "Later", startMs, endMs: startMs + 2700000 }, event, 1))
   assert.ok(moved.ics.includes("DTSTART:" + feed.icsUtc(startMs)))
   assert.ok(!moved.ics.includes("DTSTART;TZID="))
@@ -866,86 +866,77 @@ test("an unresolved series counts written times and places exceptions on their o
     "BEGIN:VEVENT", "UID:call", "RECURRENCE-ID;TZID=Office:20261109T170000",
     "STATUS:CANCELLED", "END:VEVENT")
   const events = feed.eventsFromCaldav(xml, "work", Date.UTC(2026, 10, 1), Date.UTC(2026, 10, 12))
-  const at = (day: number) => new Date(2026, 10, day, 17).getTime()
+  const at = (day: number) => Date.UTC(2026, 10, day, 17)
   assert.deepStrictEqual(events.map(e => e.start.ms), [at(5), Date.UTC(2026, 10, 8, 19), at(10)])
   assert.strictEqual(events[1].recurrenceIdMs, at(8))
   assert.deepStrictEqual(events[0].excludedMs, [at(6), at(7), Date.UTC(2026, 10, 10, 17), at(5)])
 
-  const oldOverride = { ...events[1], wall: undefined, recurrenceIdMs: Date.UTC(2026, 10, 8, 17) }
   const from = Date.UTC(2026, 10, 8), to = Date.UTC(2026, 10, 9)
-  const store = cache.putRange(cache.emptyStore(), "me", from, to, [oldOverride])
+  const store = cache.putRange(cache.emptyStore(), "me", from, to, [events[1]])
   assert.deepStrictEqual(cache.eventsFor(cache.load(cache.serialize(store)), "me", from, to, ["work"]), [events[1]])
 })
 
-test("a UTC UNTIL includes the last written start in every viewer zone and after cache restore", () => {
+test("a UTC UNTIL includes the last Berlin start in every viewer zone and after cache restore", () => {
   const xml = reportFor("BEGIN:VEVENT", "UID:call", "DTSTART;TZID=Europe/Berlin:20261105T170000",
-    "DURATION:PT45M", "RRULE:FREQ=DAILY;UNTIL=20261106T170000Z", "END:VEVENT")
+    "DURATION:PT45M", "RRULE:FREQ=DAILY;UNTIL=20261106T160000Z", "END:VEVENT")
   const from = Date.UTC(2026, 10, 4), to = Date.UTC(2026, 10, 8)
   const events = feed.eventsFromCaldav(xml, "work", from, to)
-  assert.deepStrictEqual(events.map(e => e.start.ms), [5, 6].map(day => new Date(2026, 10, day, 17).getTime()))
+  assert.deepStrictEqual(events.map(e => e.start.ms), [5, 6].map(day => Date.UTC(2026, 10, day, 16)))
   const last = events[1].start.ms
   const narrow = feed.eventsFromCaldav(xml, "work", last, last + 60000)
   assert.deepStrictEqual(narrow, [events[1]])
-  assert.strictEqual(feed.eventsFromCaldav(xml.replace("06T170000Z", "06T165959Z"), "work", from, to).length, 1)
-
-  // Restore both a pre-fix cache and a cache written in Madrid (UTC+1).
-  for (const offset of [0, 1]) {
-    const cached = events.map((event, i) => {
-      const ms = Date.UTC(2026, 10, i + 5, 17 - offset)
-      return { ...event, wall: offset ? event.wall : undefined, recurrenceIdMs: ms,
-        start: { ...event.start, ms }, end: { ...event.end, ms: ms + 2700000 } }
-    })
-    const store = cache.putRange(cache.emptyStore(), "me", from, to, cached)
-    const restored = cache.load(cache.serialize(store))
-    assert.deepStrictEqual(cache.eventsFor(restored, "me", from, to, ["work"]), events)
-    assert.deepStrictEqual(cache.eventsFor(restored, "me", last, last + 60000, ["work"]), narrow)
-  }
+  assert.strictEqual(feed.eventsFromCaldav(xml.replace("06T160000Z", "06T155959Z"), "work", from, to).length, 1)
+  const store = cache.putRange(cache.emptyStore(), "me", from, to, events)
+  const restored = cache.load(cache.serialize(store))
+  assert.deepStrictEqual(cache.eventsFor(restored, "me", from, to, ["work"]), events)
+  assert.deepStrictEqual(cache.eventsFor(restored, "me", last, last + 60000, ["work"]), narrow)
 })
 
-test("daily events keep their clock and length across the autumn transition", () => {
-  const xml = reportFor("BEGIN:VEVENT", "UID:call", "DTSTART;TZID=Office:20261031T014500",
-    "DURATION:PT1H15M", "RRULE:FREQ=DAILY;COUNT=3", "END:VEVENT")
-  const events = feed.eventsFromCaldav(xml, "work", Date.UTC(2026, 9, 30), Date.UTC(2026, 10, 4))
-  assert.strictEqual(events.length, 3)
-  for (const event of events) {
-    assert.strictEqual(feed.timeRangeLabel(event.start.ms, event.end.ms, "h23"), "01:45–03:00")
-    assert.strictEqual(event.end.ms - event.start.ms, 75 * 60000)
-  }
+test("each recurrence and exception uses its own zone on its own date", () => {
+  const xml = reportFor(
+    "BEGIN:VEVENT", "UID:call", "DTSTART;TZID=Europe/Berlin:20261024T170000",
+    "DURATION:PT45M", "RRULE:FREQ=DAILY;COUNT=5", "EXDATE;TZID=Asia/Kolkata:20261026T213000",
+    "EXDATE:20261028T160000Z", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:call", "RECURRENCE-ID;TZID=America/Los_Angeles:20261027T090000",
+    "DTSTART:20261027T190000Z", "END:VEVENT")
+  const events = feed.eventsFromCaldav(xml, "work", Date.UTC(2026, 9, 23), Date.UTC(2026, 9, 30))
+  assert.deepStrictEqual(events.map(e => e.start.ms),
+    [Date.UTC(2026, 9, 24, 15), Date.UTC(2026, 9, 25, 16), Date.UTC(2026, 9, 27, 19)])
+  assert.strictEqual(events[2].recurrenceIdMs, Date.UTC(2026, 9, 27, 16))
 })
 
-// Run with TZ=America/Los_Angeles and Europe/Madrid to cover both clocks' transitions.
-test("unresolved ranges stay ordered on the grid through skipped and repeated hours", () => {
-  for (const [day, start, end] of [
-    ["20260308", "014500", "023000"], ["20260308", "024500", "031500"],
-    ["20260329", "024500", "031500"], ["20261025", "024500", "033000"],
-    ["20261101", "014500", "023000"], ["20261101", "014500", "030000"],
-    ["20261101", "014500", ""], ["20261101", "010000", "014500"],
-  ]) {
-    const event = feed.eventsFromCaldav(reportFor("BEGIN:VEVENT", "UID:call", "DTSTART;TZID=Office:" + day + "T" + start,
-      ...(end ? ["DTEND;TZID=Office:" + day + "T" + end] : []), "END:VEVENT"))[0]
-    const date = new Date(event.start.ms)
-    const bounds = feed.weekDays(event.start.ms, date.getDay())[0]
-    const height = feed.eventHeight(event, bounds, 60)
-    assert.ok(height >= 30, day + " " + start + " to " + end)
-    if (end) assert.ok(event.end.ms > event.start.ms)
-    else assert.strictEqual(height, 30)
-    if (day === "20261101" && end) {
-      const minutes = end === "030000" ? 75 : 45
-      assert.strictEqual(height, minutes)
-      assert.strictEqual(event.end.ms - event.start.ms, minutes * 60000)
-    }
-  }
+test("a supplied rule takes precedence over an IANA name", () => {
+  const event = feed.eventsFromCaldav(reportFor(
+    "BEGIN:VTIMEZONE", "TZID:Europe/Berlin", "BEGIN:STANDARD", "DTSTART:19700101T000000",
+    "TZOFFSETFROM:+0300", "TZOFFSETTO:+0300", "END:STANDARD", "END:VTIMEZONE",
+    "BEGIN:VEVENT", "UID:call", "DTSTART;TZID=Europe/Berlin:20261105T170000", "END:VEVENT"))[0]
+  assert.strictEqual(event.start.ms, Date.UTC(2026, 10, 5, 14))
+  assert.strictEqual(event.end, null)
 })
 
-test("mixed UTC and unresolved endpoints keep an editable span in either order", () => {
-  for (const [times, minutes] of [
-    [["DTSTART;TZID=Office:20261105T170000", "DTEND:20261105T174500Z"], 45],
-    [["DTSTART:20261105T170000Z", "DTEND;TZID=Office:20261105T174500"], 45],
-    [["DTSTART;TZID=Office:20261105T170000", "DTEND:20261105T164500Z"], 60],
+test("skipped and repeated hours keep a positive span and the original time lines", () => {
+  for (const [zone, day, start, end, minutes] of [
+    ["America/Los_Angeles", "20260308", "014500", "023000", 45],
+    ["America/Los_Angeles", "20260308", "024500", "031500", 30],
+    ["Europe/Berlin", "20260329", "024500", "031500", 30],
+    ["Europe/Berlin", "20261025", "024500", "033000", 105],
+    ["America/Los_Angeles", "20261101", "014500", "023000", 105],
   ] as const) {
-    const event = feed.eventsFromCaldav(reportFor("BEGIN:VEVENT", "UID:call", ...times, "END:VEVENT"))[0]
+    const lines = ["DTSTART;TZID=" + zone + ":" + day + "T" + start, "DTEND;TZID=" + zone + ":" + day + "T" + end]
+    const event = feed.eventsFromCaldav(reportFor("BEGIN:VEVENT", "UID:call", ...lines, "END:VEVENT"))[0]
     assert.strictEqual(event.end.ms - event.start.ms, minutes * 60000)
     const saved = written(feed.updateEvent({ title: "Renamed", startMs: event.start.ms, endMs: event.end.ms }, event, 1))
-    assert.ok(saved.ics.includes(times.join("\r\n")))
+    assert.ok(saved.ics.includes(lines.join("\r\n")))
+  }
+})
+
+test("a repeated hour does not collapse the meeting on the grid", () => {
+  for (const duration of ["PT30M", "PT1H15M", ""]) {
+    const event = feed.eventsFromCaldav(reportFor("BEGIN:VEVENT", "UID:call",
+      "DTSTART;TZID=America/Los_Angeles:20261101T014500",
+      ...(duration ? ["DURATION:" + duration] : []), "END:VEVENT"))[0]
+    const date = new Date(event.start.ms)
+    const day = feed.weekDays(event.start.ms, date.getDay())[0]
+    assert.strictEqual(feed.eventHeight(event, day, 60), duration === "PT1H15M" ? 75 : 30)
   }
 })

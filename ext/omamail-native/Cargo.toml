@@ -11,6 +11,8 @@ publish = false
 [workspace]
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+chrono-tz = "0.10"
 omamail = { path = "../../core" }
 nsh-core = "0.9.0"
 serde_json = "1"
