@@ -34,7 +34,7 @@ setComposeRpc({
     if (method === "contacts.google") return { contacts: [] } as any;
     if (method === "contacts.dav") return { enabled: false } as any;
     if (method === "message.compose") syntheticComposed.set(params.fields ?? null);
-    if (method === "message.compose") return { raw: "UkFX", draftId: String(params.fields?.draftId || "") } as any;
+    if (method === "message.compose") return { raw: "UkFX", fields: params.fields, draftId: String(params.fields?.draftId || "") } as any;
     if (method === "outbox.enqueue") {
       const entry = { id: String(params.sendId), state: "queued", queuedAt: Date.now(), dueAt: Date.now() + 10_000 };
       syntheticOutbox.set([...syntheticOutbox(), { accountId: String(params.accountId || ""), sendId: entry.id }]);
