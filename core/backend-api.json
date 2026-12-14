@@ -204,6 +204,7 @@
     "m365.untrash",
     "m365.send",
     "m365.saveDraft",
+    "m365.createReply",
     "m365.deleteDraft",
     "m365.sendAs",
     "m365.invalidate",
@@ -1593,6 +1594,19 @@
       }
     },
     {
+      "name": "Microsoft 365 creates a reply draft only by a Graph message id",
+      "method": "m365.createReply",
+      "params": {
+        "accountId": "m365:sender@example.org",
+        "id": "1:Drafts",
+        "raw": "UkFX"
+      },
+      "errorCode": -32602,
+      "equals": {
+        "message": "Invalid params"
+      }
+    },
+    {
       "name": "Microsoft 365 deletes a draft only by an id of its own",
       "method": "m365.deleteDraft",
       "params": {
@@ -1748,10 +1762,12 @@
   ],
   "unreleased": {
     "methods": [
+      "m365.createReply",
       "gmail.threadDrafts",
       "contacts.dav"
     ],
     "cases": [
+      "Microsoft 365 creates a reply draft only by a Graph message id",
       "IMAP message reads expire legacy UIDs before opening a mailbox",
       "Mailbox server calendars refuse a plain-http address before any request",
       "Mailbox server calendars sign in only as a registered mailbox",

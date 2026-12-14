@@ -7,7 +7,7 @@
 //! - Reads are repeated after 429, 503 and 504 (twice, after the `Retry-After` wait, never longer than
 //!   `MAX_RETRY_WAIT`: asking sooner is what a throttle punishes). Writes only after 429, which
 //!   Microsoft sends instead of acting; a 5xx or a lost connection after the bytes went out is an
-//!   unknown outcome and is not repeated. A 401 is repeated once with a fresh token.
+//!   unknown outcome and is not repeated. A 401 can refresh the token once, except for a one-attempt reply draft.
 //! - Every request, with its waits for a slot, a token and (after a 401) the refresh lane, has a clock
 //!   of its own: 20 seconds, and a message body (up to 24 MiB) 60, since 20 is a `m365_timeout` on a
 //!   slow link before those bytes arrive. A message uploaded whole (a send, a draft) gets a second
@@ -92,6 +92,8 @@ pub(super) struct Reply {
 pub(super) enum Mode {
     Read,
     Write,
+    Send,
+    /// A native reply draft is never submitted twice, even on a 401.
     Once,
 }
 
@@ -519,12 +521,15 @@ impl Graph {
                 {
                     return Err(before_send("m365_timeout"));
                 }
+                if mode == Mode::Once {
+                    return Err(fault(&reply));
+                }
                 continue;
             }
             let repeatable = match mode {
                 Mode::Read => matches!(reply.status, 429 | 503 | 504),
                 Mode::Write => reply.status == 429,
-                Mode::Once => false,
+                Mode::Send | Mode::Once => false,
             };
             if repeatable && repeats < MAX_RETRIES {
                 let wait = reply

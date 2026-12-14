@@ -303,18 +303,18 @@ impl Graph {
         .map_err(|fault| fault.code)
     }
 
-    /// `POST /me/<what>` with the whole MIME message as base64 text, the one way Graph takes one, on
+    /// Post the whole MIME message as base64 text to a Graph path on
     /// a clock that grows with its size up to `budget`.
     async fn post_mime(
         &self,
-        what: &str,
+        path: &[&str],
         mode: Mode,
         mime: &[u8],
         ceiling: usize,
         budget: Duration,
     ) -> Result<Reply, Fault> {
         let text = base64::engine::general_purpose::STANDARD.encode(mime);
-        let url = url(&["me", what], &[]).map_err(|code| Fault {
+        let url = url(path, &[]).map_err(|code| Fault {
             code,
             status: 0,
             sent: false,
@@ -333,11 +333,41 @@ impl Graph {
         budget: Duration,
     ) -> Result<Option<String>, Fault> {
         let reply = self
-            .post_mime("messages", Mode::Write, mime, MAX_JSON, budget)
+            .post_mime(&["me", "messages"], Mode::Write, mime, MAX_JSON, budget)
             .await?;
         let id = serde_json::from_slice::<Value>(&reply.body)
             .ok()
             .and_then(|value| value["id"].as_str().and_then(|id| ids::encode(id).ok()));
+        Ok(id)
+    }
+
+    /// Graph creates a draft in the original message's conversation. Return only a distinct,
+    /// immutable draft id. A successful response without that id leaves the outcome unconfirmed.
+    pub(super) async fn create_reply(
+        &self,
+        original: &str,
+        mime: &[u8],
+        budget: Duration,
+    ) -> Result<Option<String>, Fault> {
+        let reply = self
+            .post_mime(
+                &["me", "messages", original, "createReply"],
+                Mode::Once,
+                mime,
+                MAX_JSON,
+                budget,
+            )
+            .await?;
+        if reply.status != 201 {
+            return Ok(None);
+        }
+        let id = serde_json::from_slice::<Value>(&reply.body)
+            .ok()
+            .filter(|message| message["isDraft"] == true)
+            .and_then(|message| {
+                let id = message["id"].as_str().filter(|id| *id != original)?;
+                ids::encode(id).ok()
+            });
         Ok(id)
     }
 
@@ -372,7 +402,7 @@ impl Graph {
     /// proves about the message is `send`'s decision.
     pub(super) async fn send_mail(&self, mime: &[u8], budget: Duration) -> Result<(), Fault> {
         let reply = self
-            .post_mime("sendMail", Mode::Once, mime, 0, budget)
+            .post_mime(&["me", "sendMail"], Mode::Send, mime, 0, budget)
             .await?;
         if reply.status == 202 {
             Ok(())

@@ -27,6 +27,134 @@ fn writes(world: &World) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn native_reply_is_saved_in_the_original_conversation_without_sending() {
+    isolated!();
+    let world = World::new().await;
+    inbox(&world, 1);
+    let original = super::gid(1);
+    let path = format!("/v1.0/me/messages/{original}/createReply");
+    let raw = URL_SAFE_NO_PAD.encode(mime());
+    let saved = ok!(world, "m365.createReply", {"id": oid(1), "raw": raw});
+    assert_eq!(writes(&world), [format!("POST {path}")]);
+    let create = &world.fake.graph()[0];
+    assert_eq!(create.header("content-type"), Some("text/plain"));
+    assert_eq!(create.header("prefer"), Some("IdType=\"ImmutableId\""));
+    assert_eq!(STANDARD.decode(&create.body).unwrap(), mime());
+
+    let inbox = ok!(world, "m365.list", {"query": "role:inbox", "limit": 10});
+    let drafts = ok!(world, "m365.list", {"query": "role:drafts", "limit": 10});
+    let parent = &inbox["rows"][0];
+    let draft = &drafts["rows"][0];
+    let read = ok!(world, "m365.read", {"id": oid(1), "full": true});
+    assert_eq!(read["providerConversationId"], "fixture-conversation");
+    // The fake includes all fields, but Graph only returns the ones we select.
+    let requests = world.fake.graph();
+    for path in [
+        format!("/v1.0/me/messages/{original}"),
+        "/v1.0/me/mailFolders/drafts/messages".into(),
+    ] {
+        let request = requests.iter().find(|r| r.path == path).unwrap();
+        assert!(
+            request
+                .param("$select")
+                .unwrap()
+                .split(',')
+                .any(|s| s == "conversationId")
+        );
+    }
+    assert_eq!(parent["id"], oid(1));
+    assert_eq!(draft["id"], saved["id"]);
+    assert_ne!(draft["id"], parent["id"]);
+    assert_eq!(draft["providerConversationId"], "fixture-conversation");
+    assert_eq!(
+        draft["providerConversationId"],
+        parent["providerConversationId"]
+    );
+    assert!(
+        draft["labelIds"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("DRAFT"))
+    );
+    assert!(world.fake.state().sent.is_empty());
+
+    ok!(world, "m365.deleteDraft", {"id": saved["id"]});
+    assert_eq!(world.fake.state().msgs.len(), 1);
+    assert_eq!(world.fake.state().msg(1).id, original);
+}
+
+#[tokio::test]
+async fn native_reply_refuses_foreign_ids_and_never_replays_an_uncertain_write() {
+    isolated!();
+    let world = World::new().await;
+    inbox(&world, 1);
+    world.warm_token().await;
+    let raw = URL_SAFE_NO_PAD.encode(mime());
+    assert_eq!(
+        err!(world, "m365.createReply", {"id": "1:Inbox", "raw": raw}),
+        "invalid_params"
+    );
+    assert!(world.fake.graph().is_empty());
+
+    // The authenticated /me mailbox does not own this otherwise valid id.
+    assert_eq!(
+        err!(world, "m365.createReply", {"id": oid(99), "raw": raw}),
+        "m365_message_not_found"
+    );
+    assert_eq!(world.fake.state().msgs.len(), 1);
+
+    world.deadlines(300, 2000);
+    for response in [
+        || Resp::status(503).with("Retry-After", "1"),
+        || Resp::Stall,
+        || Resp::status(201),
+        || Resp::UnfinishedBody(201, false),
+        || Resp::json(201, json!({"id": super::gid(1), "isDraft": true})),
+        || Resp::json(201, json!({"id": super::gid(2), "isDraft": false})),
+        || Resp::json(200, json!({"id": super::gid(2), "isDraft": true})),
+    ] {
+        world
+            .fake
+            .hook(move |req| req.path.ends_with("/createReply").then(response));
+        let before = writes(&world).len();
+        assert_eq!(
+            err!(world, "m365.createReply", {"id": oid(1), "raw": raw}),
+            "m365_draft_unconfirmed"
+        );
+        assert_eq!(
+            writes(&world)[before..],
+            [format!(
+                "POST /v1.0/me/messages/{}/createReply",
+                super::gid(1)
+            )]
+        );
+    }
+    assert!(world.fake.state().sent.is_empty());
+}
+
+#[tokio::test]
+async fn a_reply_is_not_posted_again_after_a_token_refusal_or_throttling() {
+    isolated!();
+    let world = World::new().await;
+    inbox(&world, 1);
+    let raw = URL_SAFE_NO_PAD.encode(mime());
+    for (status, error) in [(401, "m365_auth_failed"), (429, "m365_throttled")] {
+        world.fake.hook(move |req| {
+            req.path
+                .ends_with("/createReply")
+                .then(|| Resp::status(status))
+        });
+        let before = writes(&world).len();
+        assert_eq!(
+            err!(world, "m365.createReply", {"id": oid(1), "raw": raw}),
+            error
+        );
+        assert_eq!(writes(&world).len() - before, 1, "HTTP {status}");
+    }
+    assert!(world.fake.state().sent.is_empty());
+}
+
+#[tokio::test]
 async fn a_draft_is_saved_as_mime_and_the_copy_it_replaces_goes_only_once_it_exists() {
     isolated!();
     let world = World::new().await;

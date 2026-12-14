@@ -201,6 +201,7 @@ pub const ALL: &[&str] = &[
     "m365.untrash",
     "m365.send",
     "m365.saveDraft",
+    "m365.createReply",
     "m365.deleteDraft",
     "m365.sendAs",
     "m365.invalidate",

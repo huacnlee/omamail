@@ -139,6 +139,7 @@ type Hook = Arc<dyn Fn(&Req) -> Option<Resp> + Send + Sync>;
 pub(super) struct Msg {
     pub id: String,
     pub folder: Role,
+    pub conversation: String,
     pub subject: String,
     pub read: bool,
     pub flagged: bool,
@@ -179,6 +180,7 @@ impl State {
         self.msgs.push(Msg {
             id: gid(n),
             folder,
+            conversation: "fixture-conversation".into(),
             subject: subject.into(),
             read: false,
             flagged: false,
@@ -200,6 +202,7 @@ impl State {
         let n: i64 = m.id[8..12].parse().unwrap();
         json!({
             "id": m.id, "parentFolderId": Self::folder_id(m.folder),
+            "conversationId": m.conversation,
             "internetMessageId": format!("<m{n}@example.org>"), "subject": m.subject,
             "from": {"emailAddress": {"name": "Bob", "address": "bob@example.org"}},
             "toRecipients": [{"emailAddress": {"name": "Alice", "address": ADDRESS}}],
@@ -313,19 +316,23 @@ impl State {
                 m.folder = role;
                 Resp::json(201, json!({"id": m.id}))
             }
-            ("POST", ["messages"]) => {
+            ("POST", ["messages"] | ["messages", _, "createReply"]) => {
+                let conversation = if let ["messages", id, "createReply"] = segments.as_slice() {
+                    let Some(parent) = self.msgs.iter().find(|message| message.id == *id) else {
+                        return missing();
+                    };
+                    parent.conversation.clone()
+                } else {
+                    "new-conversation".into()
+                };
                 let n = 9000 + self.seen.len() as u32;
                 let mime = base64::engine::general_purpose::STANDARD
                     .decode(&req.body)
                     .unwrap();
-                self.msgs.push(Msg {
-                    id: gid(n),
-                    folder: Role::Drafts,
-                    subject: "Draft".into(),
-                    read: true,
-                    flagged: false,
-                    mime,
-                });
+                let draft = self.add(n, Role::Drafts, "Draft");
+                draft.conversation = conversation;
+                draft.read = true;
+                draft.mime = mime;
                 Resp::json(201, self.message_json(self.msgs.last().unwrap()))
             }
             ("DELETE", ["messages", id]) => match self.msgs.iter().position(|m| m.id == *id) {
