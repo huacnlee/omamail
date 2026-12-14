@@ -28,8 +28,11 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 /** A flow the page can stop: its loop checks `stopped` after every await. */
 export class Abort {
   stopped = false;
+  onStop?: () => void;
   stop() {
+    if (this.stopped) return;
     this.stopped = true;
+    this.onStop?.();
   }
 }
 
@@ -499,66 +502,72 @@ export async function outlookSignOut(accountId: string, clientId: string): Promi
 
 // ---------------------------------------------------------------- Microsoft 365
 
+/** A callback port starts browser sign-in. A null port selects the device-code flow. */
 export async function m365SignIn(
   account: { accountId: string; address: string; clientId: string },
+  port: number | null,
   onCode: (code: DeviceCode | null) => void,
   onStage: (text: string) => void,
   abort: Abort,
 ): Promise<OutlookResult> {
-  onStage("Asking Microsoft for a code");
-  let begin: M365.Begin | null = null;
+  onStage(port === null ? "Asking Microsoft for a code" : "Starting Microsoft sign-in");
+  const params = { ...account, clientId: M365.clientId(account.clientId) };
+  let begin: M365.Begin | null;
   try {
-    begin = M365.beginResult(
-      await call("m365.signInBegin", {
-        accountId: account.accountId,
-        address: account.address,
-        clientId: M365.clientId(account.clientId),
-      }),
-    );
+    begin = port === null
+      ? M365.beginResult(await call("m365.signInBegin", params))
+      : M365.browserBeginResult(await call("m365.browserBegin", { ...params, port }));
   } catch (error) {
-    return { ok: false, error: M365.failureSentence(M365.errorCode(codeOf(error)), "", account.address) };
+    return { ok: false, error: M365.failureSentence(codeOf(error), "", account.address) };
   }
   if (!begin) return { ok: false, error: M365.sentence("m365_invalid_response") };
-  const requestId = begin.requestId;
+  const cancelled = { ok: false, error: "" };
+  const signOut = () => void m365SignOut(account.accountId, account.clientId);
   if (abort.stopped) {
-    void m365SignOut(account.accountId, account.clientId);
-    return { ok: false, error: "" };
+    if (port !== null) signOut();
+    return cancelled;
   }
+  // Unlike a device code, a browser callback can save a grant between polls.
+  // Stop it immediately, including when the form is closed.
+  if (port !== null) abort.onStop = signOut;
   onCode({ userCode: begin.userCode, verificationUri: begin.verificationUri });
   onStage("Waiting for you to finish on the Microsoft page");
   void openExternal(begin.verificationUri);
-  for (;;) {
-    await wait(begin.interval * 1000);
-    let result: unknown = null;
-    let failure: unknown = null;
-    try {
-      result = await call("m365.signInPoll", { requestId });
-    } catch (error) {
-      failure = codeOf(error);
-    }
-    if (abort.stopped) {
-      // A poll no longer wanted may still have saved a grant: it is signed out.
-      if (M365.pollMayHaveSaved(result, failure)) void m365SignOut(account.accountId, account.clientId);
-      return { ok: false, error: "" };
-    }
-    if (failure) return { ok: false, error: M365.sentence(failure) };
-    const poll = M365.pollResult(result);
-    if (poll.state === "pending") continue;
-    if (poll.state !== "signedIn") {
-      onCode(null);
-      return { ok: false, error: M365.failureSentence(poll.code, poll.who, account.address) };
-    }
-    break;
-  }
-  onCode(null);
-  onStage("Signed in on Microsoft's side. Checking the mailbox");
   try {
+    for (;;) {
+      await wait(begin.interval * 1000);
+      if (abort.stopped) return cancelled;
+      let result: unknown = null;
+      let failure: unknown = null;
+      try {
+        result = await call("m365.signInPoll", { requestId: begin.requestId });
+      } catch (error) {
+        failure = codeOf(error);
+      }
+      if (abort.stopped) {
+        if (port === null && M365.pollMayHaveSaved(result, failure)) signOut();
+        return cancelled;
+      }
+      if (failure) {
+        if (port !== null) signOut();
+        return { ok: false, error: M365.sentence(failure) };
+      }
+      const poll = M365.pollResult(result);
+      if (poll.state === "pending") continue;
+      onCode(null);
+      if (poll.state !== "signedIn")
+        return { ok: false, error: M365.failureSentence(poll.code, poll.who, account.address) };
+      break;
+    }
+    onStage("Signed in on Microsoft's side. Checking the mailbox");
     if (!M365.verified(await verifyM365Account(account.accountId)))
       return { ok: false, error: M365.sentence("m365_invalid_response") };
+    return { ok: true, error: "" };
   } catch (error) {
     return { ok: false, error: M365.sentence(codeOf(error)) };
+  } finally {
+    abort.onStop = undefined;
   }
-  return { ok: true, error: "" };
 }
 
 export async function m365SignedIn(accountId: string): Promise<"signedIn" | "signedOut" | "unknown"> {
