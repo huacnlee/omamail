@@ -26,7 +26,7 @@ if (value.showPage) return "page";
 if (value.eventComposing) {
   return value.guestSuggestions ? "eventGuests" : value.eventDescriptionFocused ? "eventDescription" : "eventCompose";
 }
-if (value.composing) return "compose";
+if (value.composing) return value.recipientSuggestions ? "composeRecipients" : "compose";
 if (value.searchFocused) return "search";
 if (value.calendarVisible) return "calendar";
 if (value.currentView === "reader") return "reader";
@@ -120,8 +120,10 @@ Generated from `src/keys/keymap.ts`. `scripts/check-keys.ts` (`node scripts/chec
 | `calendarZoomIn` | `Ctrl++`, `Ctrl+=` | calendar | Make hours taller in the day and week views |
 | `calendarZoomOut` | `Ctrl+-` | calendar | Make hours shorter in the day and week views |
 | `calendarZoomReset` | `Ctrl+0` | calendar | Return to the automatic hour height |
-| `send` | `Ctrl+Return`, `Ctrl+Enter` | compose | Send |
+| `send` | `Ctrl+Return`, `Ctrl+Enter` | compose+composeRecipients | Send |
 | `saveEvent` | `Return`, `Enter`, `Ctrl+Return`, `Ctrl+Enter` | eventCompose+eventDescription | Save and close the event |
+| `recipientNext` | `Down` | composeRecipients | Next recipient suggestion |
+| `recipientPrevious` | `Up` | composeRecipients | Previous recipient suggestion |
 | `guestNext` | `Down` | eventGuests | Next guest suggestion |
 | `guestPrevious` | `Up` | eventGuests | Previous guest suggestion |
 | `guestChoose` | `Return`, `Enter` | eventGuests | Choose guest suggestion |
@@ -130,7 +132,7 @@ Generated from `src/keys/keymap.ts`. `scripts/check-keys.ts` (`node scripts/chec
 | `goMailbox` | `Ctrl+1`, `Ctrl+2`, `Ctrl+3`, `Ctrl+4`, `Ctrl+5`, `Ctrl+6`, `Ctrl+7`, `Ctrl+8`, `Ctrl+9` | mail | Go to that mailbox |
 | `goAccount` | `Alt+1`, `Alt+2`, `Alt+3`, `Alt+4`, `Alt+5`, `Alt+6`, `Alt+7`, `Alt+8`, `Alt+9`, `Alt+0` | mail+calendar | Go to that email account |
 | `switchAccount` | `Alt+A` | mail | Switch account |
-| `askAgent` | `Alt+G` | mail+compose | Ask AI about the message or draft |
+| `askAgent` | `Alt+G` | mail+compose+composeRecipients | Ask AI about the message or draft |
 | `assistantSend` | `Return`, `Enter`, `Ctrl+Return`, `Ctrl+Enter` | assistant+assistantCommands | Send the AI message |
 | `assistantCommandNext` | `Down` | assistantCommands | Next command |
 | `assistantCommandPrevious` | `Up` | assistantCommands | Previous command |
