@@ -73,3 +73,26 @@ test("test_calendar_invitations.js", () => {
   assert.ok(zone.includes("rejected the invitation's time zone") && zone.includes("start.timeZone"))
 
 });
+
+test("invitation import never turns an estimated range or exception into an instant", () => {
+  const source = { kind: "google", accountId: "me@example.org" } as CalendarSource
+  function invite(...lines: string[]): CalendarEvent {
+    return calendar.invitationFrom(["BEGIN:VCALENDAR", "METHOD:REQUEST", "BEGIN:VEVENT",
+      "UID:call", "ORGANIZER:mailto:host@example.org", ...lines, "END:VEVENT", "END:VCALENDAR"].join("\r\n"))
+  }
+  const gap = invite("DTSTART;TZID=America/Los_Angeles:20260308T024500",
+    "DTEND;TZID=America/Los_Angeles:20260308T031500")
+  assert.strictEqual(invitations.params(source, "me", gap, "accepted"), null)
+
+  const series = ["DTSTART;TZID=Europe/Berlin:20261105T170000", "DURATION:PT45M", "RRULE:FREQ=DAILY;COUNT=2"]
+  const unknown = invite(...series, "EXDATE;TZID=Office:20261106T160000")
+  assert.strictEqual(invitations.params(source, "me", unknown, "accepted"), null)
+  const cancelled = invite("RECURRENCE-ID;TZID=Office:20261106T160000")
+  assert.strictEqual(invitations.params(source, "me", cancelled, "cancelled"), null)
+
+  const known = invite(...series, "EXDATE;TZID=America/Los_Angeles:20261106T080000")
+  const event = invitations.params(source, "me", known, "accepted")!.event!
+  assert.strictEqual(event.start.dateTime, "2026-11-05T16:00:00.000Z")
+  assert.strictEqual(event.start.timeZone, "Europe/Berlin")
+  assert.deepStrictEqual(event.recurrence, ["RRULE:FREQ=DAILY;COUNT=2", "EXDATE:20261106T160000Z"])
+})
