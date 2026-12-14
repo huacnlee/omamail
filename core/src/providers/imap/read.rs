@@ -319,12 +319,28 @@ fn parse_folders(data: &[u8]) -> Result<Mailboxes> {
         if special.contains_key(flag) {
             continue;
         }
-        if let Some(folder) = folders.iter().find(|f| {
+        let selectable = |f: &&Folder| {
             !f.flags
                 .iter()
                 .any(|flag| flag.eq_ignore_ascii_case("\\Noselect"))
-                && names.contains(&f.name.to_ascii_lowercase().as_str())
-        }) {
+        };
+        // A top-level name wins; otherwise match the last hierarchy segment so
+        // namespaced servers (`INBOX.Archive`, `INBOX/Sent`) are found too.
+        let found = folders
+            .iter()
+            .filter(selectable)
+            .find(|f| names.contains(&f.name.to_ascii_lowercase().as_str()))
+            .or_else(|| {
+                folders.iter().filter(selectable).find(|f| {
+                    !f.delimiter.is_empty()
+                        && f.name.contains(f.delimiter.as_str())
+                        && f.name
+                            .rsplit(f.delimiter.as_str())
+                            .next()
+                            .is_some_and(|leaf| names.contains(&leaf.to_ascii_lowercase().as_str()))
+                })
+            });
+        if let Some(folder) = found {
             special.insert(flag.into(), folder.name.clone());
         }
     }

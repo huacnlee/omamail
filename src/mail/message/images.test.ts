@@ -15,6 +15,27 @@ test("a picture attachment is a raster type, or a raster name on a generic type"
   expect(Images.viewable({ attachmentId: "a", mimeType: "application/pdf", filename: "x.png" })).toBe(false);
 });
 
+test("thumbnail eligibility caps size, keeps non-viewable pictures as type tiles, and limits count", () => {
+  const small = { attachmentId: "a1", filename: "photo.jpg", mimeType: "image/jpeg", size: 2048 };
+  const heic = { attachmentId: "a2", filename: "IMG_0001.HEIC", mimeType: "image/heic", size: 2048 };
+  const large = { attachmentId: "a3", filename: "camera.jpg", mimeType: "image/jpeg", size: 9 * 1024 * 1024 };
+  const pdf = { attachmentId: "a4", filename: "notes.pdf", mimeType: "application/pdf", size: 2048 };
+
+  expect(Images.isImage(heic)).toBe(true);
+  expect(Images.isImage(pdf)).toBe(false);
+  expect(Images.thumbnailable(small)).toBe(true);
+  expect(Images.thumbnailable(heic)).toBe(false);
+  expect(Images.thumbnailable(large)).toBe(false);
+  expect(Images.typeLabel(heic)).toBe("HEIC");
+  expect(Images.typeLabel({ attachmentId: "a5", mimeType: "image/tiff" })).toBe("TIFF");
+  expect(Images.thumbnailAttachments([small, heic, pdf, large]).map((f) => f.attachmentId)).toEqual(["a1", "a2", "a3"]);
+
+  const many = Array.from({ length: 15 }, (_, i) => ({
+    attachmentId: "p" + i, filename: "p" + i + ".png", mimeType: "image/png", size: 1024,
+  }));
+  expect(Images.thumbnailAttachments(many).length).toBe(Images.MAX_THUMBNAILS);
+});
+
 test("the gallery is the body's pictures in order, then the picture attachments", () => {
   const files = [
     { attachmentId: "f1", filename: "notes.pdf", mimeType: "application/pdf" },

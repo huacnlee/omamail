@@ -14,6 +14,7 @@ import { app, type AccountRef } from "../app/store";
 import { call, on } from "../backend/client";
 import * as Accounts from "./accounts";
 import "./accounts-cache";
+import { contactBook } from "./contactsBook";
 
 interface ReadResult {
   revision?: unknown;
@@ -300,10 +301,12 @@ export const accountsStore = {
 
   /** Removes the mailbox at `index` (never the last one: the caller asks `removalRequest` first). */
   removeAt(index: number): void {
+    const removed = untracked(listSignal).accounts[index];
     batch(() => {
       draftIndexSignal.set(-1);
       setList(Accounts.removeAt(listSignal(), index));
     });
+    if (removed?.id) contactBook.mailboxRemoved(removed.id);
     void save(true);
   },
 

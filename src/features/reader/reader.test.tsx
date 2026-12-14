@@ -368,3 +368,56 @@ test("other providers never ask Gmail for thread drafts", async () => {
   await app.waitFor("text:Reading body");
   expect(log.some((r) => r.method === "gmail.threadDrafts")).toBe(false);
 });
+
+test("picture attachments show a thumbnail strip without fetching over the network", async () => {
+  const withPictures = {
+    ...RESOURCE,
+    nativeContent: {
+      ...(RESOURCE.nativeContent as Record<string, unknown>),
+      attachments: [
+        { attachmentId: "att-photo", filename: "photo.jpg", mimeType: "image/jpeg", size: 2048 },
+        { attachmentId: "att-heic", filename: "IMG_0001.HEIC", mimeType: "image/heic", size: 2048 },
+        { attachmentId: "att-pdf", filename: "notes.pdf", mimeType: "application/pdf", size: 2048 },
+        { attachmentId: "att-big", filename: "camera.jpg", mimeType: "image/jpeg", size: 9 * 1024 * 1024 },
+      ],
+    },
+  };
+  const { app, log } = await openReader({}, withPictures, {
+    "attachment.image": (params) => (params?.attachmentId === "att-photo" ? { data: TINY_PNG } : null),
+  });
+  await app.waitFor("id:attachment-thumbnails");
+  await app.waitFor("id:attachment-thumbnail-image-0");
+  expect(app.shows("id:attachment-thumbnail-type-1")).toBe(true);
+  expect(app.shows("id:attachment-thumbnail-type-2")).toBe(true);
+  expect(app.shows("id:attachment-thumbnail-3")).toBe(false);
+  const asked = log.filter((r) => r.method === "attachment.image");
+  expect(asked.length).toBe(1);
+  expect(asked[0].params).toEqual({ accountId: "jane@example.com", id: "m1", attachmentId: "att-photo" });
+  expect(log.some((r) => r.method === "gmail.attachment" || r.method === "imap.attachment")).toBe(false);
+  await app.press("id:attachment-thumbnail-0");
+  await app.waitFor("id:image-viewer");
+});
+
+test("thumbnails show type tiles when the cached message lacks bytes and never fetch", async () => {
+  const withUnavailable = {
+    ...RESOURCE,
+    nativeContent: {
+      ...(RESOURCE.nativeContent as Record<string, unknown>),
+      attachments: [
+        { attachmentId: "att-1", filename: "one.png", mimeType: "image/png", size: 2048 },
+        { attachmentId: "att-2", filename: "two.jpg", mimeType: "image/jpeg", size: 2048 },
+      ],
+    },
+  };
+  const { app, log } = await openReader({}, withUnavailable, {
+    "attachment.image": () => {
+      throw { code: -32000, message: "attachment_image_unavailable" };
+    },
+  });
+  await app.waitFor("id:attachment-thumbnails");
+  await app.waitUntil(() => log.filter((r) => r.method === "attachment.image").length === 2);
+  expect(app.shows("id:attachment-thumbnail-type-0")).toBe(true);
+  expect(app.shows("id:attachment-thumbnail-type-1")).toBe(true);
+  expect(app.shows("id:attachment-thumbnail-image-0")).toBe(false);
+  expect(log.some((r) => r.method === "gmail.attachment" || r.method === "imap.attachment")).toBe(false);
+});
