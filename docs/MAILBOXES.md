@@ -8,6 +8,8 @@ your own client once and the setup page walks through it. Your own client
 always takes precedence over the included one, for your own quota and consent
 screen. In exchange Gmail gets labels, conversations, Gmail's own search
 syntax, and a "report spam" that Google actually learns from.
+Verified Gmail **Send mail as** addresses are loaded into the composer's
+**From** selector; add or verify them in Gmail's own settings first.
 
 Calendar rides the same sign-in but is a separate API. With your own client,
 enable **Google Calendar API** in the Cloud project too, alongside Gmail API, from

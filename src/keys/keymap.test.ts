@@ -167,3 +167,11 @@ test("every sequence is a keystroke NSH accepts", () => {
 
 // docs/KEYS.md is checked against BINDINGS outside the app, where the file
 // can be read: `node scripts/check-keys.ts`.
+
+test("a recipient line's matches take Down and Up, and compose keeps sending", () => {
+  expect(keymap.contextFor({ composing: true, recipientSuggestions: true })).toBe("composeRecipients");
+  expect(keymap.sequencesFor("composeRecipients").find((e) => e.sequence === "Down")!.id).toBe("recipientNext");
+  expect(keymap.sequencesFor("composeRecipients").find((e) => e.sequence === "Up")!.id).toBe("recipientPrevious");
+  expect(keymap.sequencesFor("composeRecipients").find((e) => e.sequence === "Ctrl+Return")!.id).toBe("send");
+  expect(keymap.sequencesFor("compose").some((e) => e.sequence === "Down")).toBe(false);
+});

@@ -113,6 +113,7 @@ export const settings = {
     applyAppearance(next.appearance);
     push(next);
   },
+  isPreview: () => previewing,
   /** Reads the stored settings once; later calls share the first. A change made before the read lands wins. */
   load(): Promise<void> {
     if (loaded) return Promise.resolve();

@@ -162,7 +162,7 @@ async fn large_account_scan_is_parallel_bounded_and_pages_reuse_snapshot() {
     };
     assert!(rounds > 1);
     assert_eq!(first["page"]["estimate"], 10000);
-    assert_eq!(first["page"]["ids"], json!(["1:f118", "1:f119"]));
+    assert_eq!(first["page"]["ids"], json!(["1.1:f118", "1.1:f119"]));
     assert_eq!(counts.inventories.load(Ordering::SeqCst), 2);
     assert_eq!(counts.searches.load(Ordering::SeqCst), 4);
     assert_eq!(counts.fetches.load(Ordering::SeqCst), 4);
@@ -172,7 +172,7 @@ async fn large_account_scan_is_parallel_bounded_and_pages_reuse_snapshot() {
     p["pageToken"] = first["page"]["nextPageToken"].clone();
     let before = counts.selects.load(Ordering::SeqCst);
     let second = call(&p).await.unwrap();
-    assert_eq!(second["page"]["ids"], json!(["5000:f118", "4999:f118"]));
+    assert_eq!(second["page"]["ids"], json!(["1.5000:f118", "1.4999:f118"]));
     assert_eq!(counts.selects.load(Ordering::SeqCst), before + 1);
     assert_eq!(counts.inventories.load(Ordering::SeqCst), 2);
     assert_eq!(counts.searches.load(Ordering::SeqCst), 4);
@@ -268,7 +268,7 @@ async fn sparse_match_fetches_fit_a_server_capping_each_argument_at_4096_bytes()
         method = "imap.listContinue";
     };
     assert_eq!(result["page"]["estimate"], 2500);
-    assert_eq!(result["page"]["ids"], json!(["4999:f000", "4997:f000"]));
+    assert_eq!(result["page"]["ids"], json!(["1.4999:f000", "1.4997:f000"]));
     // Still one FETCH per 4096-UID window: the first window's 2048 single UIDs
     // make 9.7 KB, so they go as the window's range and the even UIDs are dropped.
     assert_eq!(fetches.load(Ordering::SeqCst), 2);
@@ -467,10 +467,10 @@ async fn generic_all_server_lists_each_message_once_and_verifies_exclusions() {
     assert_eq!(
         result["page"]["ids"],
         json!([
-            "1:Everything",
-            "5:Everything",
-            "2:Everything",
-            "6:Everything"
+            "1.1:Everything",
+            "1.5:Everything",
+            "1.2:Everything",
+            "1.6:Everything"
         ])
     );
     let selected = selected.lock().unwrap();
@@ -489,10 +489,6 @@ fn unsolicited_fetch_updates_cannot_replace_identity_or_insert_results() {
     assert_eq!(
         found[0].identity,
         Some(Sha256::digest(b"Message-ID: <x>\r\n\r\nreal body").into())
-    );
-    assert_eq!(
-        validity(b"* OK [UIDVALIDITY 123] valid\r\nO1 OK selected\r\n"),
-        Ok(123)
     );
 }
 
@@ -544,7 +540,10 @@ fn server_identity_representative_is_stable_across_reordered_folder_discovery() 
             });
         }
         scan.finish();
-        assert_eq!(scan.page(None, 10).unwrap()["page"]["ids"], json!(["7:A"]));
+        assert_eq!(
+            scan.page(None, 10).unwrap()["page"]["ids"],
+            json!(["1.7:A"])
+        );
     }
 }
 
@@ -553,6 +552,9 @@ fn matching_headers_only_nominate_candidates_and_different_bodies_survive() {
     let boxes = parse_folders(b"* LIST (\\All) \"/\" Everything\r\n* LIST (\\Trash) \"/\" Bin\r\n")
         .unwrap();
     let mut scan = plan(&boxes, &json!({}), "ALL".into()).unwrap();
+    for folder in &mut scan.folders {
+        folder.validity = Some(1);
+    }
     let header = "Message-ID: <reused>\r\n\r\n";
     for (folder, uid) in [(0, 1), (0, 2), (1, 7)] {
         let data = format!(
@@ -594,7 +596,7 @@ fn matching_headers_only_nominate_candidates_and_different_bodies_survive() {
     scan.finish();
     assert_eq!(
         scan.page(None, 10).unwrap()["page"]["ids"],
-        json!(["3:Everything", "1:Everything"])
+        json!(["1.3:Everything", "1.1:Everything"])
     );
 }
 
@@ -661,6 +663,9 @@ fn oversized_candidates_stay_visible_instead_of_reading_their_bodies() {
     let boxes = parse_folders(b"* LIST (\\All) \"/\" Everything\r\n* LIST (\\Trash) \"/\" Bin\r\n")
         .unwrap();
     let mut scan = plan(&boxes, &json!({}), "ALL".into()).unwrap();
+    for folder in &mut scan.folders {
+        folder.validity = Some(1);
+    }
     let header = "Message-ID: <large>\r\n\r\n";
     for (folder, uid) in [(0, 1), (1, 7)] {
         let data = format!(
@@ -677,6 +682,6 @@ fn oversized_candidates_stay_visible_instead_of_reading_their_bodies() {
     scan.finish();
     assert_eq!(
         scan.page(None, 10).unwrap()["page"]["ids"],
-        json!(["1:Everything"])
+        json!(["1.1:Everything"])
     );
 }

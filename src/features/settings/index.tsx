@@ -27,6 +27,7 @@ import {
 import { settings } from "./store";
 import { AnalyticsSetting } from "../analytics";
 import { CalendarSettings } from "../calendar";
+import { ContactsSettings } from "./ContactsSettings";
 
 export { settings } from "./store";
 
@@ -39,6 +40,7 @@ const SECTIONS = [
   { id: "writing", title: "Writing" },
   { id: "mailboxes", title: "Mailboxes" },
   { id: "calendars", title: "Calendars" },
+  { id: "contacts", title: "Contacts" },
   { id: "oauth", title: "Google OAuth client" },
   { id: "ai", title: "AI" },
   { id: "privacy", title: "Privacy" },
@@ -148,6 +150,9 @@ export function SettingsPage() {
           <View testID="settings-section-calendars" ref={ref("calendars")}>
             {/* Qt's "Advanced Google setup..." (clientSetupRequested) opened the Gmail setup. */}
             <CalendarSettings onClientSetup={() => openGoogleClientSetup()} />
+          </View>
+          <View testID="settings-section-contacts" ref={ref("contacts")}>
+            <ContactsSettings />
           </View>
           <SettingSection testID="settings-section-oauth" title="Google OAuth client" viewRef={ref("oauth")}>
             <GoogleClientSection />

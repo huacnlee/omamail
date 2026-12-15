@@ -40,12 +40,35 @@ pub(super) fn normalize_store(value: &Value) -> Value {
     out
 }
 
+// A pre-upgrade query can contain a UID that now belongs to another
+// message. Refresh the whole page, including its cursor and estimate.
+pub(super) fn account_store(account: &str, value: &Value) -> Value {
+    let mut store = normalize_store(value);
+    if imap_account(account)
+        && let Some(queries) = store["queries"].as_object_mut()
+    {
+        queries.retain(|_, page| {
+            page["summaries"].as_array().is_some_and(|rows| {
+                rows.iter().all(|row| {
+                    row["id"]
+                        .as_str()
+                        .is_some_and(|id| crate::providers::imap::message_id(id).is_ok())
+                })
+            })
+        });
+    }
+    store
+}
+
 pub(super) fn call_at(root: &Path, method: &str, params: &Value) -> Result<Value> {
     let calendar = method.starts_with("cache.calendar");
-    let normalize: fn(&Value) -> Value = if calendar {
-        normalize_calendar
-    } else {
-        normalize_store
+    let account = params["accountId"].as_str().unwrap_or("");
+    let normalize = |value: &Value| {
+        if calendar {
+            normalize_calendar(value)
+        } else {
+            account_store(account, value)
+        }
     };
     let empty = || normalize(&Value::Null);
     let name = if calendar {

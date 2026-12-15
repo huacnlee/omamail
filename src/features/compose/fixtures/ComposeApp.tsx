@@ -6,16 +6,19 @@ import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { app } from "../../../app/store";
 import { loadAccounts } from "../../../app/bootstrap";
+import { startAccounts } from "../../accounts/startup";
 import { useKeyRouter } from "../../../keys/router";
 import { Button, Omarchy, Toaster } from "../../../ui";
 import { ComposeSurface, openCompose } from "..";
 
 function Harness() {
   useKeyRouter();
+  startAccounts();
   void loadAccounts();
   return (
     <View class="flex-1 bg-background">
-      <If when={app.composing()} else={<Button testID="new-message" label="New message" onPress={() => openCompose()} />}>
+      <Button testID="new-message" label="New message" onPress={() => openCompose()} />
+      <If when={app.composing()}>
         <ComposeSurface />
       </If>
       <Toaster />

@@ -93,8 +93,17 @@ export function isValidEmail(value: unknown): boolean {
   return EMAIL_PATTERN.test(trimmed(value));
 }
 
+/** A host name a mailbox's calendars or address books could be found under:
+ * not empty, not a loopback name, and not an IPv4 or IPv6 address literal. */
+export function namedServer(host: unknown): boolean {
+  const name = String(host || "");
+  if (name === "" || name === "localhost" || /\.localhost$/.test(name)) return false;
+  if (name.indexOf(":") >= 0 || name.indexOf("[") >= 0) return false;
+  return !/^[0-9.]+$/.test(name) && !/^0x/i.test(name);
+}
+
 /** Which calendar service an account's sign-in also reaches. */
-export function calendarProvider(raw: Partial<Account> | null | undefined): "google" | "microsoft" | "icloud" | "" {
+export function calendarProvider(raw: Partial<Account> | null | undefined): "google" | "microsoft" | "icloud" | "imap" | "" {
   const account: any = raw || {};
   const provider = trimmed(account.provider).toLowerCase();
   if (provider === "gmail" || provider === "") return "google";
@@ -103,7 +112,15 @@ export function calendarProvider(raw: Partial<Account> | null | undefined): "goo
   const host = trimmed(account.imap && account.imap.imapHost).toLowerCase();
   const email = trimmed(account.email).toLowerCase();
   const domain = email.lastIndexOf("@") >= 0 ? email.substring(email.lastIndexOf("@") + 1) : "";
-  return host === "imap.mail.me.com" || ["icloud.com", "me.com", "mac.com"].indexOf(domain) >= 0 ? "icloud" : "";
+  if (host === "imap.mail.me.com" || ["icloud.com", "me.com", "mac.com"].indexOf(domain) >= 0) return "icloud";
+  return namedServer(host) ? "imap" : "";
+}
+
+/** The IMAP server host that mailbox CalDAV/CardDAV discovery signs in to, or "". */
+export function davHost(raw: Partial<Account> | null | undefined): string {
+  const account: any = raw || {};
+  if (calendarProvider(account) !== "imap") return "";
+  return trimmed(account.imap && account.imap.imapHost).toLowerCase();
 }
 
 export function normalizeProvider(value: unknown): ProviderId {
@@ -400,6 +417,19 @@ export function namesSender(provider: unknown): boolean {
 
 export function setSenderName(list: AccountList, id: string, text: string): AccountList {
   return editAt(list, id, (entry) => (entry.senderName = senderNameText(text)));
+}
+
+/**
+ * The signature as the HTML part sends it: markup without words of its own (an
+ * imported picture) goes under the typed signature, as message.compose builds it.
+ */
+export function signatureHtmlShown(text: unknown, html: unknown): string {
+  const markup = String(html || "");
+  const typed = String(text || "").trim();
+  const words = markup.replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>|&nbsp;|&#160;|&#xa0;/gi, "").trim();
+  if (markup === "" || typed === "" || words !== "") return markup;
+  const escaped = typed.replace(/\r\n/g, "\n").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<div>${escaped.replace(/\n/g, "<br>")}</div>${markup}`;
 }
 
 export function setSignatureHtml(list: AccountList, id: string, html: string): AccountList {

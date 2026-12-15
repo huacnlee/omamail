@@ -5,6 +5,7 @@
 import { expect, open, test } from "nsh/test";
 
 const ACCOUNT = { email: "jane@example.com", provider: "imap", label: "Jane" };
+const GMAIL = { email: "gmail@example.com", provider: "gmail", label: "Gmail" };
 const NOW = Date.now();
 
 function resource(n: number, extra: Record<string, unknown> = {}) {
@@ -22,18 +23,27 @@ const DRAFT = {
   bodyText: "Saved body",
 };
 
-type Options = { failModify?: boolean; unread?: number[] };
+type Options = { failModify?: boolean; unread?: number[]; provider?: "imap" | "outlook"; gmail?: "only" | "mixed" };
 
 function backend(options: Options = {}) {
   const calls: { method: string; params: any }[] = [];
   const rows = [1, 2, 3].map((n) => resource(n, options.unread ? { unread: options.unread.includes(n) } : {}));
+  const gmailRow = resource(0, { id: "gmail1", subject: "Recent Gmail message", unread: false });
+  const primary = { ...ACCOUNT, provider: options.provider ?? ACCOUNT.provider };
+  const accounts = options.gmail === "only" ? [GMAIL] : options.gmail === "mixed" ? [GMAIL, primary] : [primary];
   const modules = {
     "omamail-native": {
       "Backend.request": (method: string, params: any) => {
         calls.push({ method, params });
         switch (method) {
           case "accounts.read":
-            return { result: { revision: "r1", registry: { version: 1, accounts: [ACCOUNT], activeId: "" } } };
+            return { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } };
+          case "gmail.list":
+            return { result: { ids: [gmailRow.id], nextPageToken: "", estimate: 1 } };
+          case "gmail.read":
+            return { result: gmailRow };
+          case "gmail.modify":
+            return { result: {} };
           case "imap.list": {
             const listed = params.query === "folder:\\Drafts" ? [DRAFT] : rows;
             return { result: { page: { ids: listed.map((r) => r.id), nextPageToken: "", estimate: listed.length } } };
@@ -44,6 +54,8 @@ function backend(options: Options = {}) {
             return { result: { summaries: params.messages } };
           case "message.prepare":
             return { result: { summary: params.message, body: { text: params.message.bodyText ?? "" }, attachments: [] } };
+          case "imap.trash":
+            return { result: {} };
           case "imap.modify":
             return options.failModify ? { error: { code: -32000, message: "request_timed_out" } } : { result: {} };
           default:
@@ -62,8 +74,12 @@ function backend(options: Options = {}) {
 
 async function start(options: Options = {}) {
   const fake = backend(options);
-  const app = await open("../../../App.tsx", { modules: fake.modules, width: 1280, height: 820, platform: "linux" });
-  await app.waitFor("text:Subject 3");
+  const app = await open("../../../App.tsx", {
+    modules: fake.modules, width: 1280, height: 820, platform: "linux",
+    storage: options.gmail === "mixed" ? { "omamail.settings": JSON.stringify({ unifiedMailboxes: true }) } : {},
+  });
+  if (options.gmail !== "only") await app.waitFor("text:Subject 3");
+  if (options.gmail) await app.waitFor("text:Recent Gmail message");
   return { app, calls: fake.calls };
 }
 
@@ -110,16 +126,59 @@ test("a failed archive puts the row back and says why", async () => {
   await app.waitFor("text:Subject 1");
 });
 
-test("Undo puts an archived row back and sends the inverse", async () => {
+test("IMAP archive confirms the move without offering Undo for the old UID", async () => {
   const { app, calls } = await start({ unread: [] });
   await app.keyboard.press("j");
   await app.keyboard.press("e");
-  await app.waitFor("text:Subject 1", { state: "gone" });
-  await app.press("Undo");
-  await app.waitFor("text:Subject 1");
+  await app.waitFor("text:Archived");
+  expect(app.shows("text:Subject 1")).toBe(false);
+  expect(app.shows("label:Undo")).toBe(false);
+  expect(calls.filter((c) => c.method === "imap.modify").length).toBe(1);
+});
+
+test("Outlook trash confirms the move without offering Undo for the old UID", async () => {
+  const { app, calls } = await start({ provider: "outlook", unread: [] });
+  await app.keyboard.press("j");
+  await app.keyboard.press("d");
+  await app.waitFor("text:Moved to trash");
+  expect(app.shows("text:Subject 1")).toBe(false);
+  expect(app.shows("label:Undo")).toBe(false);
+  expect(calls.filter((c) => c.method === "imap.trash").length).toBe(1);
+});
+
+test("a Gmail-only archive offers Undo for the stable ID", async () => {
+  const { app, calls } = await start({ gmail: "only" });
+  await app.keyboard.press("j");
+  await app.keyboard.press("e");
+  await app.waitFor("text:Recent Gmail message", { state: "gone" });
+  await app.waitFor("label:Undo");
+  expect(calls.filter((c) => c.method === "gmail.modify").length).toBe(1);
+});
+
+test("a mixed archive does not offer a partial Undo when Gmail is first", async () => {
+  const { app, calls } = await start({ gmail: "mixed", unread: [] });
+  expect(app.shows("id:message-row-0 >> text:Recent Gmail message")).toBe(true);
+  await app.keyboard.press("ctrl+a");
+  await app.waitFor("text:4 selected");
+  await app.keyboard.press("e");
+  await app.waitFor("text:4 messages archived");
+  expect(app.shows("label:Undo")).toBe(false);
+  expect(calls.filter((c) => c.method === "gmail.modify" || c.method === "imap.modify").map((c) => c.method).sort()).toEqual([
+    "gmail.modify", "imap.modify",
+  ]);
+});
+
+test("Undo still reverses an IMAP flag change on the original UID", async () => {
+  const { app, calls } = await start({ unread: [] });
+  await app.keyboard.press("j");
+  await app.keyboard.press("s");
+  await app.waitFor("label:Undo");
+  await app.press("label:Undo");
   await app.waitUntil(() => calls.filter((c) => c.method === "imap.modify").length === 2);
-  const inverse = calls.filter((c) => c.method === "imap.modify")[1];
-  expect(inverse.params.addLabelIds).toEqual(["INBOX"]);
+  const [star, unstar] = calls.filter((c) => c.method === "imap.modify");
+  expect(star.params.addLabelIds).toEqual(["STARRED"]);
+  expect(unstar.params.removeLabelIds).toEqual(["STARRED"]);
+  expect(unstar.params.ids).toEqual(star.params.ids);
 });
 
 test("Ctrl+A checks every loaded row and the batch bar acts on all of them", async () => {

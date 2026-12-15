@@ -1,6 +1,7 @@
 //! Durable delayed sends. Every delivery is attempted once, in account order.
 //! A restart never resumes a send: queued mail is recoverable and an interrupted
 //! delivery is unknown, because a lost acknowledgement cannot prove non-delivery.
+use crate::providers::SendPhase;
 use futures_util::{FutureExt, future::BoxFuture};
 use serde_json::{Value, json};
 use std::{
@@ -20,6 +21,11 @@ mod storage;
 mod tests;
 pub type Executor =
     Arc<dyn Fn(Value) -> BoxFuture<'static, Result<Value, &'static str>> + Send + Sync>;
+type PhasedExecutor = Arc<
+    dyn for<'a> Fn(Value, &'a mut SendPhase) -> BoxFuture<'a, Result<Value, &'static str>>
+        + Send
+        + Sync,
+>;
 static SERIAL: AtomicU64 = AtomicU64::new(0);
 const MAX_ENTRIES: usize = 65536;
 const MAX_RECOVERABLE: usize = 128;
@@ -31,7 +37,7 @@ struct State {
 }
 struct Inner {
     state: tokio::sync::Mutex<State>,
-    executor: Executor,
+    executor: PhasedExecutor,
     events: broadcast::Sender<Value>,
     wake: Notify,
     stopping: AtomicBool,
@@ -163,6 +169,16 @@ impl Outbox {
         Self::with_root(executor, None)
     }
     fn with_root(executor: Executor, root: Option<PathBuf>) -> Self {
+        Self::with_phased_executor(
+            Arc::new(move |job, phase| {
+                // Callers of the public executor API do not report wire progress.
+                *phase = SendPhase::AwaitingReply;
+                executor(job)
+            }),
+            root,
+        )
+    }
+    pub(crate) fn with_phased_executor(executor: PhasedExecutor, root: Option<PathBuf>) -> Self {
         let (events, _) = broadcast::channel(128);
         Self {
             inner: Arc::new(Inner {
@@ -569,11 +585,13 @@ async fn worker(inner: Arc<Inner>, account: String) {
         emit(&inner, &state, &account);
         drop(state);
         let request = json!({"accountId":account,"provider":entry["provider"],"payload":entry["payload"],"sendId":entry["id"]});
-        let delivery = std::panic::AssertUnwindSafe((inner.executor)(request)).catch_unwind();
-        let result = tokio::time::timeout(Duration::from_secs(60), async {
-            delivery.await.unwrap_or(Err("outbox_delivery_unknown"))
-        })
-        .await;
+        let mut phase = SendPhase::default();
+        let delivery =
+            std::panic::AssertUnwindSafe((inner.executor)(request, &mut phase)).catch_unwind();
+        let result = match tokio::time::timeout(Duration::from_secs(60), delivery).await {
+            Ok(answer) => answer.unwrap_or(Err("outbox_delivery_unknown")),
+            Err(_) => phase.queued_result(Err("outbox_delivery_unknown")),
+        };
         let mut state = inner.state.lock().await;
         let Some(index) = state
             .entries
@@ -583,7 +601,7 @@ async fn worker(inner: Arc<Inner>, account: String) {
             continue;
         };
         match result {
-            Ok(Ok(answer)) => {
+            Ok(answer) => {
                 state.entries[index]["state"] = json!("sent");
                 state.entries[index]
                     .as_object_mut()
@@ -591,7 +609,7 @@ async fn worker(inner: Arc<Inner>, account: String) {
                     .remove("payload");
                 state.entries[index]["result"] = delivery_result(&answer);
             }
-            Ok(Err(error)) if definitely_refused(error) => {
+            Err(error) if definitely_refused(error) => {
                 state.entries[index]["state"] = json!("failed");
                 state.entries[index]["error"] = json!("outbox_send_refused");
             }
@@ -624,6 +642,7 @@ fn definitely_refused(error: &str) -> bool {
             // DATA starts are reported as smtp_delivery_unknown instead.
             | "mail_auth_failed"
             | "smtp_command_failed"
+            | "outbox_send_refused"
             // Microsoft 365: its explicit refusal, a failure before the request that could create
             // the message was written, and an oversize message refused before any I/O.
             | "m365_send_rejected"

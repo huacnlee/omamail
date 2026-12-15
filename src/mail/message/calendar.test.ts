@@ -161,17 +161,15 @@ test('calendar: the ported cases', () => {
   assert.strictEqual(utcInvite.start.tzid, "")
   assert.strictEqual(calendar.formatDuration(utcInvite), "15 min")
 
-  // A named zone without a VTIMEZONE block stays unresolved. Its placeholder
-  // must not change with the machine timezone running the parser.
   const namedZone = calendar.invitationFrom([
     "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:REQUEST", "BEGIN:VEVENT",
     "UID:u2", "SUMMARY:Call",
     "DTSTART;TZID=Europe/Stockholm:20260821T090000",
     "END:VEVENT", "END:VCALENDAR"].join("\r\n"))
-  assert.strictEqual(namedZone.start.resolved, false)
+  assert.strictEqual(namedZone.start.resolved, true)
   assert.strictEqual(namedZone.start.tzid, "Europe/Stockholm")
-  assert.strictEqual(namedZone.start.ms, Date.UTC(2026, 7, 21, 9, 0, 0))
-  assert.ok(calendar.formatWhen(namedZone).indexOf("09:00 (Europe/Stockholm)") > 0)
+  assert.strictEqual(namedZone.start.ms, Date.UTC(2026, 7, 21, 7, 0, 0))
+  assert.ok(calendar.formatWhen(namedZone).endsWith(calendar.clockOf(namedZone.start.ms, false)))
 
   // A private zone name cannot be converted. Its fallback is UTC rather than
   // the parser machine's local zone, so separate machines agree on the instant.

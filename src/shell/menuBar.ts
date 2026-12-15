@@ -40,10 +40,10 @@ export function commandsOf(item: MenuItem): string[] {
 }
 
 /** The binding ids no menu item lists: the keys that walk a popup's own rows,
- * which belong to the popup on screen (guest and AI command suggestions,
+ * which belong to the popup on screen (recipient, guest and AI command suggestions,
  * and the AI dock's send). */
 export const OFF_MENU = [
-  "guestNext", "guestPrevious", "guestChoose",
+  "guestNext", "guestPrevious", "guestChoose", "recipientNext", "recipientPrevious",
   "assistantSend", "assistantCommandNext", "assistantCommandPrevious", "assistantChooseCommand",
 ];
 

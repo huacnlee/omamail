@@ -56,7 +56,9 @@ for (const [name, platform, base] of [["iPhone", "ios", "16"], ["narrow desktop 
     const search = app.layout("id:compose-contacts-search")!;
     expect(search.x).toBeGreaterThanOrEqual(0);
     expect(search.x + search.width).toBeLessThanOrEqual(402);
-    await app.press("id:compose-contacts");
+    // Escape closes it: on a phone the popover covers its own trigger.
+    await app.keyboard.press("escape");
+    await app.waitUntil(() => app.layout("id:compose-contacts-search") === null);
 
     // A chord means nothing on a touch screen.
     expect(app.layout("id:compose-send-hint") !== null).toBe(platform !== "ios");

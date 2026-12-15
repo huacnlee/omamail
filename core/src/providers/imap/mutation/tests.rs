@@ -42,7 +42,10 @@ fn folder_encoding_rejects_controls_and_uses_modified_utf7() {
     assert_eq!(encoded_mailbox("R&D").unwrap(), "R&-D");
     // Outside the BMP the run holds the UTF-16 surrogate pair.
     assert_eq!(encoded_mailbox("😀").unwrap(), "&2D3eAA-");
-    assert_eq!(encoded_mailbox("工作/客户 😀").unwrap(), "&XeVPXA-/&W6JiNw- &2D3eAA-");
+    assert_eq!(
+        encoded_mailbox("工作/客户 😀").unwrap(),
+        "&XeVPXA-/&W6JiNw- &2D3eAA-"
+    );
     for value in ["x\r", "x\n", "x\0", "x\t", ""] {
         assert!(encoded_mailbox(value).is_err());
     }
@@ -62,6 +65,10 @@ async fn initialize(w: &mut Wire) {
     write(w, b"* OK ready\r\n").await.unwrap();
     assert!(line(w).await.unwrap().starts_with(b"O1 LOGIN"));
     write(w, b"O1 OK login\r\n").await.unwrap();
+    discover(w).await;
+}
+
+async fn discover(w: &mut Wire) {
     for _ in 0..2 {
         assert_eq!(line(w).await.unwrap(), b"O1 CAPABILITY\r\n");
         write(w, b"* CAPABILITY IMAP4rev1\r\nO1 OK capabilities\r\n")
@@ -69,7 +76,7 @@ async fn initialize(w: &mut Wire) {
             .unwrap();
     }
     assert_eq!(line(w).await.unwrap(), b"O1 LIST \"\" \"*\"\r\n");
-    write(w,b"* LIST () \"/\" INBOX\r\n* LIST (\\Archive) \"/\" Archive\r\n* LIST (\\Drafts) \"/\" Drafts\r\nO1 OK folders\r\n").await.unwrap();
+    write(w,b"* LIST () \"/\" INBOX\r\n* LIST (\\Archive) \"/\" Archive\r\n* LIST (\\Trash) \"/\" Trash\r\n* LIST (\\Drafts) \"/\" Drafts\r\nO1 OK folders\r\n").await.unwrap();
 }
 fn params(port: u16) -> Value {
     json!({"settings":{"imapHost":"127.0.0.1","imapPort":port,"username":"synthetic","insecure":true,"testPlaintext":true},"credential":"synthetic:secret","oauth":false})
@@ -125,6 +132,11 @@ async fn planned_group_failure(failure: &str, use_move: bool, flags_only: bool, 
                     }
                     break 'groups;
                 }
+                if command.starts_with("SELECT ") {
+                    write(&mut w, b"* OK [UIDVALIDITY 1] valid\r\n")
+                        .await
+                        .unwrap();
+                }
                 write(&mut w, b"O1 OK acknowledged\r\n").await.unwrap();
             }
         }
@@ -142,7 +154,7 @@ async fn planned_group_failure(failure: &str, use_move: bool, flags_only: bool, 
     });
     let mut p = params(port);
     // Preserve input order and spelling, not the BTreeMap's folder/UID order.
-    p["ids"] = json!(["8:ZOther", "007:INBOX", "9:INBOX", "10:ZZLast"]);
+    p["ids"] = json!(["1.8:ZOther", "1.007:INBOX", "1.9:INBOX", "1.10:ZZLast"]);
     p["addLabelIds"] = json!([]);
     p["removeLabelIds"] = if flags_only {
         json!(["UNREAD", "STARRED"])
@@ -157,8 +169,8 @@ async fn planned_group_failure(failure: &str, use_move: bool, flags_only: bool, 
     let result = super::super::execute_planned_action("imap.modify", &p, &context)
         .await
         .unwrap();
-    assert_eq!(result["succeededIds"], json!(["007:INBOX", "9:INBOX"]));
-    assert_eq!(result["failedIds"], json!(["8:ZOther", "10:ZZLast"]));
+    assert_eq!(result["succeededIds"], json!(["1.007:INBOX", "1.9:INBOX"]));
+    assert_eq!(result["failedIds"], json!(["1.8:ZOther", "1.10:ZZLast"]));
     assert_eq!(
         result["error"],
         if stall {
@@ -208,11 +220,16 @@ async fn archive_without_move_sets_flags_then_copy_then_uid_expunge() {
             "O1 UID EXPUNGE 7\r\n",
         ] {
             assert_eq!(line(&mut w).await.unwrap(), wanted.as_bytes());
+            if wanted.starts_with("O1 SELECT ") {
+                write(&mut w, b"* OK [UIDVALIDITY 1] valid\r\n")
+                    .await
+                    .unwrap();
+            }
             write(&mut w, b"O1 OK done\r\n").await.unwrap();
         }
     });
     let mut p = params(port);
-    p["ids"] = json!(["7:INBOX"]);
+    p["ids"] = json!(["1.7:INBOX"]);
     p["addLabelIds"] = json!([]);
     p["removeLabelIds"] = json!(["INBOX", "UNREAD"]);
     super::super::call("imap.modify", &p).await.unwrap();
@@ -223,7 +240,7 @@ async fn malformed_later_mutation_id_opens_no_socket() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let mut p = params(port);
-    p["ids"] = json!(["7:INBOX", "8:INBOX\r\nEXPUNGE"]);
+    p["ids"] = json!(["1.7:INBOX", "1.8:INBOX\r\nEXPUNGE"]);
     p["addLabelIds"] = json!([]);
     p["removeLabelIds"] = json!(["INBOX"]);
     assert_eq!(
@@ -259,7 +276,7 @@ async fn saved_draft_cleanup_failure_still_returns_saved() {
     });
     let mut p = params(port);
     p["raw"] = json!(URL_SAFE_NO_PAD.encode(raw));
-    p["draftId"] = json!("7:Drafts");
+    p["draftId"] = json!("1.7:Drafts");
     let result = super::super::call("imap.saveDraft", &p).await.unwrap();
     assert_eq!(result["saved"], true);
     assert!(result["warning"].as_str().unwrap().contains("old copy"));
@@ -271,11 +288,11 @@ async fn invalid_draft_replacement_id_is_refused_before_append() {
     let port = listener.local_addr().unwrap().port();
     for id in [
         "bad",
-        "0:Drafts",
-        "7:Drafts\r",
-        "7:Drafts\n",
-        "7:Drafts\r\n",
-        "7:Drafts\0",
+        "1.0:Drafts",
+        "1.7:Drafts\r",
+        "1.7:Drafts\n",
+        "1.7:Drafts\r\n",
+        "1.7:Drafts\0",
     ] {
         let mut p = params(port);
         p["raw"] = json!(URL_SAFE_NO_PAD.encode(b"Subject: draft\r\n\r\nbody"));
@@ -287,8 +304,8 @@ async fn invalid_draft_replacement_id_is_refused_before_append() {
     }
     for wrong_type in [
         json!(123),
-        json!({"id":"7:Drafts"}),
-        json!(["7:Drafts"]),
+        json!({"id":"1.7:Drafts"}),
+        json!(["1.7:Drafts"]),
         Value::Null,
         json!(false),
     ] {
@@ -305,4 +322,170 @@ async fn invalid_draft_replacement_id_is_refused_before_append() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn stale_references_end_at_select_before_any_uid_command() {
+    for method in [
+        "imap.messages",
+        "imap.attachment",
+        "imap.modify",
+        "imap.trash",
+        "imap.untrash",
+        "imap.deleteDraft",
+        "imap.request",
+    ] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut p = params(listener.local_addr().unwrap().port());
+        if method == "imap.attachment" {
+            p["oauth"] = json!(true);
+            p["credential"] = json!("synthetic-token");
+        }
+        let peer = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut w: Wire = BufReader::new(Box::new(socket));
+            if method == "imap.request" {
+                write(&mut w, b"* OK ready\r\n").await.unwrap();
+                assert!(line(&mut w).await.unwrap().starts_with(b"O1 LOGIN"));
+                write(&mut w, b"O1 OK login\r\n").await.unwrap();
+                assert_eq!(line(&mut w).await.unwrap(), b"O1 CAPABILITY\r\n");
+                write(&mut w, b"* CAPABILITY IMAP4rev1\r\nO1 OK caps\r\n")
+                    .await
+                    .unwrap();
+            } else if method == "imap.attachment" {
+                write(&mut w, b"* OK ready\r\n").await.unwrap();
+                assert_eq!(line(&mut w).await.unwrap(), b"O1 AUTHENTICATE XOAUTH2\r\n");
+                write(&mut w, b"+ authenticate\r\n").await.unwrap();
+                let _ = line(&mut w).await.unwrap();
+                write(&mut w, b"O1 OK authenticated\r\n").await.unwrap();
+                discover(&mut w).await;
+            } else {
+                initialize(&mut w).await;
+            }
+            assert_eq!(line(&mut w).await.unwrap(), b"O1 SELECT \"Drafts\"\r\n");
+            write(
+                &mut w,
+                b"* OK [UIDVALIDITY 29] current\r\nO1 OK selected\r\n",
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                w.read(&mut [0]).await.unwrap(),
+                0,
+                "{method} issued another command"
+            );
+        });
+        let id = "17.42:Drafts";
+        p["ids"] = json!([id]);
+        p["id"] = json!(id);
+        p["messageId"] = json!(id);
+        p["attachmentId"] = json!("part:2");
+        p["addLabelIds"] = json!(["STARRED"]);
+        p["removeLabelIds"] = json!([]);
+        p["commands"] = json!(["UID FETCH 42 (UID FLAGS)"]);
+        p["folder"] = json!("Drafts");
+        p["uidValidity"] = json!(17);
+        let result = super::super::call(method, &p).await;
+        assert_eq!(result, Err("imap_message_expired"), "{method}");
+        peer.await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn legacy_or_changed_draft_can_be_saved_without_cleaning_up_an_unverified_uid() {
+    for id in ["42:Drafts", "17.42:Drafts"] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut p = params(listener.local_addr().unwrap().port());
+        let raw = b"Subject: retained changes\r\n\r\nbody";
+        let peer = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut w: Wire = BufReader::new(Box::new(socket));
+            initialize(&mut w).await;
+            assert_eq!(
+                line(&mut w).await.unwrap(),
+                format!("O1 APPEND \"Drafts\" (\\Draft) {{{}}}\r\n", raw.len()).as_bytes()
+            );
+            write(&mut w, b"+ append\r\n").await.unwrap();
+            let mut bytes = vec![0; raw.len() + 2];
+            w.read_exact(&mut bytes).await.unwrap();
+            assert_eq!(&bytes[..raw.len()], raw);
+            write(&mut w, b"O1 OK saved\r\n").await.unwrap();
+            if id.contains('.') {
+                assert_eq!(line(&mut w).await.unwrap(), b"O1 SELECT \"Drafts\"\r\n");
+                write(
+                    &mut w,
+                    b"* OK [UIDVALIDITY 29] current\r\nO1 OK selected\r\n",
+                )
+                .await
+                .unwrap();
+            }
+            let mut byte = [0];
+            assert!(!matches!(
+                tokio::time::timeout(Duration::from_millis(50), w.read(&mut byte)).await,
+                Ok(Ok(1))
+            ));
+        });
+        p["raw"] = json!(URL_SAFE_NO_PAD.encode(raw));
+        p["draftId"] = json!(id);
+        let result = super::super::call("imap.saveDraft", &p).await.unwrap();
+        assert_eq!(result["saved"], true);
+        assert!(result["warning"].as_str().unwrap().contains("old copy"));
+        peer.await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn direct_action_reports_only_acknowledged_groups_when_a_later_generation_expires() {
+    for method in ["imap.modify", "imap.trash", "imap.untrash"] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut p = params(listener.local_addr().unwrap().port());
+        let peer = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut w: Wire = BufReader::new(Box::new(socket));
+            initialize(&mut w).await;
+            assert_eq!(line(&mut w).await.unwrap(), b"O1 SELECT \"A\"\r\n");
+            write(&mut w, b"* OK [UIDVALIDITY 17] valid\r\nO1 OK selected\r\n")
+                .await
+                .unwrap();
+            let commands = match method {
+                "imap.modify" => vec!["UID STORE 42 +FLAGS.SILENT (\\Flagged)"],
+                "imap.trash" => vec![
+                    "UID COPY 42 \"Trash\"",
+                    "UID STORE 42 +FLAGS.SILENT (\\Deleted)",
+                    "UID EXPUNGE 42",
+                ],
+                _ => vec![
+                    "UID STORE 42 -FLAGS.SILENT (\\Deleted)",
+                    "UID COPY 42 \"INBOX\"",
+                    "UID STORE 42 +FLAGS.SILENT (\\Deleted)",
+                    "UID EXPUNGE 42",
+                ],
+            };
+            for command in commands {
+                assert_eq!(
+                    line(&mut w).await.unwrap(),
+                    format!("O1 {command}\r\n").as_bytes()
+                );
+                write(&mut w, b"O1 OK acknowledged\r\n").await.unwrap();
+            }
+            assert_eq!(line(&mut w).await.unwrap(), b"O1 SELECT \"B\"\r\n");
+            write(
+                &mut w,
+                b"* OK [UIDVALIDITY 29] current\r\nO1 OK selected\r\n",
+            )
+            .await
+            .unwrap();
+            assert_eq!(w.read(&mut [0]).await.unwrap(), 0);
+        });
+        p["ids"] = json!(["17.42:B", "17.042:A"]);
+        p["addLabelIds"] = json!(["STARRED"]);
+        p["removeLabelIds"] = json!([]);
+        assert_eq!(
+            super::super::call(method, &p).await.unwrap(),
+            json!({
+                "succeededIds":["17.042:A"], "failedIds":["17.42:B"], "error":"imap_message_expired"
+            })
+        );
+        peer.await.unwrap();
+    }
 }

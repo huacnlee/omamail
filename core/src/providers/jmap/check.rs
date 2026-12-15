@@ -27,6 +27,7 @@ impl Session {
         endpoint: &str,
         credential: &Value,
         body: Option<String>,
+        phase: &mut SendPhase,
     ) -> Result<Value, &'static str> {
         let params = json!({"verb":verb,"url":endpoint,"credential":credential,"body":body.unwrap_or_default()});
         let request = prepare(&params)?;
@@ -37,7 +38,7 @@ impl Session {
                 .acquire()
                 .await
                 .map_err(|_| "jmap_transport_unavailable")?;
-            execute(client, request).await
+            execute_bounded(client, request, MAX_BODY, phase).await
         })
         .await
         .map_err(|_| "jmap_timeout")??;

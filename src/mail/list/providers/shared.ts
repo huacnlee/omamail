@@ -59,6 +59,8 @@ const SENTENCES: Record<string, string> = {
   gmail_rate_limited: "Gmail is rate limiting this account (HTTP 403/429). Wait a moment, then try again.",
   gmail_queue_full: "Too many changes are still waiting for Gmail. Wait a moment, then try again.",
   gmail_queue_lost: "The change was not sent before the mail backend stopped",
+  imap_message_expired: "This message reference has expired. Refresh the folder and select the message again.",
+  imap_search_expired: "This listing has expired. Refresh the folder or search again.",
   jmap_unauthorized: "Sign in to this mailbox again",
   credential_missing: "Sign in to this mailbox again",
   jmap_missing_mailbox: "The destination mailbox is unavailable",

@@ -3,6 +3,7 @@
 // are the organizer's text and always render as plain text.
 import { Text, View } from "nsh";
 import * as Calendar from "../../mail/calendar/calendar";
+import { clockOf, dayOf } from "../../mail/message/calendar";
 import { formatDate } from "../../mail/calendar/format";
 import { CLASS, cx, TEXT } from "../../ui";
 import { toneFor, type EventTone } from "./palette";
@@ -23,9 +24,20 @@ export function isAllDay(event: CalendarEvent | null | undefined): boolean {
   return !!event?.start?.allDay;
 }
 
+export function zoneSuffix(event: CalendarEvent | null): string {
+  return event?.start?.resolved === false || event?.end?.resolved === false ? " (estimated)" : "";
+}
+
+export function originalRange(event: CalendarEvent | null): string {
+  if (!event || !zoneSuffix(event)) return "";
+  const label = (time: CalendarEvent["start"]) =>
+    dayOf(time.ms, true) + " · " + clockOf(time.ms, true) + (time.resolved ? " UTC" : " (" + time.tzid + ")");
+  return label(event.start) + (event.end ? " – " + label(event.end) : "");
+}
+
 /** "09:30" for a timed event, "" for an all-day one. */
 export function startLabel(event: CalendarEvent): string {
-  return isAllDay(event) ? "" : Calendar.timeLabel(event.start.ms, localeHourCycle());
+  return isAllDay(event) ? "" : Calendar.timeLabel(event.start.ms, localeHourCycle()) + (zoneSuffix(event) ? "?" : "");
 }
 
 /** "09:30–10:00", or "All day", or a multi-day "3 Nov – 5 Nov". */
@@ -35,10 +47,11 @@ export function rangeLabel(event: CalendarEvent): string {
   const end = event.end ? Number(event.end.ms) : start;
   if (Calendar.spansMultipleDays(event)) {
     const last = isAllDay(event) ? end - 1 : end;
-    return formatDate(new Date(start), "d MMM") + " – " + formatDate(new Date(last), "d MMM");
+    return formatDate(new Date(start), "d MMM") + " – " + formatDate(new Date(last), "d MMM") + zoneSuffix(event);
   }
   if (isAllDay(event)) return "All day";
-  return Calendar.timeRangeLabel(start, end, localeHourCycle());
+  return (event.end ? Calendar.timeRangeLabel(start, end, localeHourCycle()) : Calendar.timeLabel(start, localeHourCycle()))
+    + zoneSuffix(event);
 }
 
 /** The calendar an event is on, by name: its color bar says the same, and
@@ -57,7 +70,7 @@ export function eventLabel(event: CalendarEvent, when?: string): string {
 /** The agenda's and the overflow's second line. */
 export function agendaWhen(event: CalendarEvent): string {
   if (isAllDay(event)) return formatDate(new Date(Number(event.start.ms)), "ddd, MMM d") + " · All day";
-  return Calendar.dateTimeLabel(event.start.ms, "ddd, MMM d", localeHourCycle(), " · ");
+  return Calendar.dateTimeLabel(event.start.ms, "ddd, MMM d", localeHourCycle(), " · ") + zoneSuffix(event);
 }
 
 /** An event in a list: the calendar's bar, the title and when. */
