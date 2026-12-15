@@ -813,7 +813,9 @@ async function saveProviderDraft(saved: ComposeDraft): Promise<any> {
   }
   const values = Draft.fieldsForDraft(saved);
   const accountId = ownerOf(values);
-  if (accountId === "") throw new Error("The mailbox for this draft is unavailable");
+  const original = Draft.isReply(saved.mode) ? saved.replyMessageId : "";
+  const mailbox = Draft.accountOf(original);
+  if (accountId === "" || (mailbox && mailbox !== accountId)) throw new Error("The mailbox for this draft is unavailable");
   const fields = composeFields(values, accountId, true);
   let payload: Record<string, any>;
   try {
@@ -821,7 +823,7 @@ async function saveProviderDraft(saved: ComposeDraft): Promise<any> {
   } catch {
     throw new Error("Could not prepare this draft");
   }
-  return composeHost().saveDraft(accountId, payload);
+  return composeHost().saveDraft(accountId, payload, Draft.sourceIdOf(original));
 }
 
 // ------------------------------------------------------------------ send

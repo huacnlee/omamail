@@ -133,12 +133,44 @@ async fn native_reply_refuses_foreign_ids_and_never_replays_an_uncertain_write()
 }
 
 #[tokio::test]
-async fn a_reply_is_not_posted_again_after_a_token_refusal_or_throttling() {
+async fn a_reply_refreshes_an_expired_token_and_creates_one_unsent_draft() {
+    isolated!();
+    let world = World::new().await;
+    inbox(&world, 1);
+    world.fake.hook(|req| {
+        (req.path.ends_with("/createReply")
+            && req.header("authorization") == Some("Bearer access-1"))
+        .then(|| Resp::status(401))
+    });
+    let raw = URL_SAFE_NO_PAD.encode(mime());
+    let saved = ok!(world, "m365.createReply", {"id": oid(1), "raw": raw});
+    let path = format!("POST /v1.0/me/messages/{}/createReply", super::gid(1));
+    assert_eq!(writes(&world), [path.clone(), path]);
+    let requests = world.fake.graph();
+    assert_ne!(
+        requests[0].header("authorization"),
+        requests[1].header("authorization")
+    );
+    assert_eq!(requests[0].body, requests[1].body);
+    let state = world.fake.state();
+    assert_eq!(state.issued, 2);
+    assert_eq!(state.msgs.len(), 2);
+    assert_eq!(state.msgs[1].folder, Role::Drafts);
+    assert_eq!(state.msgs[1].conversation, state.msgs[0].conversation);
+    assert_eq!(
+        saved["id"],
+        super::super::ids::encode(&state.msgs[1].id).unwrap()
+    );
+    assert!(state.sent.is_empty());
+}
+
+#[tokio::test]
+async fn a_reply_stops_after_a_second_token_refusal_or_first_throttle() {
     isolated!();
     let world = World::new().await;
     inbox(&world, 1);
     let raw = URL_SAFE_NO_PAD.encode(mime());
-    for (status, error) in [(401, "m365_auth_failed"), (429, "m365_throttled")] {
+    for (status, error, attempts) in [(401, "m365_auth_failed", 2), (429, "m365_throttled", 1)] {
         world.fake.hook(move |req| {
             req.path
                 .ends_with("/createReply")
@@ -149,7 +181,8 @@ async fn a_reply_is_not_posted_again_after_a_token_refusal_or_throttling() {
             err!(world, "m365.createReply", {"id": oid(1), "raw": raw}),
             error
         );
-        assert_eq!(writes(&world).len() - before, 1, "HTTP {status}");
+        assert_eq!(writes(&world).len() - before, attempts, "HTTP {status}");
+        assert_eq!(world.fake.state().msgs.len(), 1);
     }
     assert!(world.fake.state().sent.is_empty());
 }

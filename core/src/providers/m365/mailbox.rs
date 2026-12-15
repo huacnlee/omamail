@@ -352,7 +352,7 @@ impl Graph {
         let reply = self
             .post_mime(
                 &["me", "messages", original, "createReply"],
-                Mode::Once,
+                Mode::RefreshOnly,
                 mime,
                 MAX_JSON,
                 budget,
@@ -402,7 +402,7 @@ impl Graph {
     /// proves about the message is `send`'s decision.
     pub(super) async fn send_mail(&self, mime: &[u8], budget: Duration) -> Result<(), Fault> {
         let reply = self
-            .post_mime(&["me", "sendMail"], Mode::Send, mime, 0, budget)
+            .post_mime(&["me", "sendMail"], Mode::RefreshOnly, mime, 0, budget)
             .await?;
         if reply.status == 202 {
             Ok(())

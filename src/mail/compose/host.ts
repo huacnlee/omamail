@@ -68,8 +68,8 @@ export interface ComposeHost {
   signatureFor(accountId: string): Signature;
   /** Every From row, optionally for one mailbox or excluding one mailbox. */
   identities(accountId?: string, excludeAccountId?: string): Promise<SendIdentity[]>;
-  /** Saves a `message.compose` payload as the provider's draft. */
-  saveDraft(accountId: string, payload: Record<string, any>): Promise<any>;
+  /** Save the composed MIME. A reply names the original message in this mailbox. */
+  saveDraft(accountId: string, payload: Record<string, any>, replyMessageId?: string): Promise<any>;
   /** The base64 bytes of an original's part. */
   attachment(accountId: string, messageId: string, attachmentId: string): Promise<string>;
   /** An original, read for a reply or forward the caller did not hand over. */
@@ -160,12 +160,16 @@ export function clientFor(provider: string): "gmail" | "imap" | "jmap" | "m365" 
 }
 
 /** The parameters a provider's draft save takes, from a composed payload (providers/*Client.qml). */
-export function draftRequest(provider: string, payload: Record<string, any>): { method: string; params: Record<string, unknown> } {
+export function draftRequest(provider: string, payload: Record<string, any>, replyMessageId = ""): { method: string; params: Record<string, unknown> } {
   const source = payload || {};
   switch (clientFor(provider)) {
     case "imap":
       return { method: "imap.saveDraft", params: { raw: str(source.raw), draftId: str(source.draftId) } };
     case "m365":
+      // An existing draft still needs the replacement path that retires its old copy.
+      if (replyMessageId && !source.draftId) {
+        return { method: "m365.createReply", params: { id: replyMessageId, raw: str(source.raw) } };
+      }
       return { method: "m365.saveDraft", params: { raw: str(source.raw), draftId: str(source.draftId) } };
     case "jmap":
       return { method: "jmap.saveDraft", params: { ...source } };
@@ -259,8 +263,8 @@ export const defaultHost: ComposeHost = {
     const result = await call<{ identities?: SendIdentity[] }>("account.identities", { mailboxes });
     return Array.isArray(result?.identities) ? result.identities : [];
   },
-  saveDraft(accountId, payload) {
-    const { method, params } = draftRequest(this.providerFor(accountId), payload);
+  saveDraft(accountId, payload, replyMessageId) {
+    const { method, params } = draftRequest(this.providerFor(accountId), payload, replyMessageId);
     return call(method, { ...params, accountId });
   },
   async attachment(accountId, messageId, attachmentId) {
