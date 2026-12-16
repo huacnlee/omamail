@@ -81,11 +81,20 @@ test("the status line is 28 tall, holds the sidebar's toggle, and leaves the add
   // The address is the sidebar footer's, not repeated on the line.
   expect(app.shows("id:status-bar >> text:jane@example.com")).toBe(false);
   expect(app.shows("id:account-footer")).toBe(true);
-  // It hides the sidebar, then shows it again.
+  // Folding keeps the heading's space and the footer height, even with nested labels.
+  const positions = () => ["label-Clients", "label-Clients/Northwind", "sidebar-calendar"].map(id => app.layout(`id:${id}`)!.y);
+  const expanded = positions();
+  const width = () => app.layout("id:mailbox-sidebar")!.width;
+  const original = width();
   await app.press("id:status-sidebar-toggle");
   await app.waitUntil(() => app.accessibility("id:status-sidebar-toggle")?.name === "Show the sidebar");
+  await app.waitUntil(() => width() === 44);
+  expect(positions()).toEqual(expanded);
+  expect(toggle.x + toggle.width / 2).toBe(22);
   await app.press("id:status-sidebar-toggle");
   await app.waitUntil(() => app.accessibility("id:status-sidebar-toggle")?.name === "Hide the sidebar");
+  await app.waitUntil(() => width() === original);
+  expect(positions()).toEqual(expanded);
   // Alt+A opens the account switcher from the sidebar's footer.
   await app.keyboard.press("alt+a");
   await app.waitFor("id:account-switcher");

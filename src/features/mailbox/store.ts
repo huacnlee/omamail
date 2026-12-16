@@ -22,6 +22,7 @@ import { jmapAbsentMailboxes, m365AbsentMailboxes } from "../../mail/mailboxes-a
 import { m365Check } from "../../mail/providers/m365-check";
 import { capabilities, DEFAULT_PROVIDER, mailboxes, sharedMailboxes, type MailboxEntry } from "../../mail/mailboxes";
 import { toast } from "../../ui";
+import { animateNextLayout } from "../../shell/motion";
 import { setDropSpam } from "./drag";
 
 /** How many rows the Ctrl digits reach: Ctrl+0 is the zoom's (docs/KEYS.md). */
@@ -307,6 +308,7 @@ export const mailboxStore = {
     return true;
   },
   toggleFolder(path: string) {
+    animateNextLayout(folds().includes(path) ? "open" : "close");
     if (offline) previewFolds.set(toggleId(previewFolds() ?? [], path));
     else prefs.toggleFolder(path);
   },
