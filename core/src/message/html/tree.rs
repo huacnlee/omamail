@@ -309,7 +309,11 @@ pub fn parse(s: &str) -> Result<Node, &'static str> {
         while stack.len() > 1 && implied(&n.name, &stack.last().unwrap().name) {
             finish(&mut stack)
         }
-        if matches!(n.name.as_str(), "script" | "style" | "textarea" | "title") && !n.self_closing {
+        if matches!(
+            n.name.as_str(),
+            "script" | "style" | "textarea" | "title" | "xmp" | "noembed" | "noframes"
+        ) && !n.self_closing
+        {
             let needle = format!("</{}", n.name);
             let mut search = at;
             let mut found = None;
@@ -373,7 +377,7 @@ fn write(n: &Node, out: &mut String) -> Result<(), &'static str> {
                 out.push_str(&a.name);
                 if let Some(v) = &a.value {
                     out.push_str("=\"");
-                    out.push_str(&v.replace('"', "&quot;"));
+                    out.push_str(&v.replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;"));
                     out.push('"')
                 }
             }

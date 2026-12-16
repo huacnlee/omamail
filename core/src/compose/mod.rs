@@ -180,11 +180,7 @@ fn meaningful(d: &Value) -> bool {
         .any(|k| d[k].as_array().is_some_and(|a| !a.is_empty()))
 }
 pub fn normalize(value: &Value) -> Result<Value> {
-    if value["version"] != 1 || value["active"] != true {
-        return Ok(empty());
-    }
-    let saved = draft(&value["draft"])?;
-    if !meaningful(&saved) {
+    if value["version"] != 1 {
         return Ok(empty());
     }
     let parked = value["parked"].as_array().cloned().unwrap_or_default();
@@ -199,9 +195,29 @@ pub fn normalize(value: &Value) -> Result<Value> {
         }
     }
     let view = text(&value["returnView"]);
-    Ok(
-        json!({"active":true,"returnView":if ["reader","calendar"].contains(&view.as_str()){view}else{"list".into()},"draft":saved,"parked":others}),
-    )
+    let return_view = if ["reader", "calendar"].contains(&view.as_str()) {
+        view
+    } else {
+        "list".into()
+    };
+    if value["active"] != true {
+        if others.is_empty() {
+            return Ok(empty());
+        }
+        return Ok(
+            json!({"active":false,"returnView":return_view,"draft":Value::Null,"parked":others}),
+        );
+    }
+    let saved = draft(&value["draft"])?;
+    if !meaningful(&saved) {
+        if others.is_empty() {
+            return Ok(empty());
+        }
+        return Ok(
+            json!({"active":false,"returnView":return_view,"draft":Value::Null,"parked":others}),
+        );
+    }
+    Ok(json!({"active":true,"returnView":return_view,"draft":saved,"parked":others}))
 }
 fn home() -> Result<PathBuf> {
     Ok(crate::platform::dirs::AppDirs::discover()?.config)
