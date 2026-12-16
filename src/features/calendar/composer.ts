@@ -103,7 +103,7 @@ export function createComposer(controller: CalendarController) {
   });
   const pristine = computed(() => !editing() && !writePending() && title() === "" && location() === ""
     && notes() === "" && guests().trim() === "");
-  const dateRange = computed<EditorDateRange>(() => {
+  const dateRange = computed<EditorDateRange>((): EditorDateRange => {
     const event = editingEvent();
     // The inputs show only minutes. Re-parsing untouched clocks can lose
     // seconds, choose another repeated hour or collapse a short meeting.

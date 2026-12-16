@@ -89,7 +89,7 @@ const shown = computed(() => {
 
 const proposals = computed<Proposal[]>(() => (shown() && runner.apiVersion() >= 6 ? runner.shownProposals() : []));
 
-const conversation = computed<ChatRow[]>(() => {
+const conversation = computed<ChatRow[]>((): ChatRow[] => {
   if (!shown()) return [];
   const rows = chatEntries(runner.shownTranscript());
   const output = runner.shownOutput();
