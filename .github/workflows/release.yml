@@ -84,7 +84,7 @@ jobs:
         include:
           - platform: macos-aarch64
             runner: macos-15
-            target: --target macos --arch arm64
+            target: --target macos --arch arm64 --sign -
             archive: tar.gz
             runner_path: Omamail.app/Contents/MacOS/Omamail
           - platform: linux-x86_64
