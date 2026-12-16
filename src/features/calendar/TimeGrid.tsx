@@ -13,7 +13,7 @@ import type { ScrollRef } from "nsh";
 import * as Calendar from "../../mail/calendar/calendar";
 import { WEEKDAYS } from "../../mail/calendar/format";
 import { CLASS, Icon, LINE, cx, TEXT, sizedBox, TYPE, scaled } from "../../ui";
-import { eventLabel, eventTitle, eventTone, isAllDay, rangeLabel } from "./parts";
+import { eventLabel, eventTitle, eventTone, isAllDay, rangeLabel, zoneSuffix } from "./parts";
 import { controller, eventKey, view } from "./service";
 import { localeHourCycle } from "./time";
 import type { CalendarEvent } from "./controller";
@@ -638,7 +638,7 @@ function EventCard(props: {
         <Text class={cx(TYPE.sm, selected() ? "text-bright font-semibold" : "text-foreground font-medium",
           showsTime() && !narrow() && height() >= scaled(52) ? "line-clamp-2" : "line-clamp-1")}
           style={tight() ? { lineHeight: Math.max(scaled(12), height() - 4) } : undefined}>
-          {eventTitle(event())}
+          {(zoneSuffix(event()) ? "? " : "") + eventTitle(event())}
         </Text>
         <If when={showsTime()}>
           <Text class={cx(TEXT.caption, TEXT.mono, "line-clamp-1")}>

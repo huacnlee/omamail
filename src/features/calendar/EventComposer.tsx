@@ -11,6 +11,7 @@ import {
   enterRise, cx, TEXT, CLASS, RADIUS, FILL, sizedBox, touchUI } from "../../ui";
 import { composer, registerComposerKeys } from "./service";
 import { narrow } from "./layout";
+import { originalRange } from "./parts";
 import { localTimeZone } from "./time";
 import type { ReminderMode } from "./composer";
 
@@ -58,6 +59,12 @@ function buttonSize(): "medium" | "large" {
 
 function ComposerForm() {
   registerComposerKeys();
+  const timeNote = () => {
+    const event = composer.editingEvent();
+    const original = originalRange(event);
+    if (original) return "Estimated range. Sent as " + original + ". Time changes use local time.";
+    return "Times shown in " + localTimeZone() + " (local time)";
+  };
   let titleField: InputRef | undefined;
   effect(() => {
     composer.focusRequests();
@@ -155,7 +162,7 @@ function ComposerForm() {
         </View>
       </Field>
       <If when={!allDay() && range().ok}>
-        <Text class={TEXT.caption}>{"Times shown in " + localTimeZone() + " (local time)"}</Text>
+        <Text class={TEXT.caption}>{timeNote()}</Text>
       </If>
 
       <If when={composer.repeatVisible()}>

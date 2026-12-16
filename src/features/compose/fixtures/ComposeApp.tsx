@@ -7,6 +7,7 @@ import { Window } from "nsh/desktop";
 import { app } from "../../../app/store";
 import { loadAccounts } from "../../../app/bootstrap";
 import { composeHost, composeRpc, setComposeHost, setComposeRpc } from "../../../mail/compose/host";
+import { startAccounts } from "../../accounts/startup";
 import { useKeyRouter } from "../../../keys/router";
 import { Button, Omarchy, Toaster } from "../../../ui";
 import { ComposeSurface, openCompose } from "..";
@@ -48,6 +49,7 @@ function holdFile() {
 
 function Harness() {
   useKeyRouter();
+  startAccounts();
   void loadAccounts();
   return (
     <View class="flex-1 bg-background">

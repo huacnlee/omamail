@@ -104,7 +104,7 @@ export function createCalendarView(controller: CalendarController, hooks: {
 
   /** The agenda's rows: they change only when the list does, so the clock
    * ticking leaves the scroll where it was. */
-  const agendaEvents = computed<CalendarEvent[]>((previous) => {
+  const agendaEvents = computed<CalendarEvent[]>((previous: CalendarEvent[] | undefined) => {
     const next = viewMode() === "agenda"
       ? visibleEventsFor("agenda", days(), controller.events(), controller.nowMs()) : [];
     return previous && Calendar.sameEvents(previous, next) ? previous : next;

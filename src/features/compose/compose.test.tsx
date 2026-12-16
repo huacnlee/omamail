@@ -19,6 +19,7 @@ function backend(calls: Call[], recovery: { record: any } = { record: { version:
       "Backend.request": (method: string, params: any) => {
         calls.push({ method, params });
         if (method === "accounts.read") return { result: { revision: "r1", registry: { version: 1, accounts: ACCOUNTS, activeId: "jane@example.com" } } };
+        if (method === "gmail.sendAs") return { result: [{ email: "jane@example.com", displayName: "", isPrimary: true }] };
         if (method === "account.identities") return { result: { identities: [] } };
         if (method === "message.composeText") return { result: { body: "\n\n-- \nJane", quote: "", replySubject: "" } };
         if (method === "message.compose") return { result: { raw: "UkFX", draftId: params.fields.draftId || "" } };
@@ -93,6 +94,7 @@ test("Send queues the draft in its own mailbox's outbox, with the undo window", 
   expect(composed.length).toBe(1);
   expect(composed[0]!.params.fields.to).toBe("ann@example.net");
   expect(composed[0]!.params.fields.from).toBe("jane@example.com");
+  expect(composed[0]!.params.fields.fromName).toBe("Jane Doe");
   const queued = named(calls, "outbox.enqueue");
   expect(queued.length).toBe(1);
   expect(queued[0]!.params.accountId).toBe("jane@example.com");
@@ -236,6 +238,7 @@ for (const action of ["Save draft", "Undo", "Undo with failed save"]) {
     await app.waitFor("id:compose");
     const undo = action !== "Save draft";
     if (undo) {
+      await app.waitUntil(() => app.accessibility("id:compose-send")?.disabled === false);
       await app.press("id:compose-send");
       await app.waitFor("Undo");
       await app.press("id:new-message");

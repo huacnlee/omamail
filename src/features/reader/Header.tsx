@@ -47,7 +47,7 @@ async function copy(text: string, what: string, note: (text: string) => void) {
 
 function Recipients(props: { kind: Kind; summary: ReaderSummary; width: number; align: "left" | "right" | "auto"; note: (t: string) => void }) {
   const expanded = signal(false);
-  const addresses = computed<Mime.Address[]>(() => (props.summary as any)[props.kind] ?? []);
+  const addresses = computed<Mime.Address[]>((): Mime.Address[] => (props.summary as any)[props.kind] ?? []);
   // A new message folds again.
   effect(() => {
     props.summary.id;

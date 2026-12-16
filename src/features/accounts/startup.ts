@@ -7,6 +7,7 @@ import { untracked } from "nsh";
 import * as Accounts from "../../mail/accounts";
 import { accountsStore } from "../../mail/accounts-store";
 import { composeHost, setComposeHost, type Alias, type ComposeHost } from "../../mail/compose/host";
+import { invalidateGmailIdentities } from "../compose/store";
 import { listStore } from "../list/store";
 import { heyProgram } from "./flows";
 import { verifyM365Account } from "../../mail/providers/m365-check";
@@ -18,30 +19,40 @@ function row(accountId: string): Accounts.Account | null {
 }
 
 /** The registry's side of compose's host; the provider calls stay the default host's. */
-export function accountsComposeHost(base: ComposeHost): ComposeHost {
+export function accountsComposeHost(
+  base: ComposeHost,
+  findAccount: (accountId: string) => Accounts.Account | null = row,
+): ComposeHost {
   return {
     ...base,
     providerFor(accountId) {
-      return row(accountId)?.provider ?? base.providerFor(accountId);
+      return findAccount(accountId)?.provider ?? base.providerFor(accountId);
     },
     ownAddressFor(accountId) {
-      return row(accountId)?.email ?? base.ownAddressFor(accountId);
+      return findAccount(accountId)?.email ?? base.ownAddressFor(accountId);
     },
     aliasesFor(accountId) {
-      const account = row(accountId);
+      const account = findAccount(accountId);
       if (!account) return base.aliasesFor(accountId);
-      // MailAccount.qml: the address under the sender's name, then the
-      // send-as addresses an IMAP or Outlook mailbox lists in its settings.
-      const out: Alias[] = [{ email: account.email, displayName: account.senderName, isPrimary: true }];
-      const listed = account.provider === "imap" || account.provider === "outlook" ? account.imap.aliases : [];
+      const gmailAliases = account.provider === "gmail" ? base.gmailAliasesFor?.(accountId) ?? [] : [];
+      const primary = gmailAliases.find((alias) => alias.email.toLowerCase() === account.email.toLowerCase());
+      const out: Alias[] = [{
+        ...primary,
+        email: account.email,
+        displayName: account.senderName || primary?.displayName || "",
+        isPrimary: true,
+      }];
+      const listed = account.provider === "imap" || account.provider === "outlook" ? account.imap.aliases : gmailAliases;
       for (const alias of listed) {
         if (out.some((a) => a.email.toLowerCase() === alias.email.toLowerCase())) continue;
-        out.push({ email: alias.email, displayName: alias.displayName, isDefault: alias.isDefault });
+        out.push(account.provider === "gmail"
+          ? alias
+          : { email: alias.email, displayName: alias.displayName, isDefault: alias.isDefault });
       }
       return out;
     },
     signatureFor(accountId) {
-      const account = row(accountId);
+      const account = findAccount(accountId);
       return account ? { text: account.signature, html: account.signatureHtml } : base.signatureFor(accountId);
     },
   };
@@ -55,6 +66,15 @@ export function startAccounts(): void {
 
   // Installed over whatever host is current (the settings store's undo window included).
   setComposeHost(accountsComposeHost(composeHost()));
+
+  let gmailAccounts = new Set<string>();
+  accountsStore.onChange((accounts) => {
+    const current = new Set(accounts.filter((a) => a.provider === "gmail" && !a.pending && a.id !== "").map((a) => a.id));
+    for (const id of gmailAccounts) {
+      if (!current.has(id)) invalidateGmailIdentities(id);
+    }
+    gmailAccounts = current;
+  });
 
   // A restored Microsoft 365 mailbox is checked once, as M365Auth.check did on restore.
   const checked = new Set<string>();

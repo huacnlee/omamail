@@ -7,11 +7,11 @@
 // chips are its finished entries and the input shows what follows the last
 // separator, so recovery and the send see exactly what the user sees.
 // Names and addresses come from mail: they are shown as plain text.
-import { computed, signal, Text, View, type InputRef } from "nsh";
+import { computed, effect, signal, untracked, View, type InputRef } from "nsh";
 import { ChipInput, cx, FILL, LINE, PickerRow, RADIUS, type ChipToken } from "../../ui";
 import * as Recipients from "../../mail/compose/recipients";
 import type { Contact } from "../../mail/compose/recipients";
-import { registerEscape } from "../../keys/commands";
+import { registerCommand, registerEscape, reportKeyState } from "../../keys/commands";
 import { compose } from "./store";
 
 export interface RecipientFieldProps {
@@ -35,8 +35,14 @@ function head(text: string): string {
 }
 
 export function RecipientField(props: RecipientFieldProps) {
-  const focused = signal(false);
+  const inputFocused = signal(false);
+  /** A suggestion row has the focus: a click on it moved the focus there
+   * from the input, and the list stays until its press lands (a touchpad's
+   * tap reports the press well after the focus moved). */
+  const listFocused = signal(false);
+  const focused = computed(() => inputFocused() || listFocused());
   const cursor = signal(0);
+  let input: InputRef | undefined;
   /** Escape hid the matches for this text; typing brings them back. */
   const dismissed = signal<string | null>(null);
   const parsed = computed(() => Recipients.tokens(props.value));
@@ -61,9 +67,30 @@ export function RecipientField(props: RecipientFieldProps) {
   // A chosen contact is a chip at once (the Qt field kept it as text to edit
   // on; here the line is chips, and a chip is removed or replaced whole).
   const choose = (contact: Contact) => {
+    // A clicked row took the focus: give it back to the input for the next
+    // name. The list goes with the matches, maybe without a focus-out.
+    const fromList = untracked(listFocused);
+    listFocused.set(false);
     props.onChange(Recipients.accept(props.value, contact) + ", ");
     cursor.set(0);
+    if (fromList) input?.focus();
   };
+  // Down and Up walk the matches while they are on screen (Return takes the
+  // highlighted one through onCommit), in the composeRecipients context.
+  effect(() => {
+    if (matches().length === 0) {
+      // No list, so no row holds the focus.
+      untracked(() => listFocused.set(false));
+      return;
+    }
+    const move = (delta: number) => {
+      const total = untracked(matches).length;
+      if (total > 0) cursor.set((untracked(cursor) + delta + total) % total);
+    };
+    registerCommand("recipientNext", () => move(1));
+    registerCommand("recipientPrevious", () => move(-1));
+  });
+  reportKeyState(() => ({ recipientSuggestions: matches().length > 0 }));
 
   return (
     <View class="flex-1 gap-1">
@@ -73,7 +100,10 @@ export function RecipientField(props: RecipientFieldProps) {
         showLabel={false}
         plain={props.plain}
         autoFocus={props.autoFocus}
-        inputRef={(ref) => props.inputRef?.(ref)}
+        inputRef={(ref) => {
+          input = ref;
+          props.inputRef?.(ref);
+        }}
         tokens={chips()}
         value={parsed().pending}
         onChange={(rest) => {
@@ -96,8 +126,8 @@ export function RecipientField(props: RecipientFieldProps) {
         onSubmitEmpty={() => props.onSubmitEmpty?.()}
         onFocusChange={(f) => {
           // Let a press on a suggestion land before the list goes.
-          if (f) focused.set(true);
-          else setTimeout(() => focused.set(false), 150);
+          if (f) inputFocused.set(true);
+          else setTimeout(() => inputFocused.set(false), 150);
         }}
       />
       <If when={matches().length > 0}>
@@ -105,6 +135,8 @@ export function RecipientField(props: RecipientFieldProps) {
           role="list"
           accessibilityLabel={`Suggestions for ${props.label}`}
           class={cx("py-1", RADIUS, LINE.border, FILL.surface)}
+          onFocusIn={() => listFocused.set(true)}
+          onFocusOut={() => listFocused.set(false)}
         >
           <Each of={matches()} key="index">
             {(contact, index) => (
