@@ -708,7 +708,9 @@ export function checkRange(toId: string) {
 
 /** Option+Up / Option+Down: the first or the last loaded row, opened as j / k do. */
 export function moveCursorToEnd(last: boolean) {
-  moveCursor(last ? Number.MAX_SAFE_INTEGER : -Number.MAX_SAFE_INTEGER);
+  const list = untracked(() => messagesSignal());
+  const target = last ? list[list.length - 1] : list[0];
+  if (target) app.select(target.id);
 }
 
 /** The Shift+arrow run in progress: where it started and where it left the
