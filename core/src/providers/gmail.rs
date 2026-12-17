@@ -256,7 +256,7 @@ fn quota_cost(method: &str) -> u32 {
         "gmail.labels" | "gmail.labelCounts" | "gmail.profile" => 1,
         "gmail.batchModify" => 50,
         "gmail.send" => 100,
-        "gmail.saveDraft" | "gmail.deleteDraft" => 10,
+        "gmail.saveDraft" | "gmail.deleteDraft" | "gmail.threadDrafts" => 10,
         "gmail.updateDraft" => 15,
         _ => 5,
     }
@@ -414,7 +414,9 @@ impl Session {
             return Ok(json!({"queued":true,"ticket":ticket.to_string()}));
         }
         if writes::supports(method) {
-            return self.write_call(method, params).await;
+            return self
+                .write_call(method, params, &mut super::SendPhase::default())
+                .await;
         }
         let allowed: &[&str] = match method {
             "gmail.invalidate" => &["accountId"],
@@ -423,6 +425,7 @@ impl Session {
             "gmail.list" => &["accountId", "query", "pageSize", "pageToken"],
             "gmail.read" => &["accountId", "id", "full"],
             "gmail.attachment" => &["accountId", "messageId", "attachmentId"],
+            "gmail.threadDrafts" => &["accountId", "threadId"],
             _ => return Err("unknown_method"),
         };
         if params
@@ -487,6 +490,11 @@ impl Session {
                     }
                 }
                 vec!["messages", field(params, "id", true)?]
+            }
+            "gmail.threadDrafts" => {
+                // Metadata only: labels, snippet and date, never a body.
+                query.push(("format".into(), "minimal".into()));
+                vec!["threads", field(params, "threadId", true)?]
             }
             _ => vec![
                 "messages",

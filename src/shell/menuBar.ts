@@ -40,10 +40,10 @@ export function commandsOf(item: MenuItem): string[] {
 }
 
 /** The binding ids no menu item lists: the keys that walk a popup's own rows,
- * which belong to the popup on screen (guest and AI command suggestions,
+ * which belong to the popup on screen (recipient, guest and AI command suggestions,
  * and the AI dock's send). */
 export const OFF_MENU = [
-  "guestNext", "guestPrevious", "guestChoose",
+  "guestNext", "guestPrevious", "guestChoose", "recipientNext", "recipientPrevious",
   "assistantSend", "assistantCommandNext", "assistantCommandPrevious", "assistantChooseCommand",
 ];
 
@@ -171,7 +171,7 @@ export function menuBar(): MenuItem[] {
         command("Forward", "forward"),
         SEP,
         command(unarchives() ? "Move to Inbox" : "Archive", "archive"),
-        command(untrashes() ? "Restore" : "Move to Trash", "trash"),
+        command(untrashes() ? "Restore" : "Move to Trash", "trash", "Ctrl+Backspace"),
         command("Move To...", "moveToLabel"),
         SEP,
         command("Star or Unstar", "star"),
@@ -180,6 +180,8 @@ export function menuBar(): MenuItem[] {
         SEP,
         command("Select or Deselect", "toggleCheck"),
         command("Select All Messages", "checkAll"),
+        command("Extend Selection Down", "extendDown"),
+        command("Extend Selection Up", "extendUp"),
         SEP,
         command("Ask AI...", "askAgent"),
       ],
@@ -214,6 +216,8 @@ export function menuBar(): MenuItem[] {
         SEP,
         command("Next Message", "cursorDown"),
         command("Previous Message", "cursorUp"),
+        command("First Message", "cursorFirst"),
+        command("Last Message", "cursorLast"),
         command("Open Message", "openReader"),
         command("Back to List", "backToList"),
         command("Next in Conversation", "nextMember"),

@@ -199,3 +199,20 @@ test("AI settings save themselves, with no dock mounted", async () => {
   expect(stored.model).toBe("gpt-5");
   expect(aiSettings.agent()).toBe("Codex");
 });
+
+test("History paging shows Newer chats once the list has moved past the first page", async () => {
+  const { effect } = await import("nsh");
+  const { r } = fakeRunner({});
+  r.hasMoreJobs.set(true);
+  const seen: boolean[] = [];
+  effect(() => {
+    seen.push(r.listingAtStart);
+  });
+  expect(seen[seen.length - 1]).toBe(true);
+  r.pageChats(true);
+  await Promise.resolve();
+  expect(seen[seen.length - 1]).toBe(false);
+  r.pageChats(false);
+  await Promise.resolve();
+  expect(seen[seen.length - 1]).toBe(true);
+});

@@ -150,3 +150,11 @@ test("a read draft moved to another mailbox saves a new copy there and leaves bo
   expect(await save(app)).toBe("");
   expect(line(app, "sam=")).toBe("sam=[7:Drafts] jane=[7:Drafts,8:Drafts]");
 });
+
+test("forwarding a list row, which carries headers only, reads the message for its body and files", async () => {
+  const app = await start();
+  await app.press("id:with-file");
+  await app.press("id:forward-row");
+  // The original's file is listed only by the read, and its fetch starts.
+  await app.waitUntil(() => probe(app).includes("loading=true"), { timeout: 3000 });
+});

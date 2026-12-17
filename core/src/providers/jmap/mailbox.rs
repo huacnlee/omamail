@@ -479,6 +479,7 @@ impl Session {
                 string(&settings["jmap"]["sessionUrl"]),
                 &credential,
                 None,
+                &mut SendPhase::default(),
             )
             .await?;
         let account = super::discovery::verify_session(&document)?.to_owned();
@@ -508,6 +509,7 @@ impl Session {
                 string(&snapshot.document["apiUrl"]),
                 &snapshot.credential,
                 Some(body.to_string()),
+                &mut SendPhase::default(),
             )
             .await?;
         snapshot.boxes = argument(&result, "0", "Mailbox/get")?["list"]
@@ -524,6 +526,23 @@ impl Session {
         snapshot: &Snapshot,
         calls: Value,
         submission: bool,
+    ) -> Result<Value, &'static str> {
+        self.api_with_phase(
+            context,
+            snapshot,
+            calls,
+            submission,
+            &mut SendPhase::default(),
+        )
+        .await
+    }
+    pub(super) async fn api_with_phase(
+        &self,
+        context: &Context,
+        snapshot: &Snapshot,
+        calls: Value,
+        submission: bool,
+        phase: &mut SendPhase,
     ) -> Result<Value, &'static str> {
         active(context)?;
         let _slot = snapshot
@@ -543,6 +562,7 @@ impl Session {
                 string(&snapshot.document["apiUrl"]),
                 &snapshot.credential,
                 Some(json!({"using":using,"methodCalls":calls}).to_string()),
+                phase,
             )
             .await?;
         if let Some(state) = result["sessionState"].as_str()
@@ -626,7 +646,9 @@ impl Session {
         Ok(emails)
     }
     pub(super) async fn native(&self, method: &str, params: &Value) -> Result<Value, &'static str> {
-        let result = self.native_inner(method, params).await;
+        let result = self
+            .native_inner(method, params, &mut SendPhase::default())
+            .await;
         if result == Err("jmap_unauthorized")
             && let Some(account) = params["accountId"].as_str()
             && let Ok(context) = self.context(account)
@@ -637,7 +659,12 @@ impl Session {
         }
         result
     }
-    async fn native_inner(&self, method: &str, params: &Value) -> Result<Value, &'static str> {
+    pub(super) async fn native_inner(
+        &self,
+        method: &str,
+        params: &Value,
+        phase: &mut SendPhase,
+    ) -> Result<Value, &'static str> {
         if ![
             "jmap.profile",
             "jmap.session",
@@ -754,7 +781,10 @@ impl Session {
                 );
                 json!({"opened":true})
             }
-            _ => self.mutation(&context, &snapshot, method, params).await?,
+            _ => {
+                self.mutation(&context, &snapshot, method, params, phase)
+                    .await?
+            }
         };
         let known = context.known.lock().map_err(|_| "session_failed")?.clone();
         Ok(

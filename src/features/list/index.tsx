@@ -61,6 +61,8 @@ export function MessageList() {
   // The list's keys (docs/KEYS.md): the newest registration wins, so the reader may take them over.
   registerCommand("cursorDown", () => listStore.moveCursor(1));
   registerCommand("cursorUp", () => listStore.moveCursor(-1));
+  registerCommand("cursorFirst", () => listStore.moveCursorToEnd(false));
+  registerCommand("cursorLast", () => listStore.moveCursorToEnd(true));
   registerCommand("open", () => listStore.openCursor());
   registerCommand("openReader", () => listStore.openCursor());
   registerCommand("archive", () => listStore.actSlot("archive"));
@@ -70,6 +72,8 @@ export function MessageList() {
   registerCommand("markUnread", () => listStore.act("markUnread"));
   registerCommand("toggleCheck", () => listStore.toggleCheck());
   registerCommand("checkAll", () => listStore.checkAll());
+  registerCommand("extendDown", () => listStore.extendCheck(1));
+  registerCommand("extendUp", () => listStore.extendCheck(-1));
   registerCommand("refresh", () => listStore.refresh({ check: true }));
   registerCommand("openInBrowser", () => {
     const id = untracked(() => app.cursorId() || app.selectedId());

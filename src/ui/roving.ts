@@ -160,6 +160,28 @@ export function useRovingFocus(options: RovingFocusOptions): RovingFocus {
       bind({ up: step("up"), down: step("down"), home: step("home"), end: step("end"), left: step("left"), right: step("right") }),
     );
   });
+  // A selection made elsewhere (Ctrl+digit, a menu, a press) while the focus
+  // is in the list moves the focus to it: one active row, never the ring on
+  // one row and the selected fill on another.
+  effect(() => {
+    const key = options.selectedKey();
+    if (!untracked(focused) || key === "" || key === untracked(cursor)) return;
+    if (!options.targets().some((t) => t.key === key)) return;
+    untracked(() => {
+      const hand = ++handing;
+      setTimeout(() => {
+        if (handing === hand) handing = 0;
+      }, 500);
+      batch(() => {
+        leaving.set(stopKey());
+        cursor.set(key);
+      });
+      setTimeout(() => {
+        views.get(key)?.focus();
+        leaving.set("");
+      }, 0);
+    });
+  });
   return {
     isStop: (key) => key === stopKey() || key === leaving(),
     register: (key, view) => {

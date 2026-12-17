@@ -13,7 +13,7 @@ use tokio::{
 #[derive(Default)]
 pub(super) struct Flows(Mutex<HashMap<String, JoinHandle<Result<Value, &'static str>>>>);
 
-fn random() -> Result<String, &'static str> {
+pub(super) fn random() -> Result<String, &'static str> {
     let mut bytes = [0; 32];
     rustls::crypto::ring::default_provider()
         .secure_random
@@ -104,6 +104,10 @@ impl Flows {
             ("login_hint", hint.as_str()),
         ]);
         let mut flows = self.0.lock().await;
+        if flows.len() >= 4 {
+            // Abandoned flows end on their own timeout; only those still running count.
+            flows.retain(|_, task| !task.is_finished());
+        }
         if flows.len() >= 4 {
             return Err("auth_too_many_flows");
         }
@@ -240,7 +244,11 @@ fn callback(request: &str, state: &str, port: u16) -> Result<String, &'static st
     Ok(codes[0].1.to_string())
 }
 
-async fn receive(listener: TcpListener, state: &str, port: u16) -> Result<String, &'static str> {
+pub(super) async fn receive(
+    listener: TcpListener,
+    state: &str,
+    port: u16,
+) -> Result<String, &'static str> {
     loop {
         let (mut socket, peer) = listener
             .accept()
@@ -449,5 +457,32 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn finished_abandoned_flows_do_not_block_a_new_sign_in() {
+        let flows = Flows::default();
+        for n in 0..4 {
+            let task = tokio::spawn(async { Err("auth_timeout") });
+            while !task.is_finished() {
+                tokio::task::yield_now().await;
+            }
+            flows.0.lock().await.insert(format!("old{n}"), task);
+        }
+        let answer = loop {
+            let reservation = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = reservation.local_addr().unwrap().port();
+            drop(reservation);
+            let params = json!({"clientId":"synthetic-client", "clientSecret":"synthetic-secret", "loginHint":"", "port":port, "scopes":["openid"]});
+            match flows.begin(&params).await {
+                Err("auth_port_unavailable") => continue,
+                other => break other,
+            }
+        };
+        let id = answer.expect("finished flows must not count against the limit")["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        flows.call("auth.cancel", &json!({"id":id})).await.unwrap();
     }
 }

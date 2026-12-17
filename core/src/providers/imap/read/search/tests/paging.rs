@@ -116,9 +116,10 @@ async fn peer(socket: TcpStream, state: Arc<Mutex<State>>) {
                         Some(set.split(',').map(|s| s.parse().unwrap()).collect())
                     };
                     for (uid, _) in &state.folders[&folder] {
-                        if wanted.as_ref().is_none_or(|uids| {
-                            uids.contains(uid) && !state.missing.contains(uid)
-                        }) {
+                        if wanted
+                            .as_ref()
+                            .is_none_or(|uids| uids.contains(uid) && !state.missing.contains(uid))
+                        {
                             data.push_str(&format!("* 1 FETCH (UID {uid})\r\n"));
                         }
                     }
@@ -180,7 +181,10 @@ async fn fifteen_thousand_sparse_ten_digit_uids_have_bounded_search_lines() {
     let server = Server::new(&[("INBOX", rows)]).await;
     let page = complete(&server.params).await.unwrap();
     assert_eq!(page["estimate"], 15000);
-    assert_eq!(page["ids"], json!(["3000000000:INBOX", "3149990000:INBOX"]));
+    assert_eq!(
+        page["ids"],
+        json!(["1.3000000000:INBOX", "1.3149990000:INBOX"])
+    );
     let state = server.state.lock().unwrap();
     assert_eq!(state.inventories, 1);
     assert_eq!(
@@ -198,11 +202,11 @@ async fn cache_loss_and_deletions_resume_from_a_position_not_an_existing_message
     )])
     .await;
     let first = complete(&server.params).await.unwrap();
-    assert_eq!(first["ids"], json!(["1:INBOX", "2:INBOX"]));
+    assert_eq!(first["ids"], json!(["1.1:INBOX", "1.2:INBOX"]));
     let mut p = server.params.clone();
     p["pageToken"] = first["nextPageToken"].clone();
     let cached = complete(&p).await.unwrap();
-    assert_eq!(cached["ids"], json!(["3:INBOX", "4:INBOX"]));
+    assert_eq!(cached["ids"], json!(["1.3:INBOX", "1.4:INBOX"]));
     assert_eq!(server.state.lock().unwrap().inventories, 1);
     evict(&p).await;
     let rescanned = complete(&p).await.unwrap();
@@ -219,7 +223,7 @@ async fn cache_loss_and_deletions_resume_from_a_position_not_an_existing_message
     server.state.lock().unwrap().missing = vec![4];
     // Evict the new snapshot too; the original hint is already unavailable.
     let page = complete(&p).await.unwrap();
-    assert_eq!(page["ids"], json!(["5:INBOX", "6:INBOX"]));
+    assert_eq!(page["ids"], json!(["1.5:INBOX", "1.6:INBOX"]));
     assert_eq!(page["nextPageToken"], "");
 }
 
@@ -240,7 +244,7 @@ async fn cached_pages_skip_expunged_candidates_and_refill_without_a_search() {
         .folders
         .insert("INBOX".into(), vec![(4, 25), (5, 24), (6, 23)]);
     let page = complete(&p).await.unwrap();
-    assert_eq!(page["ids"], json!(["4:INBOX", "5:INBOX"]));
+    assert_eq!(page["ids"], json!(["1.4:INBOX", "1.5:INBOX"]));
     assert_eq!(server.state.lock().unwrap().inventories, 1);
     assert_eq!(server.state.lock().unwrap().searches, 1);
     p["pageToken"] = page["nextPageToken"].clone();
@@ -273,7 +277,10 @@ async fn page_assembly_continues_across_more_than_four_folders_and_binds_its_cur
     wrong["pageToken"] = json!("");
     assert_eq!(super::super::call(&wrong).await, Err("imap_search_expired"));
     let page = complete(&p).await.unwrap();
-    assert_eq!(page["ids"], json!(["1:B", "1:C", "1:D", "1:E", "1:F"]));
+    assert_eq!(
+        page["ids"],
+        json!(["1.1:B", "1.1:C", "1.1:D", "1.1:E", "1.1:F"])
+    );
     assert_eq!(page["nextPageToken"], "");
 }
 
@@ -299,10 +306,10 @@ async fn equal_dates_use_the_same_folder_and_uid_order_in_cached_and_fresh_pages
     assert_eq!(
         ids,
         vec![
-            json!("2:Archive"),
-            json!("1:Archive"),
-            json!("2:INBOX"),
-            json!("1:INBOX")
+            json!("1.2:Archive"),
+            json!("1.1:Archive"),
+            json!("1.2:INBOX"),
+            json!("1.1:INBOX")
         ]
     );
 }
@@ -322,9 +329,9 @@ async fn expired_cache_and_rotated_credentials_rescan_but_uidvalidity_change_req
             .unwrap()
             .since = Instant::now() - TTL;
     }
-    assert_eq!(complete(&p).await.unwrap()["ids"], json!(["3:INBOX"]));
+    assert_eq!(complete(&p).await.unwrap()["ids"], json!(["1.3:INBOX"]));
     p["credential"] = json!("synthetic:rotated");
-    assert_eq!(complete(&p).await.unwrap()["ids"], json!(["3:INBOX"]));
+    assert_eq!(complete(&p).await.unwrap()["ids"], json!(["1.3:INBOX"]));
     assert_eq!(server.state.lock().unwrap().inventories, 3);
     server.state.lock().unwrap().validity = 2;
     assert_eq!(complete(&p).await, Err("imap_search_expired"));

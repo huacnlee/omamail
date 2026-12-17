@@ -83,7 +83,13 @@ for (const [scheme, entry] of [
     await app.waitFor("id:setup-address");
     await app.type("id:setup-address", "lee@example.net");
     await app.type("id:setup-client-id", "00000000-0000-4000-8000-000000000002");
+    await shot(app, `.nsh/shots/accounts-${scheme}-m365.png`);
     await app.press("id:setup-sign-in");
+    await app.waitFor("text:Waiting for you to finish on the Microsoft page");
+    expect(app.shows("text:WDJB-MJHT")).toBe(false);
+    await shot(app, `.nsh/shots/accounts-${scheme}-browser.png`);
+    await app.press("id:setup-cancel");
+    await app.press("id:setup-device-code");
     await app.waitFor("text:WDJB-MJHT");
     await shot(app, `.nsh/shots/accounts-${scheme}-device-code.png`);
     await app.press("id:setup-cancel");

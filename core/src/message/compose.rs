@@ -7,7 +7,9 @@ use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
 use chrono::{DateTime, Datelike, Local};
+use regex::Regex;
 use serde_json::{Value, json};
+use std::sync::LazyLock;
 type Result<T> = std::result::Result<T, &'static str>;
 fn field<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
@@ -56,6 +58,30 @@ fn phrase(value: &str) -> Result<String> {
         return Ok(format!("=?UTF-8?B?{}?=", STANDARD.encode(value)));
     }
     Ok(quoted_phrase(value, true))
+}
+/// `name=` and `filename=` parameter values for an attachment. ASCII names are
+/// quoted strings; other names use RFC 2231 `name*`/`filename*`. An encoded
+/// word is not valid in a parameter, and readers that decode it before
+/// splitting parameters break on names holding `"`.
+fn file_params(value: &str) -> Result<(String, String)> {
+    let value = header(value)?;
+    let value = match value.trim() {
+        "" => "attachment",
+        v => v,
+    };
+    if value.is_ascii() && !value.contains("=?") {
+        let quoted = quoted_phrase(value, true);
+        return Ok((format!("name={quoted}"), format!("filename={quoted}")));
+    }
+    let mut extended = String::from("UTF-8''");
+    for b in value.bytes() {
+        if b.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&b) {
+            extended.push(char::from(b));
+        } else {
+            extended.push_str(&format!("%{b:02X}"));
+        }
+    }
+    Ok((format!("name*={extended}"), format!("filename*={extended}")))
 }
 fn fold(name: &str, value: &str) -> Result<String> {
     let value = header(value)?;
@@ -309,12 +335,26 @@ fn signed_html(body: &str, signature: &str, html: &str, rtl: bool) -> String {
             None => (body, "", true),
         }
     };
+    // An HTML signature without words of its own (a picture) goes under the
+    // typed one rather than standing in for it.
+    let words = if include && !sign.is_empty() && !has_words(html) {
+        paragraphs(sign)
+    } else {
+        String::new()
+    };
     format!(
-        "<html><body{dir}>{}{}{}</body></html>",
+        "<html><body{dir}>{}{words}{}{}</body></html>",
         paragraphs(before),
         if include { html } else { "" },
         paragraphs(after)
     )
+}
+/// Whether the markup shows any text, not just pictures and empty blocks.
+fn has_words(html: &str) -> bool {
+    static TAG: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)<(?:[^>"']|"[^"]*"|'[^']*')*>|&nbsp;|&#160;|&#xa0;"#).unwrap()
+    });
+    !TAG.replace_all(html, "").trim().is_empty()
 }
 fn text_part(lines: &mut Vec<String>, mime: &str, body: &str) {
     lines.extend([
@@ -444,20 +484,15 @@ pub fn build(fields: &Value) -> Result<Value> {
         ]);
         body_part(&mut lines, fields, &nested(&boundary))?;
         for file in included {
-            let name = if field(file, "filename").is_empty() {
-                "attachment"
-            } else {
-                field(file, "filename")
-            };
-            let name = phrase(name)?;
+            let (name, filename) = file_params(field(file, "filename"))?;
             lines.extend([
                 format!("--{boundary}"),
                 format!(
-                    "Content-Type: {}; name={name}",
+                    "Content-Type: {}; {name}",
                     mime_type(field(file, "mimeType"))
                 ),
                 "Content-Transfer-Encoding: base64".into(),
-                format!("Content-Disposition: attachment; filename={name}"),
+                format!("Content-Disposition: attachment; {filename}"),
                 String::new(),
                 base64(&attachment_bytes(field(file, "data"))?),
             ]);

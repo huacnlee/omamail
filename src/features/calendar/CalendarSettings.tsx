@@ -7,6 +7,7 @@
 // accounts, providers and calendars.json, so they are drawn as plain text.
 import { View, Text, cleanup, computed, signal, untracked } from "nsh";
 import { app } from "../../app/store";
+import * as CalendarAccounts from "../../mail/calendar/accounts";
 import * as Invitations from "../../mail/calendar/invitations";
 import * as Sources from "../../mail/calendar/sources";
 import type { AccountSummary, CalendarSource } from "../../mail/calendar/types";
@@ -27,11 +28,22 @@ function summaries(): Summary[] {
 function discoverable(): Summary[] {
   if (!BACKEND.canDiscover) return [];
   return summaries().filter((account) => account.calendarProvider === "microsoft" || account.calendarProvider === "icloud"
-    || (account.calendarProvider === "google" && BACKEND.canGoogle));
+    || account.calendarProvider === "imap" || (account.calendarProvider === "google" && BACKEND.canGoogle));
 }
 
 function providerName(account: Summary): string {
-  return account.calendarProvider === "icloud" ? "iCloud" : account.calendarProvider === "google" ? "Google" : "Microsoft";
+  return account.calendarProvider === "icloud" ? "iCloud"
+    : account.calendarProvider === "imap" ? "CalDAV"
+      : account.calendarProvider === "google" ? "Google" : "Microsoft";
+}
+
+function accountDetail(account: Summary, calendars: number): string {
+  const host = account.calendarProvider === "imap" ? CalendarAccounts.davHost(account) : "";
+  const provider = host !== "" ? providerName(account) + " on " + host : providerName(account);
+  if (!account.signedIn) return provider + " · Sign in to connect calendars";
+  if (calendars > 0) return provider + " · " + calendars + (calendars === 1 ? " calendar" : " calendars");
+  if (host !== "") return "Find calendars on " + host + ". This sends the mailbox password to that server over HTTPS.";
+  return provider + " · Uses this mailbox's sign-in";
 }
 
 function accountLabel(source: { accountId?: string }): string {
@@ -66,7 +78,9 @@ function nestedDetail(source: CalendarSource): string {
 
 function sourceDetail(source: CalendarSource): string {
   if (source.kind === "caldav") return String(source.url || "CalDAV");
-  const provider = source.kind === "google" ? "Google" : source.kind === "microsoft" ? "Microsoft" : "iCloud";
+  const provider = source.kind === "google" ? "Google"
+    : source.kind === "microsoft" ? "Microsoft"
+      : source.kind === "imap" ? "CalDAV" : "iCloud";
   const account = accountLabel(source);
   const detail = orphaned(source) ? provider + " · Mailbox removed" : account === "" ? provider + " calendar" : provider + " · " + account;
   return source.readOnly === true ? detail + " · Read-only" : detail;
@@ -288,10 +302,9 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
             return (
               <View class="gap-1">
                 <SettingRow
+                  testID={"calendar-account-" + String(account().calendarProvider || "account")}
                   title={String(account().email || account().label || "")}
-                  description={providerName(account()) + " · " + (!account().signedIn ? "Sign in to connect calendars"
-                    : calendars().length > 0 ? calendars().length + (calendars().length === 1 ? " calendar" : " calendars")
-                      : "Uses this mailbox's sign-in")}
+                  description={accountDetail(account(), calendars().length)}
                 >
                   <Button
                     testID={"calendar-discover-" + String(account().calendarProvider || "account()")}

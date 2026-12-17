@@ -16,7 +16,7 @@ test("opening a message is one row with every key that does it", () => {
   const moving = Keys.helpGroups().find((g) => g.name === "Moving")!;
   const open = moving.rows.filter((r) => r.action === "Open the selected message");
   expect(open.length).toBe(1);
-  expect(keyCaps(open[0].keys).length).toBe(3);
+  expect(keyCaps(open[0].keys).length).toBe(5);
 });
 
 test("calendar-editor keys sit with the calendar, not under Writing", () => {

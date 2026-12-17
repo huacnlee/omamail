@@ -207,9 +207,14 @@ export function NavRow(props: NavRowProps) {
         "group relative flex-row items-center",
         sizedBox("h-8", "h", 32),
         // The rail's item is a 32pt square, centred in the rail.
-        props.collapsed ? cx("self-center justify-center px-0", sizedBox("w-8", "w", 32)) : cx("w-full gap-2", sizedBox("pr-[11px]", "pr", 11)),
+        props.collapsed ? cx("self-center justify-center px-0", sizedBox("w-8", "w", 32)) : cx("self-stretch mx-1.5 gap-2", sizedBox("pr-[5px]", "pr", 5)),
+        // An inset, rounded row, as a native source list: the fill and the ring
+        // follow the same corners instead of a full-bleed slab and a box.
+        RADIUS,
         RING.rest,
-        RING.focus,
+        // One active state: the selected fill already marks the focused row,
+        // so the ring shows only on a focused row that is not selected.
+        props.selected ? "" : RING.focus,
         // Selected wins over hover: the selection fill, never the hover wash.
         props.selected || props.dropActive ? FILL.selected : FILL.hover,
         FILL.pressed,
@@ -217,9 +222,9 @@ export function NavRow(props: NavRowProps) {
         // A drop target: a primary outline as well as the fill, so it is not color alone.
         props.dropActive ? RING.on : "",
       )}
-      // 12pt from each edge to the content: the 1pt ring, then 11 of padding
-      // (the trailing 11 is the class above), as ListRow's.
-      style={props.collapsed ? undefined : { paddingLeft: scaled(11 + (props.depth ?? 0) * ROW_INDENT) }}
+      // 12pt from each edge to the content: the 6pt inset, the 1pt ring, then 5 of padding
+      // (the trailing 5 is the class above), as ListRow's.
+      style={props.collapsed ? undefined : { paddingLeft: scaled(5 + (props.depth ?? 0) * ROW_INDENT) }}
     >
       {/* The disclosure slot: a fold chevron, kept empty where asked so names line up. */}
       <If when={!props.collapsed && (props.leading || props.reserveLeading)}>

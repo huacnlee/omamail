@@ -12,7 +12,7 @@ import { app, type AccountRef } from "../../app/store";
 import { call, on } from "../../backend/client";
 import { labelIdOfMailbox } from "../../mail/labels";
 import {
-  capabilitiesOf, clientFor, createClient, errorCode, sentenceFor, isSignedOut, mailboxQuery, providerName, setProviderContext, unreadQuery,
+  canUndoWithOriginalIds, capabilitiesOf, clientFor, createClient, errorCode, sentenceFor, isSignedOut, mailboxQuery, providerName, setProviderContext, unreadQuery,
   watchListsMessages, webMessageUrlAllowed, type MailClient, type ProviderContext,
 } from "../../mail/list/providers";
 import * as M from "../../mail/listModel";
@@ -372,6 +372,7 @@ effect(() => {
 
 interface Pending {
   accountId: string;
+  provider: string;
   /** The acted rows as they were, with the ids the merged list gives them. */
   rows: Summary[];
   /** The account's whole list before the action, in its own ids: where restored rows go. */
@@ -433,7 +434,8 @@ export function act(action: string, ids?: readonly string[], options: ActOptions
   const label = M.actionLabel(action, (target) => options.labelName || target);
   // The rows as they were, for undo and restore; the rows that will leave.
   const before: Pending[] = groups.map((g) => ({
-    accountId: g.accountId, rows: M.summariesById(list, g.ids), all: untracked(() => sourceOf(g.accountId)).rows.slice(),
+    accountId: g.accountId, provider: accountById(g.accountId)!.provider,
+    rows: M.summariesById(list, g.ids), all: untracked(() => sourceOf(g.accountId)).rows.slice(),
   }));
   const leaving: string[] = [];
   for (const group of before) {
@@ -564,7 +566,7 @@ function offerUndo(action: string, label: string, before: Pending[], count: numb
   const text = count > 1 ? M.batchNote(count, label) : label;
   app.setNotice(text);
   const inverse = M.inverseAction(action);
-  if (inverse === "") {
+  if (inverse === "" || !canUndoWithOriginalIds(action, before.map((group) => group.provider))) {
     toast({ title: text, kind: "success" });
     return;
   }
@@ -701,6 +703,35 @@ export function checkRange(toId: string) {
   batch(() => {
     app.setChecked(M.toggleRange(untracked(() => app.checked()), list, untracked(() => app.cursorId()), toId));
     app.moveCursor(toId);
+  });
+}
+
+/** Option+Up / Option+Down: the first or the last loaded row, opened as j / k do. */
+export function moveCursorToEnd(last: boolean) {
+  const list = untracked(() => messagesSignal());
+  const target = last ? list[list.length - 1] : list[0];
+  if (target) app.select(target.id);
+}
+
+/** The Shift+arrow run in progress: where it started and where it left the
+ * cursor. Any other move of the cursor (j / k, a click, Option+arrows) or an
+ * untick of the anchor starts a new run at the cursor, as Finder does. */
+const extendRun = { anchor: "", cursor: "" };
+
+/** Shift+Down / Shift+Up: grows the selection from its anchor by one row, or
+ * shrinks it when stepping back toward the anchor; the cursor moves along
+ * without opening the row. */
+export function extendCheck(delta: number) {
+  const list = untracked(() => messagesSignal());
+  const cursor = untracked(() => app.cursorId()) || (list[0]?.id ?? "");
+  if (M.indexById(list, cursor) < 0) return;
+  const checked = untracked(() => app.checked());
+  if (cursor !== extendRun.cursor || !checked.includes(extendRun.anchor)) extendRun.anchor = cursor;
+  const target = M.cursorAfterOffset(list, cursor, delta);
+  extendRun.cursor = target;
+  batch(() => {
+    app.setChecked(M.extendRange(checked, list, extendRun.anchor, cursor, target));
+    app.moveCursor(target);
   });
 }
 
@@ -951,6 +982,8 @@ export const listStore = {
   openCursor,
   toggleCheck,
   checkRange,
+  moveCursorToEnd,
+  extendCheck,
   checkAll,
   clearChecks,
   /** Settings the list follows (the settings feature calls it). */

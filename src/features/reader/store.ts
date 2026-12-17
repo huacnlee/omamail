@@ -5,8 +5,8 @@
 // the backend methods and params those send.
 //
 // Nothing here fetches a sender's resource itself. Remote pictures go through
-// `public.image` (the backend's public-host worker); every message shows its
-// pictures, and everything that reaches the body is data the backend prepared.
+// `public.image` (the backend's public-host worker) only after the person
+// chooses to load them. The body receives data prepared by the backend.
 import { batch, cleanup, computed, effect, openUrl, signal, untracked } from "nsh";
 import { Backend } from "omamail-native";
 import { app } from "../../app/store";
@@ -52,6 +52,24 @@ export interface Rendered {
   revision: string;
   plainText: { text: string; images: string[]; bodyDirection: string } | null;
   reader: { empty: boolean; document: Html.HtmlNode | null; blockedImages: number; tooHeavy: boolean } | null;
+}
+
+/** A saved draft in the open message's thread (Gmail), shown under it. */
+export interface ThreadDraft {
+  id: string;
+  snippet: string;
+  date: Date | null;
+}
+
+/** `gmail.threadDrafts` as the reader shows it: other drafts than the open one. */
+export function threadDraftsFrom(answer: any, openSourceId: string): ThreadDraft[] {
+  const rows = Array.isArray(answer?.drafts) ? answer.drafts : [];
+  return rows
+    .filter((d: any) => d && typeof d.id === "string" && d.id !== "" && d.id !== openSourceId)
+    .map((d: any) => {
+      const ms = Number(d.internalDate) || 0;
+      return { id: d.id, snippet: String(d.snippet ?? ""), date: ms > 0 ? new Date(ms) : null };
+    });
 }
 
 export type ReaderSummary = Summary & {
@@ -103,7 +121,8 @@ function hydrate(raw: any): Partial<ReaderSummary> {
 
 // ------------------------------------------------------------------ state
 
-const openId = signal("");
+const openTarget = signal({ id: "", accountId: "", sourceId: "" });
+const openId = computed(() => openTarget().id);
 const detail = signal<Partial<ReaderSummary> | null>(null);
 const loading = signal(false);
 const painted = signal(false);
@@ -132,9 +151,11 @@ const calendarDone = signal(false);
 const calendarMessage = signal("");
 const saving = signal<Record<string, true>>({});
 const suggestions = signal<EventSuggestion[]>([]);
+const threadDrafts = signal<ThreadDraft[]>([]);
 
 let serial = 0;
 let live = false;
+let remoteApprovalPending = false;
 let markedRead = false;
 let cancelCurrent: (() => void) | null = null;
 const requestPrefix = String(Date.now()) + "-" + String(Math.random()).slice(2);
@@ -161,10 +182,18 @@ const summaryOf = computed<ReaderSummary | null>(() => {
 
 /** Where the open message lives: the account and the id its provider uses. */
 function owner() {
-  const id = untracked(() => openId());
-  const found = listStore.ownerOf(id);
-  const account = untracked(() => app.accounts()).find((a) => a.id === found.accountId) ?? null;
-  return { id, accountId: found.accountId, sourceId: found.sourceId, provider: account?.provider ?? "", email: account?.email ?? "" };
+  const target = untracked(() => openTarget());
+  const account = untracked(() => app.accounts()).find((a) => a.id === target.accountId) ?? null;
+  return { ...target, provider: account?.provider ?? "", email: account?.email ?? "" };
+}
+
+function selectionStillOpen() {
+  return untracked(() => {
+    const id = app.selectedId();
+    const selected = listStore.ownerOf(id);
+    const open = openTarget();
+    return id !== "" && id === open.id && selected.accountId === open.accountId && selected.sourceId === open.sourceId;
+  });
 }
 
 function note(text: string) {
@@ -191,6 +220,7 @@ function readerOptions() {
 
 function reset() {
   selectedBodyText = "";
+  remoteApprovalPending = false;
   batch(() => {
     detail.set(null);
     loading.set(false);
@@ -206,7 +236,7 @@ function reset() {
     unsubscribe.set(Unsub.empty());
     unsubscribing.set(false);
     unsubscribeDone.set("");
-    remoteAllowed.set(true);
+    remoteAllowed.set(false);
     remoteData.set({});
     remoteLoading.set(false);
     remoteFailed.set(0);
@@ -218,18 +248,22 @@ function reset() {
     calendarMessage.set("");
     saving.set({});
     suggestions.set([]);
+    threadDrafts.set([]);
   });
   stopImages();
+  stopThumbnails();
 }
 
-function open(id: string) {
+function open(id: string, target = listStore.ownerOf(id)) {
   serial++;
   live = false;
   markedRead = false;
   if (cancelCurrent) cancelCurrent();
   cancelCurrent = null;
-  openId.set(id);
-  reset();
+  batch(() => {
+    openTarget.set({ id, ...target });
+    reset();
+  });
   if (id === "") return;
   const at = owner();
   if (at.accountId === "" || at.sourceId === "") {
@@ -296,6 +330,7 @@ function apply(resource: any, cached: boolean, allowedAtRead: boolean, mine: num
     painted.set(true);
     error.set("");
   });
+  loadThreadDrafts(untracked(() => detail()) ?? {}, mine);
   const found = resource.cachedInvite || Calendar.fromPayload(resource.payload);
   if (found) invite.set(found);
   else if (!untracked(() => invite())) loadInvite(Calendar.pendingPart(resource.payload), mine);
@@ -313,6 +348,28 @@ function markOpenRead() {
 }
 
 /** Gmail describes the calendar part rather than sending it: one more read. */
+let draftsAskedFor = -1;
+
+/** Gmail lists messages, not conversations: ask once per open message
+ * whether its thread holds a saved draft, so the reader can offer it. */
+function loadThreadDrafts(summary: Partial<ReaderSummary>, mine: number) {
+  if (mine !== serial || draftsAskedFor === mine) return;
+  const at = owner();
+  const threadId = String(summary.threadId ?? "");
+  if (at.provider !== "gmail" || threadId === "" || summary.isDraft === true) return;
+  draftsAskedFor = mine;
+  call<any>("gmail.threadDrafts", { accountId: at.accountId, threadId }).then((answer) => {
+    if (mine !== serial) return;
+    threadDrafts.set(threadDraftsFrom(answer, at.sourceId));
+  }, () => {});
+}
+
+function continueThreadDraft(id: string) {
+  const at = owner();
+  if (at.accountId === "" || id === "") return;
+  openDraft({ accountId: at.accountId, draftId: id });
+}
+
 function loadInvite(part: any, mine: number) {
   if (!part || !part.body || !part.body.attachmentId) return;
   loadAttachmentData({ attachmentId: String(part.body.attachmentId) }).then((data) => {
@@ -339,6 +396,7 @@ function adopt(ready: Rendered, allowedAtRead: boolean) {
 }
 
 function applyRendered(ready: Rendered) {
+  remoteApprovalPending = false;
   const previous = untracked(() => render());
   if (previous && ready.revision !== "" && ready.revision === previous.revision) return;
   batch(() => {
@@ -358,18 +416,20 @@ function renderSource() {
   const at = owner();
   const mine = serial;
   const rendering = ++renderSerial;
+  const failed = () => {
+    if (mine !== serial || rendering !== renderSerial) return;
+    if (remoteApprovalPending) {
+      remoteApprovalPending = false;
+      remoteAllowed.set(false);
+    }
+    note("Could not prepare this message for display");
+  };
   call<any>("reader.render", { accountId: at.accountId, id: at.sourceId, readerKey: key, now: Date.now(), options: readerOptions() })
     .then((result) => {
       if (mine !== serial || rendering !== renderSerial) return;
-      if (!result || !result.nativeRender) {
-        note("Could not prepare this message for display");
-        return;
-      }
-      applyRendered(rendered(result.nativeRender));
-    }, () => {
-      if (mine !== serial || rendering !== renderSerial) return;
-      note("Could not prepare this message for display");
-    });
+      if (result?.nativeRender) applyRendered(rendered(result.nativeRender));
+      else failed();
+    }, failed);
 }
 
 // ------------------------------------------------------------------ remote images
@@ -410,11 +470,12 @@ function schedulePaint() {
 
 function prepareRemoteImages() {
   const ready = untracked(() => render());
-  if (!untracked(() => remoteAllowed()) || untracked(() => remoteLoading()) || !ready) return;
+  if (!untracked(() => remoteAllowed()) || untracked(() => remoteLoading()) || !ready || !selectionStillOpen()) return;
   const have = untracked(() => remoteData());
   const pending = ready.remoteImageSources.filter((source, i, all) => !attempted[source] && !have[source] && all.indexOf(source) === i);
   if (pending.length === 0) return;
   const mine = ++imageSerial;
+  const current = () => mine === imageSerial && selectionStillOpen();
   remoteLoading.set(true);
   paintWait = PAINT_MIN;
   const fail = (source: string, reason: string) => {
@@ -422,7 +483,7 @@ function prepareRemoteImages() {
     console.warn(`omamail: remote image ${source} not loaded: ${reason}`);
   };
   const next = () => {
-    if (mine !== imageSerial) return;
+    if (!current()) return;
     const source = pending.shift();
     if (source === undefined) {
       remoteLoading.set(false);
@@ -433,7 +494,7 @@ function prepareRemoteImages() {
     }
     attempted[source] = true;
     call<any>("public.image", { url: source }).then((result) => {
-      if (mine !== imageSerial) return;
+      if (!current()) return;
       const data = String(result?.data ?? "");
       if (Html.isRasterDataImage(data)) {
         remoteData.set({ ...untracked(() => remoteData()), [source]: data });
@@ -444,12 +505,20 @@ function prepareRemoteImages() {
       }
       next();
     }, (problem) => {
-      if (mine !== imageSerial) return;
+      if (!current()) return;
       fail(source, String((problem as Error)?.message ?? problem));
       next();
     });
   };
   next();
+}
+
+/** Permission applies only while this message is open. */
+function showMessageImages() {
+  if (pinned || untracked(() => remoteAllowed()) || untracked(() => readerKey()) === "" || !selectionStillOpen()) return;
+  remoteApprovalPending = true;
+  remoteAllowed.set(true);
+  renderSource();
 }
 
 /** One picture for a plain-text marker or the viewer: bytes already here, or
@@ -597,10 +666,67 @@ async function openPicture(entry: Images.GalleryEntry): Promise<string> {
   return opened ? "Opening " + name : "That image could not be opened";
 }
 
+let thumbnailGeneration = 0;
+let thumbnailBusy = false;
+let thumbnailCache: Record<string, string> = {};
+let thumbnailQueue: Array<{ attachment: Images.Attachment; resolve: (data: string) => void }> = [];
+
+function stopThumbnails() {
+  thumbnailGeneration++;
+  thumbnailBusy = false;
+  thumbnailCache = {};
+  const dropped = thumbnailQueue;
+  thumbnailQueue = [];
+  for (const item of dropped) item.resolve("");
+}
+
+function pumpThumbnails() {
+  if (thumbnailBusy || thumbnailQueue.length === 0) return;
+  const next = thumbnailQueue.shift()!;
+  const id = String(next.attachment.attachmentId ?? "");
+  if (id !== "" && thumbnailCache[id] !== undefined) {
+    next.resolve(thumbnailCache[id]);
+    pumpThumbnails();
+    return;
+  }
+  const generation = thumbnailGeneration;
+  thumbnailBusy = true;
+  void attachmentImage(next.attachment, false).then((result) => {
+    if (generation !== thumbnailGeneration) {
+      // stopThumbnails() already reset thumbnailBusy when bumping the generation.
+      next.resolve("");
+      return;
+    }
+    thumbnailBusy = false;
+    if (id !== "") thumbnailCache[id] = result.source;
+    next.resolve(result.source);
+    pumpThumbnails();
+  });
+}
+
+/**
+ * Miniature bytes for one picture attachment, prepared only from the message
+ * already downloaded (never fetches over the network). Requests run one at a
+ * time and drop when another message opens.
+ */
+function attachmentThumbnail(attachment: Images.Attachment): Promise<string> {
+  if (pinned || !Images.thumbnailable(attachment)) return Promise.resolve("");
+  const id = String(attachment.attachmentId ?? "");
+  if (id !== "" && thumbnailCache[id] !== undefined) return Promise.resolve(thumbnailCache[id]);
+  return new Promise((resolve) => {
+    thumbnailQueue.push({ attachment, resolve });
+    pumpThumbnails();
+  });
+}
+
 /** A picture attachment's bytes for the viewer, prepared by the backend. */
-async function attachmentImage(attachment: Images.Attachment): Promise<{ source: string; problem: "" | "download" | "large" }> {
+async function attachmentImage(
+  attachment: Images.Attachment,
+  allowNetwork = true,
+): Promise<{ source: string; problem: "" | "download" | "large" }> {
   const at = owner();
   const id = String(attachment.attachmentId ?? "");
+  if (id !== "" && thumbnailCache[id]) return { source: thumbnailCache[id], problem: "" };
   try {
     const result: any = await call("attachment.image", { accountId: at.accountId, id: at.sourceId, attachmentId: id });
     const data = String(result?.data ?? "");
@@ -608,8 +734,9 @@ async function attachmentImage(attachment: Images.Attachment): Promise<{ source:
     return { source: "", problem: "" };
   } catch (failure) {
     const reason = String((failure as Error)?.message ?? "");
-    if (reason !== "attachment_image_unavailable") return { source: "", problem: "" };
+    if (!allowNetwork || reason !== "attachment_image_unavailable") return { source: "", problem: "" };
   }
+  if (!allowNetwork) return { source: "", problem: "" };
   if ((Number(attachment.size) || 0) > MAX_PICTURE_BYTES) return { source: "", problem: "large" };
   let data = "";
   try {
@@ -1095,7 +1222,7 @@ const shownImages = computed<string[]>(() => {
 /** The blocked pictures of the body actually on screen. */
 const blockedCount = computed(() => {
   const ready = render();
-  if (!ready) return 0;
+  if (!ready || pinned || ready.remoteImages === 0) return 0;
   return shownMode() === "reader" ? ready.reader?.blockedImages ?? 0 : ready.remoteImages;
 });
 
@@ -1124,8 +1251,12 @@ export function useReader() {
   void readerPrefs.load();
   effect(() => {
     const id = app.selectedId();
+    const target = listStore.ownerOf(id);
     untracked(() => {
-      if (!pinned && id !== openId()) open(id);
+      const current = openTarget();
+      if (!pinned && (id !== current.id || (id !== "" && (target.accountId !== current.accountId || target.sourceId !== current.sourceId)))) {
+        open(id, target);
+      }
     });
   });
   // A new message starts its own reconcile; the invitation arriving (or
@@ -1170,7 +1301,7 @@ export function previewMessage(id: string, resource: any) {
   serial++;
   live = false;
   markedRead = true;
-  openId.set(id);
+  openTarget.set({ id, ...listStore.ownerOf(id) });
   reset();
   // Read under the policy in force, so nothing asks to be rendered again.
   apply(resource, false, untracked(() => remoteAllowed()), serial);
@@ -1199,8 +1330,10 @@ export const reader = {
   canOpenOnWeb,
   forceRich: () => forceRich.set(true),
   // Pictures
+  showMessageImages,
   displayImage,
   attachmentImage,
+  attachmentThumbnail,
   savePicture,
   // Attachments
   saving: (id: string) => saving()[id] === true,
@@ -1234,7 +1367,10 @@ export const reader = {
   compose: composeFrom,
   // What the assistant found in the message (the assistant feature sets them).
   /** The open message's account and the id its provider uses. */
-  owner: computed(() => listStore.ownerOf(openId())),
+  owner: computed(() => {
+    const { accountId, sourceId } = openTarget();
+    return { accountId, sourceId };
+  }),
   /** The body as plain text (what an AI look reads beside the subject). */
   bodyText: () => body().text,
   /** The message came from a mailing list (it offers an unsubscribe). */
@@ -1242,6 +1378,8 @@ export const reader = {
   /** A line on the window's status (MailAccount.fail). */
   notice: (text: string) => note(text),
   suggestions: () => suggestions(),
+  threadDrafts: () => threadDrafts(),
+  continueThreadDraft,
   setSuggestions(list: EventSuggestion[]) {
     suggestions.set(Array.isArray(list) ? list.slice() : []);
   },
@@ -1250,7 +1388,6 @@ export const reader = {
   /** Reopens the message (the error's Try again). */
   retry() {
     const id = untracked(() => openId());
-    openId.set("");
     open(id);
   },
 };

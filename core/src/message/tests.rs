@@ -58,14 +58,20 @@ fn inline_images_are_embedded_instead_of_listed_as_attachments() {
         "mimeType": "multipart/related",
         "headers": [],
         "parts": [
+            {"mimeType": "text/html", "body": {"data": URL_SAFE_NO_PAD.encode(
+                r#"<img src="cid:logo@example.invalid"><img src="CID:Pixel@example.invalid">
+                   <img src='cid:attachment-logo%40example.invalid'>"#
+            )}},
             part("image/png", "logo.png", serde_json::json!([
-                {"name":"Content-Disposition", "value":"inline"}
+                {"name":"Content-Disposition", "value":"inline"},
+                {"name":"Content-ID", "value":"<logo@example.invalid>"}
             ])),
             part("image/gif", "pixel.gif", serde_json::json!([
                 {"name":"Content-ID", "value":"<pixel@example.invalid>"}
             ])),
             part("image/png", "attachment-logo.png", serde_json::json!([
-                {"name":"Content-Disposition", "value":"inline; filename=attachment-logo.png"}
+                {"name":"Content-Disposition", "value":"inline; filename=attachment-logo.png"},
+                {"name":"Content-ID", "value":"<attachment-logo@example.invalid>"}
             ])),
             part("image/jpeg", "photo.jpg", serde_json::json!([
                 {"name":"Content-Disposition", "value":"attachment; filename=photo.jpg"},
@@ -85,6 +91,62 @@ fn inline_images_are_embedded_instead_of_listed_as_attachments() {
         .map(|attachment| attachment["filename"].as_str().unwrap())
         .collect();
     assert_eq!(listed, ["photo.jpg", "document.pdf"]);
+}
+
+// A picture shared from a phone arrives `inline` beside a plain-text body,
+// with no HTML to show it. Left out of the attachments it could not be seen or
+// saved at all, and the message read as empty. The same holds for an embedded
+// image whose Content-ID the HTML does not name.
+#[test]
+fn inline_images_the_html_does_not_show_are_listed_as_attachments() {
+    fn image(filename: &str, headers: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({
+            "mimeType": "image/png",
+            "filename": filename,
+            "headers": headers,
+            "body": {"attachmentId": format!("part:{filename}"), "size": 253526}
+        })
+    }
+    fn listed(message: &serde_json::Value) -> Vec<String> {
+        super::content::prepare(message, 0).unwrap()["attachments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|attachment| attachment["filename"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    // As iOS Mail sends a shared screenshot, read by the parser IMAP mail uses.
+    let shared = b"Subject: Screenshot\r\nContent-Type: multipart/mixed; boundary=x\r\n\r\n\
+        --x\r\nContent-Type: text/plain; charset=us-ascii\r\n\r\n\r\n\r\n\
+        --x\r\nContent-Type: image/png; name=\"Screenshot.png\"\r\n\
+        Content-Disposition: inline; filename=\"Screenshot.png\"\r\n\
+        Content-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n\
+        --x\r\nContent-Type: text/plain; charset=us-ascii\r\n\r\n\r\nSent from my iPhone\r\n\
+        --x--\r\n";
+    let shared = serde_json::json!({"payload": super::parse(shared).unwrap()});
+    assert_eq!(listed(&shared), ["Screenshot.png"]);
+
+    let html = serde_json::json!({"payload": {
+        "mimeType": "multipart/related",
+        "parts": [
+            {"mimeType": "text/html", "body": {"data": URL_SAFE_NO_PAD.encode(
+                r#"<p>Hello</p><img src="cid:shown@example.invalid">"#
+            )}},
+            image("shown.png", serde_json::json!([
+                {"name":"Content-Disposition", "value":"inline"},
+                {"name":"Content-ID", "value":"<shown@example.invalid>"}
+            ])),
+            image("unnamed.png", serde_json::json!([
+                {"name":"Content-Disposition", "value":"inline"},
+                {"name":"Content-ID", "value":"<unnamed@example.invalid>"}
+            ])),
+            image("no-id.png", serde_json::json!([
+                {"name":"Content-Disposition", "value":"inline"}
+            ]))
+        ]
+    }});
+    assert_eq!(listed(&html), ["unnamed.png", "no-id.png"]);
 }
 
 // Some senders put the markup itself in the text/plain alternative. Shown as
@@ -227,4 +289,107 @@ fn rfc2231_chinese_attachment_name_is_read() {
     let message = serde_json::json!({"id": "m", "payload": super::parse(raw.as_bytes()).unwrap()});
     let shown = super::content::prepare(&message, 0).unwrap();
     assert_eq!(shown["attachments"][0]["filename"], "季度报告.pdf");
+}
+
+#[test]
+fn raw_utf8_headers_are_decoded_as_utf8() {
+    // RFC 6532 / SMTPUTF8 example from #591.
+    let raw = "From: José <jose@example.com>\r\nSubject: Reunião — café\r\n\tfolded\r\n\r\nHello";
+    let payload = super::parse(raw.as_bytes()).unwrap();
+    assert_eq!(payload["headers"][0]["value"], "José <jose@example.com>");
+    assert_eq!(payload["headers"][1]["value"], "Reunião — café folded");
+}
+
+#[test]
+fn non_utf8_header_bytes_fall_back_to_latin1() {
+    let raw = b"Subject: caf\xe9\r\n\r\nHello";
+    let payload = super::parse(raw).unwrap();
+    assert_eq!(payload["headers"][0]["value"], "café");
+}
+
+#[test]
+fn non_ascii_attachment_filenames_use_valid_mime_parameters() {
+    use serde_json::json;
+    for (filename, expected) in [("relatório.pdf", "relatório.pdf"), ("   ", "attachment")] {
+        let fields = json!({"body":"x","boundary":"b","attachments":[
+            {"filename":filename,"mimeType":"application/pdf","data":"AA"}]});
+        let output = super::compose::build(&fields).unwrap();
+        let raw = URL_SAFE_NO_PAD
+            .decode(output["raw"].as_str().unwrap())
+            .unwrap();
+        let wire = String::from_utf8(raw.clone()).unwrap();
+        assert!(!wire.contains("name=="), "{wire}");
+        assert!(!wire.contains("name=\r\n"), "{wire}");
+        assert!(!wire.contains("name=;"), "{wire}");
+        let parsed = super::parse(&raw).unwrap();
+        assert_eq!(parsed["parts"][1]["filename"], expected, "{wire}");
+        let mail = mailparse::parse_mail(&raw).unwrap();
+        let disposition = mail.subparts[1].get_content_disposition();
+        assert_eq!(disposition.params["filename"], expected, "{wire}");
+    }
+}
+
+// A picture imported as the signature has no words of its own: the typed
+// signature stays in the HTML part, with the picture under it (#583).
+#[test]
+fn picture_signature_keeps_the_typed_signature_beside_it() {
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    let fields = serde_json::json!({
+        "from": "jane@example.com",
+        "to": "bob@example.com",
+        "subject": "Hi",
+        "body": "Hello Bob\n\nJane Doe\nACME Inc.",
+        "signature": "Jane Doe\nACME Inc.",
+        "signatureHtml": format!("<p><img src=\"data:image/png;base64,{png}\"></p>"),
+        "boundary": "b",
+        "date": "Sat, 12 Sep 2026 10:00:00 +0000",
+        "messageId": "<sig@example.com>",
+    });
+    let built = super::compose::build(&fields).unwrap();
+    let raw = URL_SAFE_NO_PAD
+        .decode(built["raw"].as_str().unwrap())
+        .unwrap();
+    let mail = mailparse::parse_mail(&raw).unwrap();
+    assert_eq!(mail.ctype.mimetype, "multipart/related");
+    let alt = &mail.subparts[0];
+    let html = alt.subparts[1].get_body().unwrap();
+    let words = html
+        .find("Jane Doe<br>ACME Inc.")
+        .unwrap_or_else(|| panic!("{html}"));
+    let picture = html
+        .find("src=\"cid:sig1@omamail\"")
+        .unwrap_or_else(|| panic!("{html}"));
+    assert!(words < picture, "{html}");
+    assert_eq!(
+        mailparse::MailHeaderMap::get_first_value(&mail.subparts[1].headers[..], "Content-ID")
+            .unwrap(),
+        "<sig1@omamail>"
+    );
+
+    // Alt text, even with a `>` in it, is not words of the signature's own.
+    let mut with_alt = fields.clone();
+    with_alt["signatureHtml"] = serde_json::json!(format!(
+        "<p><img alt=\"Logo > ACME\" src=\"data:image/png;base64,{png}\"></p>"
+    ));
+    let built = super::compose::build(&with_alt).unwrap();
+    let raw = URL_SAFE_NO_PAD
+        .decode(built["raw"].as_str().unwrap())
+        .unwrap();
+    let mail = mailparse::parse_mail(&raw).unwrap();
+    let html = mail.subparts[0].subparts[1].get_body().unwrap();
+    assert!(html.contains("Jane Doe<br>ACME Inc."), "{html}");
+
+    // An HTML signature with words of its own still stands in for the typed one.
+    let mut fields = fields;
+    fields["signatureHtml"] = serde_json::json!("<b>Jane</b>");
+    let built = super::compose::build(&fields).unwrap();
+    let raw = URL_SAFE_NO_PAD
+        .decode(built["raw"].as_str().unwrap())
+        .unwrap();
+    let mail = mailparse::parse_mail(&raw).unwrap();
+    let html = mail.subparts[1].get_body().unwrap();
+    assert!(
+        html.contains("<b>Jane</b>") && !html.contains("ACME"),
+        "{html}"
+    );
 }

@@ -24,10 +24,18 @@ static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(
 static OPERATIONS: Mutex<()> = Mutex::new(());
 type Result<T> = std::result::Result<T, &'static str>;
 
+fn imap_account(account: &str) -> bool {
+    account.split_once(':').is_some_and(|(provider, _)| {
+        provider.eq_ignore_ascii_case("imap") || provider.eq_ignore_ascii_case("outlook")
+    })
+}
+
 pub fn validate_params(params: &Value, needs_id: bool) -> Result<()> {
-    account_name(field(params, "accountId")?)?;
+    let account = field(params, "accountId")?;
+    account_name(account)?;
     if needs_id {
-        body_name(field(params, "id")?)?;
+        let id = field(params, "id")?;
+        body_name(account, id)?;
     }
     Ok(())
 }
@@ -94,7 +102,14 @@ fn js_whitespace(c: char) -> bool {
     matches!(c, '\u{0009}'..='\u{000d}' | '\u{0020}' | '\u{00a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
 }
 
-fn body_name(id: &str) -> Result<String> {
+fn body_name(account: &str, id: &str) -> Result<String> {
+    if imap_account(account) {
+        use sha2::{Digest, Sha256};
+        crate::providers::imap::message_id(id)?;
+        // Folder spelling, including trailing spaces, is part of the identity.
+        // Keep the entire opaque ID while bounding the filename on every OS.
+        return Ok(format!("imap-{:x}.json", Sha256::digest(id.as_bytes())));
+    }
     let key = id.trim_matches(js_whitespace);
     if key.is_empty() {
         return Err("cache_invalid_input");
@@ -205,7 +220,9 @@ fn call_at(root: &Path, method: &str, params: &Value) -> Result<Value> {
             _ => Value::Null,
         });
     };
-    let name = body_name(field(params, "id")?)?;
+    let id = field(params, "id")?;
+    let owner = field(params, "accountId")?;
+    let name = body_name(owner, id)?;
     let Some(mut file) = regular(&dir, &name, false)? else {
         return Ok(if method == "cache.bodyTouch" {
             json!({"touched":false})
@@ -232,7 +249,16 @@ fn call_at(root: &Path, method: &str, params: &Value) -> Result<Value> {
     let body = std::str::from_utf8(&bytes)
         .ok()
         .and_then(|text| serde_json::from_str(text.trim_matches(js_whitespace)).ok())
-        .and_then(|body| normalize(&body).ok())
+        .and_then(|record: Value| {
+            if imap_account(owner) {
+                if record["id"] != id || record["accountId"] != owner.to_lowercase() {
+                    return None;
+                }
+                normalize(&record["body"]).ok()
+            } else {
+                normalize(&record).ok()
+            }
+        })
         .unwrap_or(Value::Null);
     if !body.is_null() {
         file.set_modified(SystemTime::now())
@@ -244,12 +270,19 @@ fn call_at(root: &Path, method: &str, params: &Value) -> Result<Value> {
 fn put_at(root: &Path, params: &Value, body: &Value) -> Result<Value> {
     validate_params(params, true)?;
     let body = normalize(body)?;
-    let bytes = serde_json::to_vec(&body).map_err(|_| "cache_body_invalid")?;
+    let owner = field(params, "accountId")?;
+    let id = field(params, "id")?;
+    let record = if imap_account(owner) {
+        json!({"accountId":owner.to_lowercase(),"id":id,"body":body})
+    } else {
+        body
+    };
+    let bytes = serde_json::to_vec(&record).map_err(|_| "cache_body_invalid")?;
     if bytes.len() > MAX_BODY {
         return Err("cache_body_too_large");
     }
-    let account = account_name(field(params, "accountId")?)?;
-    let name = body_name(field(params, "id")?)?;
+    let account = account_name(owner)?;
+    let name = body_name(owner, id)?;
     let dir = directory(root, &account, true)?.ok_or("cache_unavailable")?;
     // Refuse preexisting links and nonregular entries before writing anything.
     regular(&dir, &name, false)?;

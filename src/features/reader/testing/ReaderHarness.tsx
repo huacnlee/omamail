@@ -5,7 +5,7 @@
 // harness asks its mailbox check once, as accounts does at sign-in.
 // `harness.compact` stands the reader alone, as the shell's one-column
 // layout does: Back clears the selection.
-import { mount, signal, Storage } from "nsh";
+import { batch, mount, signal, Storage } from "nsh";
 import { Window } from "nsh/desktop";
 import { app } from "../../../app/store";
 import { Button, Omarchy } from "../../../ui";
@@ -33,6 +33,22 @@ mount(() => {
   const writingControls = signal(false);
   void Storage.getItem("harness.writing").then((value) => writingControls.set(value === "1"));
   void Storage.getItem("harness.selection").then(sampleSelection.set);
+  const next = signal("");
+  void Storage.getItem("harness.next").then((value) => next.set(value ?? ""));
+  function nextMessage() {
+    if (next() !== "account") {
+      app.select("m2");
+      return;
+    }
+    const second = { id: "other@example.com", email: "other@example.com", provider: "gmail", label: "Other" };
+    // A mail notification batches a switch and a selection. Both accounts
+    // can use the same provider ID.
+    batch(() => {
+      app.setAccounts([...app.accounts(), second]);
+      app.openAccount(second.id);
+      app.select("m1");
+    });
+  }
   void Storage.getItem("harness.compact").then((v) => compact.set(v === "1"));
   void Promise.all([Storage.getItem("harness.provider"), settings.load()]).then(([provider]) => {
     app.setAccounts([{ id: "jane@example.com", email: "jane@example.com", provider: provider || "gmail", label: "Jane" }]);
@@ -47,15 +63,12 @@ mount(() => {
     <Window id="main" title="Reader" defaultSize={{ width: 900, height: 760 }}>
       {() => (
         <>
+          {next() ? <Button label="Open next message" onPress={nextMessage} /> : null}
           <Reader onBack={compact() ? () => app.select("") : undefined} />
           <MovePicker />
           <If when={writingControls()}>
             <QuoteOriginalRow />
             <Button label="Reply from list" onPress={replyFromList} />
-            <Button label="Replace a pending reply" onPress={() => {
-              replyFromList();
-              openCompose({ subject: "Replacement" });
-            }} />
           </If>
           <If when={sampleSelection() !== null}>
             <Button label="Select sample passage" onPress={() => reader.setBodySelection(sampleSelection() ?? "")} />

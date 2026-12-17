@@ -70,6 +70,8 @@ export function ImageViewer() {
     natural.set({ width: 0, height: 0 });
     fitted.set(true);
     zoom.set(1);
+    // A load still in flight is stale now: it no longer owns the spinner.
+    busy.set(false);
     if (!v || !e) return;
     if (e.source !== "") {
       source.set(e.source);

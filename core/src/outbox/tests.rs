@@ -96,8 +96,14 @@ async fn owner_bridge_rejects_unbounded_frames_unkeyed_mutations_and_payload_rea
     for (method, params) in [
         ("outbox.flush", json!({"accountId":"a@example.org"})),
         ("outbox.snapshot", json!({"accountId":"a@example.org"})),
-        ("outbox.snapshot", json!({"accountId":"a@example.org","sendId":"one","includePayloads":true})),
-        ("outbox.enqueue", json!({"accountId":"a@example.org","provider":"gmail","payload":{"raw":"private"}})),
+        (
+            "outbox.snapshot",
+            json!({"accountId":"a@example.org","sendId":"one","includePayloads":true}),
+        ),
+        (
+            "outbox.enqueue",
+            json!({"accountId":"a@example.org","provider":"gmail","payload":{"raw":"private"}}),
+        ),
     ] {
         assert_eq!(submitter.call(method, &params).await, Err("outbox_in_use"));
     }
@@ -555,6 +561,111 @@ async fn wait_state(outbox: &Outbox, id: &str, account: &str, wanted: &str) {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("state never became {wanted}");
+}
+#[tokio::test]
+async fn smtp_worker_uses_the_wire_phase_at_its_deadline_and_final_reply() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use tokio::{
+        io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+        net::TcpListener,
+    };
+    for (name, final_reply, expected) in [
+        ("greeting", "", "failed"),
+        ("sent-copy", "250 accepted\r\n", "sent"),
+        ("temporary", "451 try later\r\n", "failed"),
+        ("permanent", "550-rejected\r\n550 declined\r\n", "failed"),
+        ("mixed", "550-rejected\r\n250 accepted\r\n", "unknown"),
+        ("truncated", "550-incomplete\r\n", "unknown"),
+    ] {
+        let dir = Temp::new();
+        let smtp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let imap = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let params = json!({"settings":{"smtpHost":"127.0.0.1","smtpPort":smtp.local_addr().unwrap().port(),
+            "imapHost":"127.0.0.1","imapPort":imap.local_addr().unwrap().port(),"username":"sender@example.org","insecure":true,"testPlaintext":true},
+            "credential":"sender@example.org:password","raw":URL_SAFE_NO_PAD.encode(b"From: sender@example.org\r\nTo: one@example.org\r\n\r\nhello")});
+        let outbox = Outbox::with_phased_executor(
+            Arc::new(move |_, phase| {
+                let p = params.clone();
+                Box::pin(async move { crate::providers::imap::send_queued(&p, phase).await })
+            }),
+            Some(dir.0.clone()),
+        );
+        let mut job = enqueue(name, "imap:sender@example.org", 0);
+        job["provider"] = json!("imap");
+        outbox.call("outbox.enqueue", &job).await.unwrap();
+        let (socket, _) = tokio::time::timeout(Duration::from_secs(5), smtp.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut stream = BufReader::new(socket);
+        if name != "greeting" {
+            stream.get_mut().write_all(b"220 ready\r\n").await.unwrap();
+            let exchange = async {
+                for (prefix, reply) in [
+                    ("EHLO ", "250 ready"),
+                    ("AUTH ", "235 ok"),
+                    ("MAIL FROM:", "250 ok"),
+                    ("RCPT TO:", "250 ok"),
+                    ("DATA", "354 go"),
+                ] {
+                    let mut line = String::new();
+                    stream.read_line(&mut line).await.unwrap();
+                    assert!(line.starts_with(prefix));
+                    stream
+                        .get_mut()
+                        .write_all(format!("{reply}\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                }
+                loop {
+                    let mut line = String::new();
+                    assert!(stream.read_line(&mut line).await.unwrap() > 0);
+                    if line == ".\r\n" {
+                        break;
+                    }
+                }
+                stream
+                    .get_mut()
+                    .write_all(final_reply.as_bytes())
+                    .await
+                    .unwrap();
+            };
+            tokio::time::timeout(Duration::from_secs(5), exchange)
+                .await
+                .unwrap();
+        }
+        let _copy = if name == "sent-copy" {
+            Some(
+                tokio::time::timeout(Duration::from_secs(5), imap.accept())
+                    .await
+                    .unwrap()
+                    .unwrap(),
+            )
+        } else {
+            None
+        };
+        if name == "greeting" || name == "sent-copy" {
+            tokio::time::pause();
+            tokio::time::advance(Duration::from_secs(61)).await;
+            tokio::time::resume();
+        }
+        if name == "truncated" {
+            stream.get_mut().shutdown().await.unwrap();
+        }
+        wait_state(&outbox, name, "imap:sender@example.org", expected).await;
+        let stored = storage::read(&dir.0).unwrap();
+        assert_eq!(stored[0]["state"], expected);
+        if name == "sent-copy" {
+            assert!(stored[0]["result"]["warning"].is_string());
+            assert!(stored[0].get("payload").is_none());
+        }
+        assert!(
+            tokio::time::timeout(Duration::from_millis(20), smtp.accept())
+                .await
+                .is_err(),
+            "{name} retried"
+        );
+    }
 }
 #[tokio::test]
 async fn delayed_undo_is_authoritative_and_never_invokes_executor() {
@@ -1079,4 +1190,64 @@ fn test_directories_retry_collisions_without_reusing_or_removing_existing_data()
             & 0o777,
         0o700
     );
+}
+#[test]
+fn provider_refusals_that_exist_are_definite_failures() {
+    for code in [
+        "gmail_signed_out",
+        "gmail_unauthorized",
+        "gmail_forbidden",
+        "jmap_submission_failed",
+        "mail_auth_failed",
+        "smtp_command_failed",
+    ] {
+        assert!(
+            super::definitely_refused(code),
+            "{code} never sent the message"
+        );
+    }
+    for code in [
+        "smtp_delivery_unknown",
+        "jmap_submission_unconfirmed",
+        "gmail_http_failed",
+    ] {
+        assert!(
+            !super::definitely_refused(code),
+            "{code} may have been delivered"
+        );
+    }
+}
+#[tokio::test]
+async fn storage_failure_on_one_entry_does_not_strand_later_queued_sends() {
+    let dir = Temp::new();
+    let target = dir.0.join("omamail/outbox.json");
+    let outbox = Outbox::with_root(
+        Arc::new(|_| Box::pin(async { Ok(json!({"id":"delivered"})) })),
+        Some(dir.0.clone()),
+    );
+    outbox
+        .call("outbox.enqueue", &enqueue("one", "a@example.org", 1))
+        .await
+        .unwrap();
+    outbox
+        .call("outbox.enqueue", &enqueue("two", "a@example.org", 3))
+        .await
+        .unwrap();
+    std::fs::remove_file(&target).unwrap();
+    std::fs::create_dir(&target).unwrap();
+    for _ in 0..300 {
+        if state(&outbox, "one", "a@example.org").await == "failed" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(state(&outbox, "one", "a@example.org").await, "failed");
+    std::fs::remove_dir(&target).unwrap();
+    for _ in 0..400 {
+        if state(&outbox, "two", "a@example.org").await == "sent" {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the second queued send was stranded");
 }

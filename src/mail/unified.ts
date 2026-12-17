@@ -185,3 +185,21 @@ export function firstError(states: readonly SourceState[]): string {
 export function rowIsConversation(row: Summary | null | undefined): boolean {
   return !!row?.thread && Number(row.thread.count) >= 2;
 }
+
+/** One mailbox's own ids for a set of row ids: unified ids name their account,
+ * plain ids belong to `fallbackAccount`. Null when the ids span mailboxes or
+ * no account is known, so nothing is read across accounts. */
+export function ownedIds(ids: readonly string[], fallbackAccount: string): { accountId: string; ids: string[] } | null {
+  let owner = "";
+  const own: string[] = [];
+  for (const value of ids) {
+    const split = splitUnifiedId(String(value ?? ""));
+    const account = split.accountId !== "" ? split.accountId : String(fallbackAccount ?? "");
+    const id = split.accountId !== "" ? split.id : String(value ?? "");
+    if (account === "" || id === "") return null;
+    if (owner !== "" && account !== owner) return null;
+    owner = account;
+    own.push(id);
+  }
+  return owner === "" ? null : { accountId: owner, ids: own };
+}

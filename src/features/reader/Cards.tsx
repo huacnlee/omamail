@@ -5,6 +5,8 @@ import { computed, signal, Text, View, effect, untracked } from "nsh";
 import { Button, Icon, TEXT, Titled, cx, type IconKey } from "../../ui";
 import * as Calendar from "../../mail/message/calendar";
 import { suggestionWhen, type EventSuggestion } from "../../mail/agent/events";
+import { relativeTime } from "../../mail/listModel";
+import type { ThreadDraft } from "./store";
 
 const ANSWERS = [
   { answer: "accepted", label: "Yes" },
@@ -68,7 +70,7 @@ export function InviteCard(props: InviteCardProps) {
     const guests = String(Calendar.attendeeSummary(props.invite) || "");
     return guests === "" ? host : host + " · " + guests;
   });
-  const attendees = computed<any[]>(() => (Array.isArray(props.invite.attendees) ? props.invite.attendees : []));
+  const attendees = computed<any[]>((): any[] => (Array.isArray(props.invite.attendees) ? props.invite.attendees : []));
   const meet = computed(() => String(props.invite.meetLink || ""));
   return (
     <Titled testID="eventCard" role="group" title={String(Calendar.headline(props.invite) || "Event")} bodyClass={BODY}>
@@ -212,6 +214,42 @@ export function SuggestionsCard(props: SuggestionsCardProps) {
           </Each>
         </View>
       </If>
+    </Titled>
+  );
+}
+
+export interface ThreadDraftsCardProps {
+  drafts: readonly ThreadDraft[];
+  onContinue: (id: string) => void;
+}
+
+export function threadDraftHeading(count: number): string {
+  return count === 1 ? "Your draft in this thread" : "Your " + count + " drafts in this thread";
+}
+
+/** Gmail keeps a reply's draft in its thread; the list shows messages, so the
+ * reader shows the thread's drafts under the message, as Gmail does. */
+export function ThreadDraftsCard(props: ThreadDraftsCardProps) {
+  return (
+    <Titled testID="threadDrafts" role="group" title={threadDraftHeading(props.drafts.length)} bodyClass="px-4 pt-3 pb-3 gap-3">
+      <Each of={props.drafts} key={(d) => d.id}>
+        {(draft) => (
+          <View class="gap-1.5">
+            <Text class={TEXT.body} style={{ numberOfLines: 3 }}>{draft().snippet === "" ? "(empty draft)" : draft().snippet}</Text>
+            <View class="flex-row items-center gap-2">
+              <Button
+                label="Continue editing"
+                size="small"
+                icon="pencil"
+                onPress={() => props.onContinue(draft().id)}
+              />
+              <If when={draft().date !== null}>
+                <Text class={TEXT.caption}>{"Saved " + relativeTime(draft().date, new Date())}</Text>
+              </If>
+            </View>
+          </View>
+        )}
+      </Each>
     </Titled>
   );
 }

@@ -226,28 +226,6 @@ fn plan(boxes: &Mailboxes, p: &Value, criteria: String) -> Result<Snapshot> {
     })
 }
 
-fn validity(data: &[u8]) -> Result<u32> {
-    selected_number(data, "UIDVALIDITY")
-}
-
-fn selected_number(data: &[u8], wanted: &str) -> Result<u32> {
-    for row in nodes(data)? {
-        if row.len() >= 3 && row[0].is("*") && row[1].is("OK") {
-            let code = row[2].string()?;
-            if let Some((name, value)) = code.trim_matches(['[', ']']).split_once(' ') {
-                if name.eq_ignore_ascii_case(wanted) {
-                    return value
-                        .parse::<u32>()
-                        .ok()
-                        .filter(|n| *n > 0)
-                        .ok_or("imap_invalid_response");
-                }
-            }
-        }
-    }
-    Err("imap_invalid_response")
-}
-
 async fn step(
     folder: &mut FolderScan,
     p: &Value,
@@ -256,8 +234,8 @@ async fn step(
     after: Option<&Position>,
 ) -> Result<()> {
     let (mut wire, key) = acquire(p).await?;
-    let selected = command(&mut wire, &format!("SELECT {}", quote(&folder.name)?)).await?;
-    let current = validity(&selected)?;
+    let selected = select(&mut wire, &folder.name).await?;
+    let current = selected.validity;
     if folder.validity.is_some_and(|old| old != current)
         || after.is_some_and(|a| a.folder == folder.name && a.validity != current)
     {
@@ -268,7 +246,7 @@ async fn step(
         // 64 KiB. Inventory UIDs through separate FETCH responses instead,
         // then SEARCH only bounded windows of these existing UIDs. Capturing
         // UIDNEXT excludes later arrivals and avoids walking sparse UID gaps.
-        let ceiling = selected_number(&selected, "UIDNEXT")? - 1;
+        let ceiling = selected.uid_next.ok_or("imap_invalid_response")? - 1;
         if ceiling > 0 {
             folder.pending = inventory(&mut wire, ceiling).await?;
         }
@@ -467,12 +445,14 @@ impl Snapshot {
             .skip(offset)
             .take(limit)
             .map(|(f, m)| {
-                format!(
-                    "{}:{}",
-                    self.folders[*f].messages[*m].uid, self.folders[*f].name
-                )
+                let folder = &self.folders[*f];
+                Ok(format_id(
+                    folder.validity.ok_or("imap_invalid_response")?,
+                    folder.messages[*m].uid,
+                    &folder.name,
+                ))
             })
-            .collect();
+            .collect::<Result<Vec<_>>>()?;
         let next = offset + ids.len();
         let next_cursor = if next < ordered.len() {
             let (f, m) = ordered[next - 1];

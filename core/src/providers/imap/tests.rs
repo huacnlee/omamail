@@ -103,7 +103,7 @@ async fn bridge_tls_refuses_buffered_plaintext_before_writing() {
     assert!(received.is_empty());
 }
 pub(super) fn params(port: u16) -> Value {
-    json!({"settings":{"imapHost":"127.0.0.1","imapPort":port,"username":"synthetic","insecure":true,"testPlaintext":true},"credential":"synthetic:password","folder":"INBOX","commands":["UID FETCH 1 (UID BODY.PEEK[])"]})
+    json!({"settings":{"imapHost":"127.0.0.1","imapPort":port,"username":"synthetic","insecure":true,"testPlaintext":true},"credential":"synthetic:password","folder":"INBOX","uidValidity":1,"commands":["UID FETCH 1 (UID BODY.PEEK[])"]})
 }
 #[tokio::test]
 async fn literal_bytes_cannot_forge_tagged_completion() {
@@ -150,7 +150,9 @@ async fn native_batch_one_connection_with_octet_literal() {
         write(&mut w, b"O1 OK logged in\r\n").await.unwrap();
         capabilities(&mut w, false).await;
         assert_eq!(line(&mut w).await.unwrap(), b"O1 SELECT \"INBOX\"\r\n");
-        write(&mut w, b"O1 OK selected\r\n").await.unwrap();
+        write(&mut w, b"* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n")
+            .await
+            .unwrap();
         assert_eq!(
             line(&mut w).await.unwrap(),
             b"O1 UID FETCH 1 (UID BODY.PEEK[])\r\n"
@@ -296,6 +298,24 @@ async fn sequential_requests_reuse_authenticated_connection() {
     call("imap.request", &p).await.unwrap();
     server.await.unwrap();
 }
+#[tokio::test]
+async fn outlook_graph_preflight_fails_before_submission() {
+    // The IMAP adapter selects consumer Graph for this account, but Graph
+    // refuses the missing account identifier before token lookup or its POST.
+    let mut p = params(1);
+    p["oauth"] = json!(true);
+    p["settings"]["send"] = json!("graph");
+    p["raw"] = json!(
+        base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(b"From: sender@example.org\r\nTo: one@example.org\r\n\r\nhello")
+    );
+    assert_eq!(call("imap.send", &p).await, Err("invalid_params"));
+    assert_eq!(
+        send_queued(&p, &mut SendPhase::default()).await,
+        Err("outbox_send_refused")
+    );
+}
+
 #[tokio::test]
 async fn smtp_native_submission_dot_stuffs_and_never_retries() {
     let (listener, port) = server().await;
@@ -502,7 +522,9 @@ async fn native_id_gate_is_checked_once_before_select() {
             capabilities(&mut w, supports_id).await;
             for _ in 0..2 {
                 assert_eq!(line(&mut w).await.unwrap(), b"O1 SELECT \"INBOX\"\r\n");
-                write(&mut w, b"O1 OK selected\r\n").await.unwrap();
+                write(&mut w, b"* OK [UIDVALIDITY 1] valid\r\nO1 OK selected\r\n")
+                    .await
+                    .unwrap();
                 assert_eq!(line(&mut w).await.unwrap(), b"O1 NOOP\r\n");
                 write(&mut w, b"O1 OK done\r\n").await.unwrap();
             }
@@ -538,4 +560,74 @@ fn outlook_settings_send_a_single_tenant_mailbox_through_microsoft_365() {
         let settings = outlook_settings(&personal, "alice@hotmail.com");
         assert_eq!(settings["smtpHost"], "smtp-mail.outlook.com");
     }
+}
+#[tokio::test]
+async fn status_text_braces_do_not_frame_a_literal() {
+    for reply in [
+        &b"* OK Keepalive {30}\r\nO1 OK LIST completed\r\n"[..],
+        b"* OK region {eu-west-1}\r\nO1 OK done\r\n",
+    ] {
+        let (a, mut b) = tokio::io::duplex(4096);
+        b.write_all(reply).await.unwrap();
+        let mut w: Wire = BufReader::new(Box::new(a));
+        let data = tokio::time::timeout(Duration::from_secs(5), response(&mut w, "O1", false))
+            .await
+            .expect("status text must not wait for literal bytes")
+            .unwrap();
+        assert_eq!(data, reply);
+    }
+}
+#[tokio::test]
+async fn continuation_skips_untagged_updates_from_a_pooled_connection() {
+    let (a, mut b) = tokio::io::duplex(4096);
+    b.write_all(b"* 42 EXISTS\r\n* 1 EXPUNGE\r\n* OK still here\r\n+ Ready\r\n")
+        .await
+        .unwrap();
+    let mut w: Wire = BufReader::new(Box::new(a));
+    continuation(&mut w, "imap_command_failed").await.unwrap();
+    let (a, mut b) = tokio::io::duplex(4096);
+    b.write_all(b"O1 NO [OVERQUOTA] full\r\n").await.unwrap();
+    let mut w: Wire = BufReader::new(Box::new(a));
+    assert_eq!(
+        continuation(&mut w, "imap_command_failed").await,
+        Err("imap_command_failed")
+    );
+}
+#[test]
+fn inbox_status_reads_the_status_line_and_ignores_completion_timings() {
+    let first = b"* OK [UNSEEN 12] First unseen\r\n* STATUS INBOX (MESSAGES 9  UNSEEN  2 UIDNEXT 10 UIDVALIDITY 1)\r\nO1 OK Status completed (0.001 + 0.000 secs).\r\n";
+    let second = b"* STATUS INBOX (MESSAGES 9  UNSEEN  2 UIDNEXT 10 UIDVALIDITY 1)\r\nO1 OK Status completed (0.004 + 0.001 secs).\r\n";
+    let (unseen, a) = inbox_status(first).unwrap();
+    let (_, b) = inbox_status(second).unwrap();
+    assert_eq!(unseen, 2);
+    assert_eq!(a, b);
+}
+
+#[tokio::test]
+async fn raw_uid_batches_require_an_explicit_mailbox_and_generation_before_connecting() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    for (folder, generation) in [
+        ("", json!(1)),
+        ("INBOX", Value::Null),
+        ("INBOX", json!(0)),
+        ("INBOX", json!(u64::from(u32::MAX) + 1)),
+        ("INBOX", json!("1")),
+    ] {
+        let mut p = params(port);
+        p["folder"] = json!(folder);
+        p["uidValidity"] = generation;
+        p["commands"] = json!(["NOOP", "uid fetch 1 (UID FLAGS)"]);
+        assert_eq!(call("imap.request", &p).await, Err("invalid_params"));
+    }
+    for change in ["RENAME INBOX old", "delete INBOX", "CREATE INBOX"] {
+        let mut p = params(port);
+        p["commands"] = json!([change, "UID FETCH 1 (UID FLAGS)"]);
+        assert_eq!(call("imap.request", &p).await, Err("invalid_params"));
+    }
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), listener.accept())
+            .await
+            .is_err()
+    );
 }

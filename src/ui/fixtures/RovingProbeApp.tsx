@@ -16,6 +16,8 @@ mount(() => {
   const opened = signal("a");
   // Whether a moved-to row reports its focus-in (as a real focus move does).
   const focusArrives = signal(true);
+  // The row whose view was last asked to take the focus.
+  const focusedRow = signal("");
   let keys: Record<RovingKey, () => void> | undefined;
   const roving = useRovingFocus({
     targets: () => ["a", "b", "c"].map((key) => ({ key, opens: true, depth: 0, folds: false, expanded: false })),
@@ -30,6 +32,7 @@ mount(() => {
   for (const key of ["a", "b", "c"]) {
     roving.register(key, {
       focus: () => {
+        focusedRow.set(key);
         if (focusArrives()) roving.focusIn();
       },
       reveal: () => {},
@@ -41,6 +44,8 @@ mount(() => {
         <View class="gap-2 p-4 bg-background grow">
           <Text class={TEXT.body}>{`Bound: ${bound() ? "yes" : "no"}`}</Text>
           <Text class={TEXT.body}>{`Open: ${opened()}`}</Text>
+          <Text class={TEXT.body}>{`Focused: ${focusedRow() || "none"}`}</Text>
+          <Button testID="open-c" label="Open c from elsewhere (Ctrl+3)" onPress={() => opened.set("c")} />
           <Button testID="in" label="Focus in" onPress={() => roving.focusIn()} />
           <Button testID="out" label="Focus out" onPress={() => roving.focusOut()} />
           <Button

@@ -282,7 +282,13 @@ impl Session {
             .acquire()
             .await
             .map_err(|_| "session_failed")?;
-        let reply = execute_bounded(self.client.as_ref().map_err(|e| *e)?, request, limit).await?;
+        let reply = execute_bounded(
+            self.client.as_ref().map_err(|e| *e)?,
+            request,
+            limit,
+            &mut SendPhase::default(),
+        )
+        .await?;
         if reply["status"] == 401 {
             return Err("jmap_unauthorized");
         }

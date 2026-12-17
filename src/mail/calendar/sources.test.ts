@@ -382,4 +382,39 @@ test("test_calendar_sources.js", () => {
       "a Google mailbox brings its own calendar")
   }
 
+  // Calendars discovered on an IMAP mailbox's own server (kind "imap").
+  {
+    assert.strictEqual(sources.davKind("imap"), true)
+    assert.strictEqual(sources.davKind("caldav"), true)
+    assert.strictEqual(sources.davKind("icloud"), true)
+    assert.strictEqual(sources.davKind("google"), false)
+
+    const valid = sources.validate({
+      kind: "imap", accountId: "imap:me@example.org", name: "Work",
+      url: "https://mail.example.org/dav/me/work/"
+    })
+    assert.strictEqual(valid.ok, true)
+    assert.strictEqual(sources.validate({
+      kind: "imap", accountId: "imap:me@example.org", name: "Work",
+      url: "http://mail.example.org/dav/me/work/"
+    }).ok, false, "plain HTTP is refused")
+
+    const manual = sources.add(sources.emptyList(), {
+      id: "caldav:old", kind: "caldav", name: "Work (manual)",
+      url: "https://mail.example.org/dav/me/work/", username: "me@example.org", colorKey: "accent"
+    })
+    const discovered = sources.applyDiscovery(manual, {
+      provider: "imap", accountId: "imap:me@example.org",
+      calendars: [{
+        sourceId: "imap:me@example.org:work", name: "Work",
+        url: "https://mail.example.org/dav/me/work/", readOnly: false
+      }]
+    })
+    assert.strictEqual(discovered.sources.length, 1, "hand-added CalDAV with same URL is adopted")
+    assert.strictEqual(discovered.sources[0].kind, "imap")
+    assert.strictEqual(discovered.sources[0].colorKey, "accent", "saved color survives adoption")
+    assert.strictEqual(sources.calendarEditorUrl(discovered), "",
+      "mailbox CalDAV servers have no assumed web calendar editor URL")
+  }
+
 });

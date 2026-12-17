@@ -93,16 +93,19 @@ function emitter<A extends unknown[]>() {
 /** The accounts as the Qt client's `accountSummaries` named them. Accounts in
  * the list are signed in: a signed-out one is not offered by the shell. */
 export function accountSummaries() {
-  return app.accounts().map((account) => ({
-    id: account.id,
-    email: account.email,
-    provider: account.provider,
-    calendarProvider: calendarProvider(account),
-    label: account.label,
-    name: account.label,
-    signedIn: account.signedIn !== false,
-    imap: account.imapHost ? { imapHost: account.imapHost } : undefined,
-  }));
+  return app.accounts().map((account) => {
+    const imap = account.imapHost ? { imapHost: account.imapHost } : undefined;
+    return {
+      id: account.id,
+      email: account.email,
+      provider: account.provider,
+      calendarProvider: calendarProvider({ provider: account.provider, email: account.email, imap }),
+      label: account.label,
+      name: account.label,
+      signedIn: account.signedIn !== false,
+      imap,
+    };
+  });
 }
 
 function errorText(error: unknown): { message: string; data?: unknown } {
@@ -369,7 +372,7 @@ export function createCalendarController(options: { cacheName?: string; reminder
       return;
     }
     activeSource = queue.shift()!;
-    if (["google", "microsoft", "caldav", "icloud"].indexOf(activeSource.kind) >= 0) startNativeList();
+    if (["google", "microsoft", "caldav", "icloud", "imap"].indexOf(activeSource.kind) >= 0) startNativeList();
     else failSource("The HEY CLI does not expose calendar events");
   }
 
@@ -377,12 +380,12 @@ export function createCalendarController(options: { cacheName?: string; reminder
     const source = activeSource!;
     const start = untracked(rangeStart), end = untracked(rangeEnd);
     const fields: Record<string, unknown> = { start: new Date(start).toISOString(), end: new Date(end).toISOString() };
-    if (source.kind === "caldav" || source.kind === "icloud") fields.body = Calendar.caldavReport(start, end);
+    if (Sources.davKind(source.kind)) fields.body = Calendar.caldavReport(start, end);
     nativeRequest(source, "list", fields, (result, error) => {
       if (error) { failSource(error); return; }
       const body = String(result && result.body || "");
       let values: CalendarEvent[] = [];
-      if (source.kind === "caldav" || source.kind === "icloud") {
+      if (Sources.davKind(source.kind)) {
         values = Calendar.eventsFromCaldav(body, source.id, start, end);
       } else {
         const payload = parseObject(body);
@@ -411,7 +414,7 @@ export function createCalendarController(options: { cacheName?: string; reminder
         const degraded = Sources.makeSource(target);
         degraded.calendarId = "";
         target = degraded;
-      } else if (target.kind === "icloud" || (target.kind === "microsoft" && String(target.calendarId || "") !== "")) {
+      } else if (target.kind === "icloud" || target.kind === "imap" || (target.kind === "microsoft" && String(target.calendarId || "") !== "")) {
         callback(null, "Update the backend to access this calendar");
         return;
       }
@@ -470,7 +473,7 @@ export function createCalendarController(options: { cacheName?: string; reminder
     creatingEvent.set(true);
     const request: Record<string, unknown> = {};
     if (source!.kind === "google") request.sendUpdates = built.sendUpdates;
-    if (source!.kind === "caldav" || source!.kind === "icloud") {
+    if (Sources.davKind(source!.kind)) {
       let base = String(source!.url || "");
       if (base.charAt(base.length - 1) !== "/") base += "/";
       request.href = base + encodeURIComponent(built.uid) + ".ics";
@@ -623,7 +626,7 @@ export function createCalendarController(options: { cacheName?: string; reminder
     const fields: Record<string, unknown> = {};
     const scope = untracked(calendarScope);
     const source = writeSource!, event = writeEvent!, draft = writeDraft, op = writeOp;
-    if (source.kind === "caldav" || source.kind === "icloud") {
+    if (Sources.davKind(source.kind)) {
       fields.href = String(event.href || Calendar.caldavEventUrl(source.url, event));
       if (!fields.href) { finishWrite(false, "The event's address is outside this calendar's server"); return; }
       if (draft) fields.body = draft.ics;
@@ -918,7 +921,7 @@ export function createCalendarController(options: { cacheName?: string; reminder
     const account = untracked(summaries).find((value) => String(value.id || "") === String(wanted || ""));
     if (!account) return false;
     return account.signedIn === true && (account.calendarProvider === "microsoft" || account.calendarProvider === "icloud"
-      || (account.calendarProvider === "google" && BACKEND.canGoogle));
+      || account.calendarProvider === "imap" || (account.calendarProvider === "google" && BACKEND.canGoogle));
   }
 
   function discoveryFailure(error: unknown): string {

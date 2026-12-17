@@ -9,6 +9,7 @@ mod analytics;
 mod diagnostics;
 mod entry;
 mod mail_client;
+mod timezone;
 mod worker;
 
 use nsh_core::JsonValue;
@@ -29,6 +30,12 @@ pub struct Backend;
 
 #[module]
 impl Backend {
+    /// Resolve a TZID and wall clock encoded as UTC fields. Return the instant
+    /// in milliseconds so a cached event survives a change of viewer zone.
+    pub fn resolve_time_zone(tzid: String, wall_ms: f64) -> Option<f64> {
+        timezone::local_time(&tzid, wall_ms).map(|time| time.timestamp_millis() as f64)
+    }
+
     /// Sends one JSON-RPC 2.0 request and resolves with the backend's whole
     /// reply object (`{ result }` or `{ error: { code, message, data? } }`).
     /// Rejects only when the backend cannot run (`backend_unavailable`).
@@ -136,7 +143,10 @@ fn is_omarchy(xdg: Option<std::ffi::OsString>, home: Option<std::ffi::OsString>)
 fn launch_mailto(args: impl Iterator<Item = std::ffi::OsString>) -> Option<String> {
     args.filter_map(|arg| arg.into_string().ok())
         .map(|arg| arg.trim().to_owned())
-        .find(|arg| arg.len() >= 7 && arg[..7].eq_ignore_ascii_case("mailto:"))
+        .find(|arg| {
+            arg.get(..7)
+                .is_some_and(|p| p.eq_ignore_ascii_case("mailto:"))
+        })
         .filter(|arg| arg.len() <= MAX_MAILTO && !arg.chars().any(|c| c.is_control()))
 }
 
@@ -150,6 +160,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn multi_byte_args_are_skipped_without_panicking() {
+        let args =
+            ["日本語", "résumé.pdf", "mailté:x", "mailto:a@b.c"].map(std::ffi::OsString::from);
+        assert_eq!(
+            launch_mailto(args.into_iter()).as_deref(),
+            Some("mailto:a@b.c")
+        );
+        let args = ["日本語"].map(std::ffi::OsString::from);
+        assert_eq!(launch_mailto(args.into_iter()), None);
     }
 
     #[test]
@@ -279,7 +301,7 @@ const ACTIVE_SUFFIXES: &[&str] = &[
 /// Opens `path` with `open` when it is a regular file the backend saved:
 /// under the downloads directory, or directly in one of this process's own
 /// attachment folders. Its type must be one that is shown, not run (core's
-/// `openable` on its name and first bytes, and `ACTIVE_SUFFIXES`). Anything
+/// `openable` on its name and contents, and `ACTIVE_SUFFIXES`). Anything
 /// else is refused and nothing is started.
 fn open_saved(
     path: &str,
@@ -300,10 +322,20 @@ fn open_saved(
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or("open_refused")?;
+    // Judge the same bytes `attachment::store` judged: the whole file, up to
+    // its size cap. Only a sample would hide a PDF's trailer, so a valid
+    // PDF with an XMP block would be refused here though store accepted it.
+    // Larger files (never written by store) keep the first-64-KiB sniff.
     let mut head = Vec::new();
     std::fs::File::open(&file)
-        .and_then(|f| f.take(65536).read_to_end(&mut head))
+        .and_then(|f| {
+            f.take(omamail::attachment::MAX_BYTES as u64 + 1)
+                .read_to_end(&mut head)
+        })
         .map_err(|_| "file_missing")?;
+    if head.len() > omamail::attachment::MAX_BYTES {
+        head.truncate(65536);
+    }
     let lower = name.to_ascii_lowercase();
     let active = ACTIVE_SUFFIXES.iter().any(|s| {
         lower
@@ -502,6 +534,69 @@ mod open_tests {
                 assert!(opened.is_empty(), "{file:?}");
                 fs::remove_file(&file).unwrap();
             }
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A PDF larger than the old 64 KiB sniffing window, with XMP metadata
+    /// near the start and its trailer at the end: store accepts it, so
+    /// opening the saved file must too (#594).
+    fn large_pdf_with_xmp() -> Vec<u8> {
+        let mut bytes =
+            include_bytes!("../../../core/tests/fixtures/attachments/embedded-invoice.pdf")
+                .to_vec();
+        let object = bytes.len();
+        bytes.extend_from_slice(b"\n21 0 obj\n(");
+        bytes.extend(std::iter::repeat_n(b'a', 100 * 1024));
+        bytes.extend_from_slice(b")\nendobj\n");
+        let xref = bytes.len();
+        bytes.extend_from_slice(
+            format!(
+                "xref\n21 1\n{:010} 00000 n \ntrailer\n<< /Size 22 /Root 3 0 R /Prev 837 >>\nstartxref\n{xref}\n%%EOF\n",
+                object + 1
+            )
+            .as_bytes(),
+        );
+        bytes
+    }
+
+    #[test]
+    fn a_large_pdf_with_xmp_opens_as_it_was_stored() {
+        let pdf = large_pdf_with_xmp();
+        assert!(pdf.len() > 65536);
+        assert!(omamail::attachment::openable("manual.pdf", &pdf));
+        let (dir, roots) = roots("large-pdf");
+        let folder = attachment_folder(&roots, &format!("omamail-attachment-{PID}-0"));
+        for root in [roots.downloads.clone(), folder] {
+            let file = root.join("manual.pdf");
+            fs::write(&file, &pdf).unwrap();
+            let (result, opened) = try_open(&file, &roots);
+            assert_eq!(result, Ok(()), "{file:?}");
+            assert_eq!(opened.len(), 1);
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn large_active_files_are_still_refused() {
+        let (dir, roots) = roots("large-active");
+        let mut script_late = large_pdf_with_xmp();
+        let at = script_late.len() - 6;
+        script_late.splice(at..at, b"<script>alert(1)</script>\n".iter().copied());
+        let mut padded_html = b"<html><script>alert(1)</script>".to_vec();
+        padded_html.extend(std::iter::repeat_n(b' ', 100 * 1024));
+        let cases: &[(&str, &[u8])] = &[
+            ("manual.pdf", &script_late),
+            ("page.html", &padded_html),
+            ("page.txt", &padded_html),
+            ("image.svg", b"<svg onload='alert(1)'/>"),
+        ];
+        for (name, bytes) in cases {
+            let file = roots.downloads.join(name);
+            fs::write(&file, bytes).unwrap();
+            let (result, opened) = try_open(&file, &roots);
+            assert_eq!(result, Err("open_refused"), "{name}");
+            assert!(opened.is_empty());
         }
         fs::remove_dir_all(dir).unwrap();
     }
