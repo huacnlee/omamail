@@ -85,15 +85,17 @@ Generated from `src/keys/keymap.ts`. `scripts/check-keys.ts` (`node scripts/chec
 |---|---|---|---|
 | `cursorDown` | `j`, `Down` | mail | Move down |
 | `cursorUp` | `k`, `Up` | mail | Move up |
+| `cursorFirst` | `Alt+Up` | mail | Move to the first message |
+| `cursorLast` | `Alt+Down` | mail | Move to the last message loaded |
 | `scrollDown` | `Shift+J` | reader | Scroll down |
 | `scrollUp` | `Shift+K` | reader | Scroll up |
-| `open` | `Return`, `Enter`, `o` | mail | Open the selected message |
+| `open` | `Return`, `Enter`, `o`, `Ctrl+Down`, `Ctrl+O` | mail | Open the selected message |
 | `openReader` | `Right` | list | Open the selected message |
-| `backToList` | `u`, `Left` | reader | Back to the list |
+| `backToList` | `u`, `Left`, `Ctrl+Up` | reader | Back to the list |
 | `nextMember` | `n` | reader | Next message in the conversation |
 | `previousMember` | `p` | reader | Previous message in the conversation |
 | `archive` | `e` | mail | Archive (in Archive: move to Inbox) |
-| `trash` | `d` | mail | Move to trash (in the trash: restore) |
+| `trash` | `d`, `Ctrl+Backspace` | mail | Move to trash (in the trash: restore) |
 | `star` | `s` | mail | Star or unstar |
 | `moveToLabel` | `v` | mail | Move to |
 | `openInBrowser` | `b` | mail | Open in browser |
@@ -101,6 +103,8 @@ Generated from `src/keys/keymap.ts`. `scripts/check-keys.ts` (`node scripts/chec
 | `markUnread` | `Shift+U` | mail | Mark unread |
 | `toggleCheck` | `x`, `Space` | mail | Select or deselect the message |
 | `checkAll` | `Ctrl+A` | list | Select every message loaded, or none |
+| `extendDown` | `Shift+Down` | mail | Extend the selection down |
+| `extendUp` | `Shift+Up` | mail | Extend the selection up |
 | `reply` | `r` | mail | Reply |
 | `replyAll` | `a` | mail | Reply to all |
 | `forward` | `f` | mail | Forward |
@@ -154,6 +158,8 @@ The bare `?` opens the complete key sheet from mail. In a text-entry context it
 stays text, like every other bare character except `Escape`.
 
 In Drafts, `Enter`, `o` and `c` open the selected draft in the composer, with what was written in it; `j`, `k` and a click open it in the reader. Leaving an unchanged draft closes it immediately. After edits, Back offers Save draft, Discard, or Cancel; saving updates the draft it came from, and sending takes that draft away. In every other mailbox, `c` starts a new message.
+
+On macOS the mail keys also follow Finder, with Command where the table says `Ctrl`: Command-Delete (`Ctrl+Backspace`) moves the reached rows to the trash exactly as `d` does, and the menu bar shows it on Move to Trash; Command-Down and Command-O open the cursor's message, and Command-Up goes back to the list from the reader; Option-Up and Option-Down move to the first and the last loaded message; Shift-Up and Shift-Down extend the selection from the row where the run started, one row at a time, and shrink it when stepping back toward that row, while the cursor moves without opening a message. Any other move of the cursor starts a new run at the cursor; rows ticked outside the run stay ticked. These keys are not text keys, so a focused text field keeps its own Command-Delete, Option-arrows and Shift-arrows (NSH's `keymap.bind` leaves editing keys to the field).
 
 `Space` or `x` toggles the cursor row's selection in the list or reader context. Shift+click applies the clicked row's next checked state to the inclusive range from the cursor: an unchecked endpoint selects the range, and a checked endpoint clears it. Selections outside the range remain unchanged; the cursor then moves to the clicked row.
 
