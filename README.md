@@ -41,7 +41,7 @@ omarchy plugin add https://github.com/huacnlee/omamail.git --enable
 - **Keyboard navigation:** `j`/`k` to move, `r` to reply, `c` to compose, `/` to search and `?` for all shortcuts. See the [keyboard guide](docs/KEYS.md).
 - **AI assistance:** ask about selected messages and review suggested drafts with Claude, OpenCode V2 or Codex. On Omarchy it follows your default agent; anywhere, you can select an agent and optional model in Settings. An unsupported system default disables the AI action with a setup explanation. Conversations retain follow-ups and draft proposals; `/clear`, `/history` and `/diagnose` manage the chat.
 - **Desktop integration:** native notifications and a compact layout for smaller windows; on Linux, Omamail can also be the default `mailto:` handler.
-- **Privacy controls:** credentials stored in the system keyring and remote images fetched only through a checked public-network path, never by the window.
+- **Privacy controls:** credentials stored in the system keyring and remote images blocked until you choose to load them through a checked public-network path.
 
 <img width="265" alt="Omamail calendar" src="docs/images/full-calendar.webp" /> <img width="265" alt="Writing a message" src="docs/images/full-compose.webp" /> <img width="265" alt="Compact message list" src="docs/images/mini-list.webp" />
 

@@ -334,8 +334,25 @@ pub(super) async fn call_planned(
             Some(boxes) => boxes.clone(),
             None => mailboxes(&mut w, p).await?,
         };
+        let supports = |name| {
+            boxes
+                .capabilities
+                .iter()
+                .any(|v| v.eq_ignore_ascii_case(name))
+        };
+        let can_expunge = supports("UIDPLUS") || supports("IMAP4rev2");
         if let Some(groups) = groups {
             let (add, remove, destination) = plan(method, p, &boxes)?;
+            let can_move = supports("MOVE") || supports("IMAP4rev2");
+            // Refuse the whole plan before changing flags or copying any group.
+            if !can_move
+                && !can_expunge
+                && destination
+                    .as_ref()
+                    .is_some_and(|target| groups.keys().any(|(folder, _)| folder != target))
+            {
+                return Err("imap_command_failed");
+            }
             for ((folder, validity), uids) in groups {
                 select_current(&mut w, &folder, validity).await?;
                 let set = uids
@@ -355,11 +372,7 @@ pub(super) async fn call_planned(
                 if let Some(target) = &destination
                     && target != &folder
                 {
-                    if boxes
-                        .capabilities
-                        .iter()
-                        .any(|v| v.eq_ignore_ascii_case("MOVE"))
-                    {
+                    if can_move {
                         command(&mut w, &format!("UID MOVE {set} {}", quote(target)?)).await?;
                     } else {
                         command(&mut w, &format!("UID COPY {set} {}", quote(target)?)).await?;
@@ -387,6 +400,9 @@ pub(super) async fn call_planned(
                     && previous.folder == folder
                 {
                     let cleanup = async {
+                        if !can_expunge {
+                            return Err("imap_command_failed");
+                        }
                         select_current(&mut w, &folder, previous.validity).await?;
                         delete_uid(&mut w, previous.uid).await
                     }
@@ -406,6 +422,9 @@ pub(super) async fn call_planned(
             };
             json!({"saved":true,"warning":warning})
         } else if let Some(id) = deleting {
+            if !can_expunge {
+                return Err("imap_command_failed");
+            }
             select_current(&mut w, id.folder, id.validity).await?;
             delete_uid(&mut w, id.uid).await?;
             json!({})

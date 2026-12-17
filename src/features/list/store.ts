@@ -706,6 +706,35 @@ export function checkRange(toId: string) {
   });
 }
 
+/** Option+Up / Option+Down: the first or the last loaded row, opened as j / k do. */
+export function moveCursorToEnd(last: boolean) {
+  const list = untracked(() => messagesSignal());
+  const target = last ? list[list.length - 1] : list[0];
+  if (target) app.select(target.id);
+}
+
+/** The Shift+arrow run in progress: where it started and where it left the
+ * cursor. Any other move of the cursor (j / k, a click, Option+arrows) or an
+ * untick of the anchor starts a new run at the cursor, as Finder does. */
+const extendRun = { anchor: "", cursor: "" };
+
+/** Shift+Down / Shift+Up: grows the selection from its anchor by one row, or
+ * shrinks it when stepping back toward the anchor; the cursor moves along
+ * without opening the row. */
+export function extendCheck(delta: number) {
+  const list = untracked(() => messagesSignal());
+  const cursor = untracked(() => app.cursorId()) || (list[0]?.id ?? "");
+  if (M.indexById(list, cursor) < 0) return;
+  const checked = untracked(() => app.checked());
+  if (cursor !== extendRun.cursor || !checked.includes(extendRun.anchor)) extendRun.anchor = cursor;
+  const target = M.cursorAfterOffset(list, cursor, delta);
+  extendRun.cursor = target;
+  batch(() => {
+    app.setChecked(M.extendRange(checked, list, extendRun.anchor, cursor, target));
+    app.moveCursor(target);
+  });
+}
+
 /** Ctrl+A: every loaded row, or none. */
 export function checkAll() {
   app.setChecked(M.checkAllToggle(untracked(() => app.checked()), untracked(() => messagesSignal())));
@@ -953,6 +982,8 @@ export const listStore = {
   openCursor,
   toggleCheck,
   checkRange,
+  moveCursorToEnd,
+  extendCheck,
   checkAll,
   clearChecks,
   /** Settings the list follows (the settings feature calls it). */

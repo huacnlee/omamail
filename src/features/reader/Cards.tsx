@@ -70,7 +70,7 @@ export function InviteCard(props: InviteCardProps) {
     const guests = String(Calendar.attendeeSummary(props.invite) || "");
     return guests === "" ? host : host + " · " + guests;
   });
-  const attendees = computed<any[]>(() => (Array.isArray(props.invite.attendees) ? props.invite.attendees : []));
+  const attendees = computed<any[]>((): any[] => (Array.isArray(props.invite.attendees) ? props.invite.attendees : []));
   const meet = computed(() => String(props.invite.meetLink || ""));
   return (
     <Titled testID="eventCard" role="group" title={String(Calendar.headline(props.invite) || "Event")} bodyClass={BODY}>
