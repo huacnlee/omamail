@@ -183,21 +183,23 @@ pub fn normalize(value: &Value) -> Result<Value> {
     if value["version"] != 1 || value["active"] != true {
         return Ok(empty());
     }
-    let saved = draft(&value["draft"])?;
-    if !meaningful(&saved) {
-        return Ok(empty());
-    }
-    let parked = value["parked"].as_array().cloned().unwrap_or_default();
+    let parked = value["parked"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     if parked.len() > 64 {
         return Err("recovery_too_large");
     }
-    let mut others = Vec::new();
-    for row in parked {
-        let row = draft(&row)?;
+    let mut drafts = Vec::new();
+    for row in std::iter::once(&value["draft"]).chain(parked) {
+        let row = draft(row)?;
         if meaningful(&row) {
-            others.push(row);
+            drafts.push(row);
         }
     }
+    let Some((saved, others)) = drafts.split_first() else {
+        return Ok(empty());
+    };
     let view = text(&value["returnView"]);
     Ok(
         json!({"active":true,"returnView":if ["reader","calendar"].contains(&view.as_str()){view}else{"list".into()},"draft":saved,"parked":others}),
