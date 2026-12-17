@@ -55,15 +55,20 @@ export const BINDINGS: readonly Binding[] = [
     group: "Moving", label: "Move down", hintKey: "j / k", hint: { list: "move" } },
   { id: "cursorUp", keys: ["k", "Up"], contexts: MAIL, survivesOverlay: true,
     group: "Moving", label: "Move up" },
+  // Finder's Option+Up / Option+Down: the first and the last row.
+  { id: "cursorFirst", keys: ["Alt+Up"], contexts: MAIL,
+    group: "Moving", label: "Move to the first message" },
+  { id: "cursorLast", keys: ["Alt+Down"], contexts: MAIL,
+    group: "Moving", label: "Move to the last message loaded" },
   { id: "scrollDown", keys: ["Shift+J"], contexts: ["reader"], survivesOverlay: true,
     group: "Moving", label: "Scroll down", hintKey: "Shift+J / Shift+K", hint: { reader: "scroll" } },
   { id: "scrollUp", keys: ["Shift+K"], contexts: ["reader"], survivesOverlay: true,
     group: "Moving", label: "Scroll up" },
-  { id: "open", keys: ["Return", "Enter", "o"], contexts: MAIL,
+  { id: "open", keys: ["Return", "Enter", "o", "Ctrl+Down", "Ctrl+O"], contexts: MAIL,
     group: "Moving", label: "Open the selected message", hintKey: "o" },
   { id: "openReader", keys: ["Right"], contexts: ["list"],
     group: "Moving", label: "Open the selected message" },
-  { id: "backToList", keys: ["u", "Left"], contexts: ["reader"],
+  { id: "backToList", keys: ["u", "Left", "Ctrl+Up"], contexts: ["reader"],
     group: "Moving", label: "Back to the list" },
   // Along the conversation rail; no hint, since only a conversation of two or
   // more has anywhere to go.
@@ -76,8 +81,9 @@ export const BINDINGS: readonly Binding[] = [
     group: "Acting", label: "Archive (in Archive: move to Inbox)",
     hint: { list: "archive", reader: "archive" },
     inverse: { action: "unarchive", hint: "move to inbox" } },
-  { id: "trash", keys: ["d"], contexts: MAIL,
-    group: "Acting", label: "Move to trash (in the trash: restore)",
+  // Ctrl+Backspace is Command-Delete on macOS, Finder's and Mail's Move to Trash.
+  { id: "trash", keys: ["d", "Ctrl+Backspace"], contexts: MAIL,
+    group: "Acting", label: "Move to trash (in the trash: restore)", hintKey: "d",
     hint: { list: "trash", reader: "trash" },
     inverse: { action: "untrash", hint: "restore" } },
   { id: "star", keys: ["s"], contexts: MAIL, group: "Acting", label: "Star or unstar" },
@@ -91,6 +97,11 @@ export const BINDINGS: readonly Binding[] = [
     group: "Acting", label: "Select or deselect the message", hintKey: "Space", hint: { list: "select" } },
   { id: "checkAll", keys: ["Ctrl+A"], contexts: ["list"],
     group: "Acting", label: "Select every message loaded, or none" },
+  // Finder's Shift+arrows: grow or shrink the selection from where it started.
+  { id: "extendDown", keys: ["Shift+Down"], contexts: MAIL,
+    group: "Acting", label: "Extend the selection down" },
+  { id: "extendUp", keys: ["Shift+Up"], contexts: MAIL,
+    group: "Acting", label: "Extend the selection up" },
 
   { id: "reply", keys: ["r"], contexts: MAIL, group: "Writing", label: "Reply", hint: { reader: "reply" } },
   { id: "replyAll", keys: ["a"], contexts: MAIL, group: "Writing", label: "Reply to all" },

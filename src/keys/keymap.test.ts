@@ -101,7 +101,8 @@ test("the sheet and the bar write keys their own way", () => {
   expect(keymap.slotFor("goMailbox", "Ctrl+9")).toBe(8);
   expect(keymap.slotFor("goMailbox", "Ctrl+0")).toBe(-1);
   expect(keymap.slotFor("nothing", "Alt+1")).toBe(-1);
-  expect(keymap.displayFor(byId("open"))).toBe("Enter, o");
+  expect(keymap.displayFor(byId("open"))).toBe("Enter, o, Ctrl+Down, Ctrl+O");
+  expect(keymap.hintKeyFor(byId("trash"))).toBe("d");
   expect(keymap.displayFor(byId("back"))).toBe("Esc");
   expect(keymap.hintKeyFor(byId("cursorDown"))).toBe("j / k");
   expect(keymap.hintKeyFor(byId("archive"))).toBe("e");

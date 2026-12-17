@@ -205,3 +205,19 @@ test("only a finished check can prime arrivals", () => {
   expect(m.snapshotChecked(null)).toBe(false);
   expect(m.snapshotChecked({ checkedAt: 1764400000000 })).toBe(true);
 });
+
+test("Shift+arrows grow the run from its anchor and shrink it stepping back", () => {
+  // From b down twice: b, c, d.
+  expect(m.extendRange(["b"], rows, "b", "b", "c")).toEqual(["b", "c"]);
+  expect(m.extendRange(["b", "c"], rows, "b", "c", "d")).toEqual(["b", "c", "d"]);
+  // Stepping back toward the anchor drops the row left behind.
+  expect(m.extendRange(["b", "c", "d"], rows, "b", "d", "c")).toEqual(["b", "c"]);
+  // Crossing the anchor turns the run the other way.
+  expect(m.extendRange(["b", "c"], rows, "c", "c", "b")).toEqual(["b", "c"]);
+  expect(m.extendRange(["c", "d"], rows, "c", "d", "c")).toEqual(["c"]);
+  expect(m.extendRange(["c"], rows, "c", "c", "b")).toEqual(["b", "c"]);
+  // Rows ticked outside the run stay ticked.
+  expect(m.extendRange(["a", "c", "d"], rows, "c", "d", "c")).toEqual(["a", "c"]);
+  // An unlisted row changes nothing.
+  expect(m.extendRange(["a"], rows, "gone", "a", "b")).toEqual(["a"]);
+});

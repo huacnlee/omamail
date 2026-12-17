@@ -122,7 +122,7 @@ const SHELL_FIRST = new Set(["back", "help"]);
 const REPEATS = new Set([
   "cursorDown", "cursorUp", "scrollDown", "scrollUp", "calendarNext", "calendarPrevious",
   "guestNext", "guestPrevious", "recipientNext", "recipientPrevious", "assistantCommandNext", "assistantCommandPrevious",
-  "calendarPreviousPeriod", "calendarNextPeriod", "nextMember", "previousMember",
+  "calendarPreviousPeriod", "calendarNextPeriod", "nextMember", "previousMember", "extendDown", "extendUp",
 ]);
 
 function dispatch(entry: Keys.SequenceEntry): void {

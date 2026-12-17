@@ -146,6 +146,42 @@ test("Outlook trash confirms the move without offering Undo for the old UID", as
   expect(calls.filter((c) => c.method === "imap.trash").length).toBe(1);
 });
 
+test("Command-Delete moves the cursor's message to the trash, as d does", async () => {
+  const { app, calls } = await start({ provider: "outlook", unread: [] });
+  await app.keyboard.press("j");
+  await app.keyboard.press("mod+backspace");
+  await app.waitFor("text:Moved to trash");
+  expect(app.shows("text:Subject 1")).toBe(false);
+  expect(calls.filter((c) => c.method === "imap.trash").length).toBe(1);
+});
+
+test("Shift+Down extends the selection and Command-Delete trashes every selected row", async () => {
+  const { app, calls } = await start({ provider: "outlook", unread: [] });
+  await app.keyboard.press("j");
+  await app.keyboard.press("shift+down");
+  await app.waitFor("text:2 selected");
+  await app.keyboard.press("shift+down");
+  await app.waitFor("text:3 selected");
+  await app.keyboard.press("shift+up");
+  await app.waitFor("text:2 selected");
+  await app.keyboard.press("mod+backspace");
+  await app.waitFor("text:Subject 1", { state: "gone" });
+  await app.waitFor("text:Subject 2", { state: "gone" });
+  expect(app.shows("text:Subject 3")).toBe(true);
+  expect(calls.filter((c) => c.method === "imap.trash").length).toBeGreaterThan(0);
+});
+
+test("Option+Down and Option+Up jump to the last and the first message", async () => {
+  const { app } = await start({ unread: [] });
+  await app.keyboard.press("alt+down");
+  await app.keyboard.press("x");
+  await app.waitFor("text:1 selected");
+  await app.keyboard.press("alt+up");
+  await app.keyboard.press("shift+down");
+  // The run starts at the first row and leaves the last one ticked.
+  await app.waitFor("text:3 selected");
+});
+
 test("a Gmail-only archive offers Undo for the stable ID", async () => {
   const { app, calls } = await start({ gmail: "only" });
   await app.keyboard.press("j");
