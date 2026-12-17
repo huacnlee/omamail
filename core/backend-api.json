@@ -193,6 +193,7 @@
     "jmap.stream.close",
     "m365.signInBegin",
     "m365.signInPoll",
+    "m365.browserBegin",
     "m365.signOut",
     "m365.verify",
     "m365.list",
@@ -1554,6 +1555,20 @@
       }
     },
     {
+      "name": "Microsoft 365 browser sign-in refuses a privileged callback port",
+      "method": "m365.browserBegin",
+      "params": {
+        "accountId": "m365:sender@example.org",
+        "address": "sender@example.org",
+        "clientId": "00000000-1111-2222-3333-444444444444",
+        "port": 80
+      },
+      "errorCode": -32602,
+      "equals": {
+        "message": "Invalid params"
+      }
+    },
+    {
       "name": "Microsoft 365 sign-in needs an application id",
       "method": "m365.signInBegin",
       "params": {
@@ -1748,10 +1763,12 @@
   ],
   "unreleased": {
     "methods": [
+      "m365.browserBegin",
       "gmail.threadDrafts",
       "contacts.dav"
     ],
     "cases": [
+      "Microsoft 365 browser sign-in refuses a privileged callback port",
       "IMAP message reads expire legacy UIDs before opening a mailbox",
       "Mailbox server calendars refuse a plain-http address before any request",
       "Mailbox server calendars sign in only as a registered mailbox",

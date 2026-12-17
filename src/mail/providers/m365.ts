@@ -1,8 +1,5 @@
-// Microsoft 365 over Graph: the device-code sign-in Rust holds
-// (m365.signInBegin / signInPoll / signOut / verify) and the sentences for
-// what it reports. Port of providers/M365Protocol.js's sign-in half. Tokens
-// never reach the UI; these functions only read the backend's answers, which
-// are still checked as untrusted (codes, links and names are bounded).
+// Microsoft 365 over Graph. Rust holds the browser and device-code flows.
+// Tokens never reach the UI. Check every link and code before showing it.
 import * as Microsoft from "./microsoft";
 
 export const MIN_API_VERSION = 8;
@@ -41,11 +38,12 @@ export const SENTENCES: Record<string, string> = {
   m365_auth_failed:
     "Microsoft refused this sign-in. Check the Application (client) ID and that the app allows public client flows and accounts of your organization, then try again",
   m365_bad_response: "Microsoft's answer was not what Omamail expected. Try again in a moment",
+  m365_port_unavailable: "The sign-in port is in use. Close the other sign-in and try again, or use a device code",
   m365_cancelled: "Cancelled",
   m365_consent_required:
     "Your organization's administrator has to approve this app before it can open the mailbox. Ask them to grant consent for it, then sign in again. If the page named another company, your browser was signed in to a different Microsoft account: try a private window",
   m365_declined: "The sign-in was declined on the Microsoft page. Press Sign in to try again",
-  m365_expired: "The code ran out before it was used. Press Sign in for a new one",
+  m365_expired: "The sign-in expired. Press Sign in to try again",
   m365_invalid_request: "Omamail could not make that request. Try again",
   m365_invalid_response: "Microsoft's answer was not what Omamail expected. Try again in a moment",
   m365_network_failed: "Microsoft 365 could not be reached. Check your connection",
@@ -58,7 +56,7 @@ export const SENTENCES: Record<string, string> = {
   m365_timeout: "Microsoft 365 took too long to answer",
   m365_tls_failed: "The secure connection to Microsoft could not be verified",
   m365_wrong_account:
-    "The code was entered with a different Microsoft account than this mailbox's. Press Sign in again; if the browser offers the wrong account, open the page in a private window",
+    "You chose a different Microsoft account. Sign in again with the address you entered",
   request_timed_out: "Microsoft 365 took too long to answer",
 };
 
@@ -135,6 +133,19 @@ export function beginResult(result: unknown): Begin | null {
   return { requestId, userCode: code, verificationUri: link, interval: interval > 0 ? Math.min(30, interval) : 5 };
 }
 
+/** Only open the Microsoft authorization endpoint used by the loopback flow. */
+export function browserBeginResult(result: unknown): Begin | null {
+  if (!isObject(result)) return null;
+  const { requestId, url } = result;
+  if (
+    typeof requestId !== "string" || !/^[a-f0-9]{32}$/.test(requestId) ||
+    typeof url !== "string" || url.length > 4096 || /[\s\u0000-\u001f\u007f-\u009f#\\]/.test(url) ||
+    !/^https:\/\/login\.microsoftonline\.com\/[a-z0-9.-]+\/oauth2\/v2\.0\/authorize\?./.test(url)
+  )
+    return null;
+  return { requestId, userCode: "", verificationUri: url, interval: 1 };
+}
+
 export type PollState = "pending" | "signedIn" | "declined" | "expired" | "failed";
 
 export function pollResult(result: unknown): { state: PollState; code: string; who: string } {
@@ -168,11 +179,11 @@ export function failureSentence(code: string, who: string, address: string): str
   if (code === "auth_keyring_failed") return NOT_SAVED;
   if (code !== "m365_wrong_account" || who === "") return sentence(code);
   return (
-    "The code was entered as " +
+    "You signed in as " +
     who +
-    ", not " +
+    ". Choose " +
     trimmed(address) +
-    ". Press Sign in again; if the browser keeps offering that account, open the page in a private window"
+    " when you sign in again"
   );
 }
 
@@ -182,8 +193,8 @@ export function verified(result: unknown): boolean {
 
 /** The one-time app setup, in order. */
 export const SETUP_STEPS = [
-  "In Microsoft Entra, register an app for accounts in your organization's directory. It needs no redirect URI: the sign-in uses a code.",
-  "Under Authentication, set Allow public client flows to Yes.",
+  "In Microsoft Entra, register an app for accounts in your organization's directory.",
+  "Under Authentication, add Mobile and desktop applications with the redirect URI http://127.0.0.1/oauth2callback. For device codes, enable Allow public client flows.",
   "Under API permissions, add the delegated Microsoft Graph permissions Mail.ReadWrite, Mail.Send, Calendars.ReadWrite, openid, profile, email and offline_access.",
   "Copy the Application (client) ID from the app's Overview page into the field above.",
 ];

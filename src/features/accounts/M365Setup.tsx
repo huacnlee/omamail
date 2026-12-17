@@ -1,11 +1,10 @@
-// Microsoft 365 setup: a work address and the Application (client) ID of the
-// organization's own Entra app, then one device-code sign-in that the backend
-// holds (m365.signInBegin / signInPoll). Port of components/M365SetupPage.qml
-// and providers/M365Auth.qml. Tokens never reach this page.
+// Microsoft 365 mail and calendar share one sign-in. The backend holds the
+// authorization code, PKCE verifier and tokens for the selected registration.
 import { cleanup, signal, Text, untracked, View } from "nsh";
 import * as Accounts from "../../mail/accounts";
 import * as M365 from "../../mail/providers/m365";
 import { Button, cx, RADIUS, TEXT } from "../../ui";
+import { settings } from "../settings/store";
 import type { SetupContext } from "./context";
 import { Abort, m365SignedIn, m365SignIn, m365SignOut, openExternal, type DeviceCode } from "./flows";
 import { AccountFooter, DeviceCodeBox, ErrorLine, Hero, Note, NumberedList, Progress, TextField } from "./parts";
@@ -23,9 +22,10 @@ export function M365Setup(props: { context: SetupContext }) {
   cleanup(() => flow.stop());
 
   if (initial?.id) {
+    const check = flow;
     stage.set("Checking the saved Microsoft sign-in");
     void m365SignedIn(initial.id).then((state) => {
-      if (flow.stopped) return;
+      if (check.stopped || flow !== check) return;
       stage.set("");
       signedIn.set(state === "signedIn");
     });
@@ -47,7 +47,7 @@ export function M365Setup(props: { context: SetupContext }) {
     return "";
   }
 
-  async function signIn() {
+  async function signIn(deviceCode = false) {
     if (busy() || signedIn()) return;
     const email = validatedAddress();
     const client = email === "" ? "" : validatedClientId();
@@ -56,14 +56,16 @@ export function M365Setup(props: { context: SetupContext }) {
     // The address and the ID are written down first, so a failed sign-in keeps them.
     if (!props.context.configure({ provider: "m365", email, clientId: client })) return;
     busy.set(true);
-    flow = new Abort();
+    const attempt = new Abort();
+    flow = attempt;
     const result = await m365SignIn(
       { accountId: Accounts.accountId(email, "m365"), address: email, clientId: client },
+      deviceCode ? null : settings.oauthPort(),
       (next) => code.set(next),
       (text) => stage.set(text),
-      flow,
+      attempt,
     );
-    if (flow.stopped) return;
+    if (attempt.stopped) return;
     busy.set(false);
     stage.set("");
     code.set(null);
@@ -78,7 +80,6 @@ export function M365Setup(props: { context: SetupContext }) {
 
   function cancel() {
     flow.stop();
-    flow = new Abort();
     busy.set(false);
     stage.set("");
     code.set(null);
@@ -124,7 +125,7 @@ export function M365Setup(props: { context: SetupContext }) {
             onSubmit={() => void signIn()}
           />
           <If when={!busy()}>
-            <Note text="Omamail asks Microsoft to sign you in, and for this: read and write mail, send mail, read and write your calendar. That is one sign-in on Microsoft's own page: there is no second code, and Omamail never sees your password." />
+            <Note text="Sign in through your browser to read, write and send mail and manage your calendar. If your app has no redirect URI, use a device code instead." />
           </If>
         </View>
       </If>
@@ -146,7 +147,17 @@ export function M365Setup(props: { context: SetupContext }) {
         </View>
       </If>
       <Progress text={stage()} />
-      <If when={busy() && code()}>
+      <If when={busy() && code()?.userCode === ""}>
+        <View class="flex-row">
+          <Button
+            variant="ghost"
+            icon="external-link"
+            label="Open the Microsoft sign-in page again..."
+            onPress={() => void openExternal(code()!.verificationUri)}
+          />
+        </View>
+      </If>
+      <If when={busy() && code()?.userCode}>
         <DeviceCodeBox
           code={code()!.userCode}
           uri={code()!.verificationUri}
@@ -161,7 +172,7 @@ export function M365Setup(props: { context: SetupContext }) {
           <Note text="Mail and calendar use this one sign-in. Signing out removes it from this computer." />
         </View>
       </If>
-      <View class="flex-row gap-2">
+      <View class="flex-row flex-wrap gap-2">
         <If when={!signedIn()}>
           <Button
             testID="setup-sign-in"
@@ -170,6 +181,14 @@ export function M365Setup(props: { context: SetupContext }) {
             loading={busy()}
             disabled={busy() || address().trim() === "" || clientId().trim() === ""}
             onPress={() => void signIn()}
+          />
+        </If>
+        <If when={!signedIn() && !busy()}>
+          <Button
+            testID="setup-device-code"
+            label="Use a device code..."
+            disabled={address().trim() === "" || clientId().trim() === ""}
+            onPress={() => void signIn(true)}
           />
         </If>
         <If when={busy()}>

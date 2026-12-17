@@ -57,6 +57,15 @@ function answer(method: string, params?: any): unknown {
       return { revision: "preview-" + revision };
     case "credentials.get":
       return { found: false };
+    case "m365.browserBegin":
+      signIns.update((n) => n + 1);
+      return {
+        requestId: "0123456789abcdef0123456789abcdef",
+        url: "https://login.microsoftonline.com/example.org/oauth2/v2.0/authorize?response_type=code",
+        expiresIn: 300,
+      };
+    case "m365.signOut":
+      return { signedOut: true };
     case "m365.signInBegin":
       signIns.update((n) => n + 1);
       return { requestId: "preview-request", userCode: "WDJB-MJHT", verificationUri: "https://microsoft.com/devicelogin", interval: 30 };

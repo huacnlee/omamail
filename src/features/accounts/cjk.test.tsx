@@ -96,7 +96,8 @@ test("M365 setup: pinyin letters run no keys; Enter after the composition signs 
   // Composition over: Enter signs in.
   await app.keyboard.press("enter");
   await until(app, () => probe(app, "signins") === "1", "Enter after the composition begins the sign-in");
-  await app.waitFor("WDJB-MJHT");
+  await app.waitFor("Waiting for you to finish on the Microsoft page");
+  expect(app.shows("WDJB-MJHT")).toBe(false);
   await app.press("Cancel");
   assertGuarded(guard);
 });

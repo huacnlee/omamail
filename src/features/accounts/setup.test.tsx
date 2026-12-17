@@ -148,3 +148,60 @@ test("with a shipped Google client, Change... saves the user's own client", asyn
   // Reading the file back is not checked: a stand-in module answers with a
   // promise, so the synchronous readConfig cannot see it (see the note below).
 });
+
+test("Microsoft 365 uses the browser by default and cancels it before switching to device codes", async () => {
+  const requests: Request[] = [];
+  const modules = backend(requests);
+  const native: Record<string, (...args: any[]) => any> = modules["omamail-native"];
+  const request = native["Backend.request"];
+  const requestId = "0123456789abcdef0123456789abcdef";
+  const url = "https://login.microsoftonline.com/example.org/oauth2/v2.0/authorize?state=synthetic";
+  let approved = false;
+  native["Backend.request"] = (method: string, params: any) => {
+    const reply = request(method, params);
+    switch (method) {
+      case "m365.browserBegin":
+        return { result: { requestId, url, expiresIn: 300 } };
+      case "m365.signInPoll":
+        return { result: { state: approved ? "signedIn" : "pending" } };
+      case "m365.verify":
+        return { result: { ok: true } };
+      case "m365.signOut":
+        return { result: { signedOut: true } };
+      case "m365.signInBegin":
+        return { result: { requestId: "device", userCode: "ABCD-1234", verificationUri: "https://microsoft.com/devicelogin" } };
+      default:
+        return reply;
+    }
+  };
+  const app = await open("../../../App.tsx", { modules, width: 1100, height: 800 });
+  await app.waitFor("id:provider-m365");
+  await app.press("id:provider-m365");
+  const address = "lee@example.org";
+  const accountId = "m365:" + address;
+  const clientId = "abcdef00-1111-2222-3333-444444444444";
+  await app.type("id:setup-address", address);
+  await app.type("id:setup-client-id", clientId.toUpperCase());
+  await app.press("id:setup-sign-in");
+  await app.waitFor("text:Waiting for you to finish on the Microsoft page");
+  expect(requests.find((r) => r.method === "m365.browserBegin")?.params).toEqual({ accountId, address, clientId, port: 9481 });
+  expect(requests.some((r) => r.method === "m365.signInBegin")).toBe(false);
+  await app.waitUntil(() => requests.some((r) => r.method === "m365.signInPoll" && r.params.requestId === requestId));
+  await app.press("id:setup-cancel");
+  await app.waitUntil(() => requests.some((r) => r.method === "m365.signOut"));
+  expect(requests.find((r) => r.method === "m365.signOut")?.params).toEqual({ accountId, clientId });
+  await app.press("id:setup-device-code");
+  await app.waitFor("text:ABCD-1234");
+  expect(requests.find((r) => r.method === "m365.signInBegin")?.params).toEqual({ accountId, address, clientId });
+  await app.press("id:setup-cancel");
+
+  // Completing a later attempt closes the form without cancelling the new grant.
+  approved = true;
+  await app.press("id:setup-sign-in");
+  await app.waitUntil(() => requests.some((r) => r.method === "m365.verify" && r.params.accountId === accountId));
+  await app.waitFor("id:setup-sign-in", { state: "gone" });
+  expect(requests.filter((r) => r.method === "m365.signOut").length).toBe(1);
+  const saves = requests.filter((r) => r.method === "accounts.save");
+  expect(saves.length > 0).toBe(true);
+  for (const save of saves) expect(JSON.stringify(save.params).includes("state=synthetic")).toBe(false);
+});
