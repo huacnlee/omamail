@@ -473,16 +473,7 @@ fn scan_heads(store: &Store) -> Result<Vec<Value>> {
         }
         jobs.push(read_job(store, &id)?);
     }
-    jobs.sort_by_key(|j| {
-        std::cmp::Reverse(
-            j["createdOrder"].as_u64().unwrap_or(
-                j["created"]
-                    .as_u64()
-                    .unwrap_or(0)
-                    .saturating_mul(1_000_000_000),
-            ),
-        )
-    });
+    jobs.sort_by_key(|j| std::cmp::Reverse(created_order(j)));
     let mut conversations = std::collections::HashSet::new();
     jobs.retain(|job| {
         let newest = conversations.insert(
@@ -939,6 +930,24 @@ fn refresh_page(store: &Store, page: Vec<Value>) -> Result<Vec<Value>> {
         .collect()
 }
 
+/// A non-negative whole number. `createdOrder` is a nanosecond timestamp above
+/// 2^53, so after a round trip through JS it arrives as a float.
+fn whole_number(value: &Value) -> Option<u64> {
+    value.as_u64().or_else(|| {
+        let n = value.as_f64()?;
+        (n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n <= u64::MAX as f64).then_some(n as u64)
+    })
+}
+
+fn created_order(job: &Value) -> u64 {
+    whole_number(&job["createdOrder"]).unwrap_or(
+        job["created"]
+            .as_u64()
+            .unwrap_or(0)
+            .saturating_mul(1_000_000_000),
+    )
+}
+
 fn bounded_projection_jobs(jobs: &[Value]) -> Result<()> {
     if jobs.len() > 40 {
         return Err("agent_invalid_jobs");
@@ -955,7 +964,10 @@ fn bounded_projection_jobs(jobs: &[Value]) -> Result<()> {
                         return Err("agent_invalid_jobs");
                     }
                 }
-                "created" | "createdOrder" | "updated" | "pid" | "displayVersion" => {
+                "createdOrder" => {
+                    whole_number(value).ok_or("agent_invalid_jobs")?;
+                }
+                "created" | "updated" | "pid" | "displayVersion" => {
                     value.as_u64().ok_or("agent_invalid_jobs")?;
                 }
                 "resultReady" | "canContinue" | "stopUnconfirmed" => {
@@ -1034,14 +1046,7 @@ pub fn projection(params: &Value) -> Result<Value> {
     let owner = params["accountId"].as_str().unwrap_or("");
     let mut accounts: std::collections::BTreeMap<String, serde_json::Map<String, Value>> =
         std::collections::BTreeMap::new();
-    let order = |j: &Value| {
-        j["createdOrder"].as_u64().unwrap_or(
-            j["created"]
-                .as_u64()
-                .unwrap_or(0)
-                .saturating_mul(1_000_000_000),
-        )
-    };
+    let order = created_order;
     let look = |j: &Value| j["kind"] == "events";
     let attention = |j: &Value| {
         !look(j)
@@ -1176,6 +1181,17 @@ pub fn projection(params: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn projection_accepts_created_order_round_tripped_through_js() {
+        // createdOrder is a nanosecond timestamp above 2^53; JS hands it back as a float.
+        let older = json!({"id":"old","accountId":"a","kind":"message","state":"done","createdOrder":1.7975440625916e18});
+        let newer = json!({"id":"new","accountId":"a","kind":"message","state":"done","createdOrder":1.7975440725916e18});
+        assert!(bounded_projection_jobs(&[older.clone(), newer.clone()]).is_ok());
+        assert!(created_order(&newer) > created_order(&older));
+        assert!(bounded_projection_jobs(&[json!({"id":"x","createdOrder":1.5})]).is_err());
+        assert!(bounded_projection_jobs(&[json!({"id":"x","createdOrder":-1.0})]).is_err());
+    }
 
     /// Tests that measure or depend on the process-wide HEADS index take this,
     /// so another test's list cannot replace the index between their calls.
