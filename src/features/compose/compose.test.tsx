@@ -9,9 +9,10 @@ type Call = { method: string; params: any };
 const ACCOUNTS = [
   { id: "jane@example.com", email: "jane@example.com", provider: "gmail", label: "Jane", senderName: "Jane Doe" },
   { id: "imap:sam@example.org", email: "sam@example.org", provider: "imap", label: "Sam" },
+  { id: "m365:work@example.org", email: "work@example.org", provider: "m365", label: "Work" },
 ];
 
-function backend(calls: Call[], recovery: { record: any } = { record: { version: 1, active: false } }, enqueueState = "queued") {
+function backend(calls: Call[], recovery: { record: any } = { record: { version: 1, active: false } }, enqueueState = "queued", replyError = "") {
   let revision = 1;
   const entries: any[] = [];
   return {
@@ -41,6 +42,8 @@ function backend(calls: Call[], recovery: { record: any } = { record: { version:
         if (method === "attachment.read") return { result: { ok: true, filename: "notes.txt", path: params.path, data: "bm90ZXM=", size: 5 } };
         if (method === "contacts.suggest") return { result: [{ name: "Ann Lee", email: "ann@example.net" }] };
         if (method === "gmail.saveDraft" || method === "gmail.updateDraft") return { result: { id: "d1" } };
+        if (method === "m365.createReply" && replyError) return { error: { code: -32000, message: replyError } };
+        if (method === "m365.createReply" || method === "m365.saveDraft") return { result: { saved: true, id: "draft", warning: "" } };
         return { result: null };
       },
       "Backend.nextEvent": () => null,
@@ -158,6 +161,58 @@ test("Back on a changed draft asks; Save draft saves through its mailbox", async
   const saved = named(calls, "gmail.saveDraft");
   expect(saved.length).toBe(1);
   expect(saved[0]!.params.accountId).toBe("jane@example.com");
+});
+
+for (const mode of ["reply", "replyAll", "forward"]) {
+  test(`Microsoft drafts: ${mode} saves once through the original mailbox`, async () => {
+    const { app, calls } = await start();
+    await app.press("id:" + mode);
+    await app.waitFor("id:compose");
+    await app.type("id:compose-body", "Tomorrow");
+    await app.press("id:compose-back");
+    await app.press("id:compose-exit-save");
+    await app.waitFor("Draft saved");
+    const payload = { accountId: "m365:work@example.org", raw: "UkFX" };
+    const writes = calls.filter((c) => c.method === "m365.createReply" || c.method.endsWith(".saveDraft") || c.method === "outbox.enqueue");
+    expect(writes).toEqual(mode === "forward"
+      ? [{ method: "m365.saveDraft", params: { ...payload, draftId: "" } }]
+      : [{ method: "m365.createReply", params: { ...payload, id: "original" } }]);
+  });
+}
+
+test("an unconfirmed Microsoft reply restores the editor without a second save or send", async () => {
+  const calls: Call[] = [];
+  const modules = backend(calls, undefined, "queued", "m365_draft_unconfirmed");
+  const app = await open("./fixtures/ComposeApp.tsx", { modules, width: 1000, height: 760, platform: "linux" });
+  await app.waitFor("id:reply");
+  await app.press("id:reply");
+  await app.waitFor("id:compose");
+  await app.type("id:compose-body", "Keep my answer");
+  await app.press("id:compose-back");
+  await app.press("id:compose-exit-save");
+  await app.waitFor("Could not save draft: m365_draft_unconfirmed");
+  expect(app.shows("id:compose")).toBe(true);
+  expect(app.value("id:compose-body")).toContain("Keep my answer");
+  expect(named(calls, "m365.createReply").length).toBe(1);
+  expect(named(calls, "m365.saveDraft").length).toBe(0);
+  expect(named(calls, "outbox.enqueue").length).toBe(0);
+});
+
+test("a recovered reply cannot name an original in another mailbox", async () => {
+  const draft = {
+    draftKey: "k3", mode: "reply", accountId: "m365:work@example.org", replyMessageId: "acct-b\u001foriginal",
+    to: "ann@example.net, ", subject: "Re: Plans", body: "Reply", userModified: true,
+  };
+  const { app, calls } = await start({ record: { version: 1, active: true, returnView: "list", draft, parked: [] } });
+  await app.waitFor("id:compose");
+  await app.type("id:compose-body", "Another day");
+  await app.press("id:compose-back");
+  await app.press("id:compose-exit-save");
+  await app.waitFor("Could not save draft: The mailbox for this draft is unavailable");
+  expect(app.shows("id:compose")).toBe(true);
+  expect(named(calls, "message.compose").length).toBe(0);
+  expect(named(calls, "m365.createReply").length).toBe(0);
+  expect(named(calls, "m365.saveDraft").length).toBe(0);
 });
 
 test("A saved draft clears crash recovery, so it does not reopen on the next launch", async () => {

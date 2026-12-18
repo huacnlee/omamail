@@ -27,6 +27,17 @@ test("each provider saves a draft with its own method and parameters", () => {
   expect(draftRequest("", { raw: "UkFX" })).toEqual({ method: "gmail.saveDraft", params: { raw: "UkFX" } });
 });
 
+test("only a new Microsoft reply uses the original message id", () => {
+  const payload = { raw: "UkFX", threadId: "thread" };
+  expect(draftRequest("m365", payload, "original")).toEqual({ method: "m365.createReply", params: { raw: "UkFX", id: "original" } });
+  expect(draftRequest("m365", payload)).toEqual({ method: "m365.saveDraft", params: { raw: "UkFX", draftId: "" } });
+  expect(draftRequest("m365", { ...payload, draftId: "saved" }, "original"))
+    .toEqual({ method: "m365.saveDraft", params: { raw: "UkFX", draftId: "saved" } });
+  for (const provider of ["gmail", "imap", "outlook", "jmap", "hey"]) {
+    expect(draftRequest(provider, payload, "original")).toEqual(draftRequest(provider, payload));
+  }
+});
+
 test("part reads go to the provider that holds the message", () => {
   expect(attachmentRequest("imap", "m", "a")).toEqual({ method: "imap.attachment", params: { messageId: "m", attachmentId: "a" } });
   expect(attachmentRequest("jmap", "m", "a")).toEqual({ method: "jmap.attachment", params: { attachmentId: "a" } });

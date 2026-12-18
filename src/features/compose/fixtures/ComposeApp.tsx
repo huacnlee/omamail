@@ -12,6 +12,18 @@ import { useKeyRouter } from "../../../keys/router";
 import { Button, Omarchy, Toaster } from "../../../ui";
 import { ComposeSurface, openCompose } from "..";
 
+function answer(mode: "reply" | "replyAll" | "forward") {
+  const accountId = "m365:work@example.org";
+  openCompose({
+    accountId,
+    replyTo: {
+      accountId, mode, messageId: mode === "replyAll" ? accountId + "\u001foriginal" : "original",
+      summary: { from: { email: "ann@example.net" }, to: [{ email: "work@example.org" }], subject: "Plans", messageId: "<plans@example.net>", threadId: "thread" },
+      body: "Lunch?",
+    },
+  });
+}
+
 const saving = signal(false);
 let failSave = () => {};
 
@@ -55,6 +67,9 @@ function Harness() {
     <View class="flex-1 bg-background">
       <View class="flex-row">
         <Button testID="new-message" label="New message" onPress={() => openCompose()} />
+        <Button testID="reply" label="Reply" onPress={() => answer("reply")} />
+        <Button testID="replyAll" label="Reply all" onPress={() => answer("replyAll")} />
+        <Button testID="forward" label="Forward" onPress={() => answer("forward")} />
         <If when={reading()} else={() => <Button testID="hold-file" label="Hold file" onPress={holdFile} />}>
           <Button testID="release-file" label="Release file" onPress={() => releaseFile()} />
         </If>

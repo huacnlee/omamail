@@ -41,6 +41,7 @@ pub async fn call(method: &str, params: &Value) -> Result<Value, &'static str> {
         }
         "m365.send" => Box::pin(send::send(params)).await,
         "m365.saveDraft" => Box::pin(drafts::save(params)).await,
+        "m365.createReply" => Box::pin(drafts::create_reply(params)).await,
         "m365.deleteDraft" => Box::pin(drafts::delete(params)).await,
         "m365.sendAs" => send::send_as(params),
         "m365.invalidate" => invalidate(params).await,
