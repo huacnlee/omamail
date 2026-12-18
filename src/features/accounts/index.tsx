@@ -16,7 +16,7 @@ import * as AccountCache from "../../mail/accounts-cache";
 import { accountsStore } from "../../mail/accounts-store";
 import * as Registry from "../../mail/providers/registry";
 import { Button, confirm, cx, PickerRow, RADIUS, TEXT } from "../../ui";
-import { invalidateGmailIdentities } from "../compose/store";
+import { invalidateServerIdentities } from "../compose/store";
 import { settings } from "../settings/store";
 import type { SetupContext } from "./context";
 import { forgetBeforeRemoval } from "./flows";
@@ -165,7 +165,7 @@ function SetupForm() {
       // A sign-in from this page clears the session's last error; a sign-out ends its check.
       batch(() => {
         app.setAccountStatus(id, signedIn ? { signedIn: true, error: "" } : { signedIn: false, busy: false });
-        if (provider === "gmail") invalidateGmailIdentities(id, signedIn);
+        if (provider === "gmail" || provider === "jmap") invalidateServerIdentities(id, signedIn);
       });
       // Signed out, its cached mail is not painted again (Qt's cacheStore.clear()).
       if (!signedIn) AccountCache.forget(id);

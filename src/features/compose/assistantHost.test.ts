@@ -2,7 +2,7 @@
 // whose routing no longer matches the editor is refused.
 import { expect, test } from "nsh/test";
 import { composer, routingChanged } from "./assistantHost";
-import { compose, discard, invalidateGmailIdentities, openCompose, update } from "./store";
+import { compose, discard, invalidateServerIdentities, openCompose, update } from "./store";
 import { app } from "../../app/store";
 import { composeHost, composeRpc, setComposeHost, setComposeRpc, type ComposeRpc } from "../../mail/compose/host";
 
@@ -174,5 +174,5 @@ test("a proposal sends while an unrelated draft stays open", async () => {
 });
 
 test("a proposal awaiting a superseded Gmail lookup cannot prepare or enqueue mail", async () => {
-  await proposalDuringTransition(() => invalidateGmailIdentities("jane@example.com", true));
+  await proposalDuringTransition(() => invalidateServerIdentities("jane@example.com", true));
 });
