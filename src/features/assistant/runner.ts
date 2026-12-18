@@ -299,7 +299,9 @@ export class AgentRunner {
         for (const job of result.newlyFinished || []) this.onJobFinished(job);
         if (next !== before && this.shownId() !== "") this.show(this.shownId());
       },
-      () => {},
+      (error) => {
+        if (serial === this.projectionSerial) console.error("agent.jobsProjection failed", error);
+      },
     );
   }
 
