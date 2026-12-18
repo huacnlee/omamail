@@ -26,7 +26,7 @@ import { pushKeyLayer, registerCommand, registerEscape } from "../../keys/comman
 import * as Accounts from "../../mail/accounts";
 import { labelIdOfMailbox, labelTree, slotNumberOf, type LabelRow } from "../../mail/labels";
 import type { MailboxEntry } from "../../mail/mailboxes";
-import { ContextMenuArea, cx, Icon, NavList, NavRow, useRovingFocus, SectionHeading, Separator, sizedBox, type IconKey, icons } from "../../ui";
+import { ContextMenuArea, cx, HEIGHT, Icon, NavList, NavRow, useRovingFocus, SectionHeading, Separator, sizedBox, type IconKey, icons } from "../../ui";
 import { AccountFooter, AccountSwitcher, chosenName } from "./AccountSwitcher";
 import { isDropMailbox, messageDrag, registerDropTarget, type DropTarget } from "./drag";
 import { LabelMenuItems, LabelMoveDialog, NamePromptDialog } from "./LabelMenu";
@@ -106,7 +106,6 @@ function LabelRowView(props: {
   row: LabelRow;
   collapsed: boolean;
   monitored: boolean;
-  reserveFold: boolean;
   /** The label's account; set in the combined view, where a press opens that account first. */
   accountId?: string;
 }) {
@@ -129,7 +128,7 @@ function LabelRowView(props: {
       class="size-4 items-center justify-center"
       onPress={() => mailboxStore.toggleFolder(props.row.path)}
     >
-      <Icon name={props.row.expanded ? "chevronDown" : "chevronRight"} size={14} class="text-text-secondary" />
+      <Icon name="chevronDown" size={14} class={cx("text-text-secondary transition-transform duration-[200ms] ease-out motion-reduce:transition-none", props.row.expanded ? "rotate-0" : "-rotate-90")} />
     </View>
   );
   return (
@@ -156,8 +155,7 @@ function LabelRowView(props: {
             depth={props.row.depth}
             collapsed={props.collapsed}
             dropActive={props.row.selectable && !combined() && messageDrag.isOver("label", props.row.id)}
-            leading={props.row.hasChildren && !props.collapsed ? chevron() : undefined}
-            reserveLeading={props.reserveFold}
+            trailing={props.row.hasChildren && !props.collapsed ? chevron() : undefined}
             onPress={() => {
               if (!props.row.selectable) mailboxStore.toggleFolder(props.row.path);
               else if (props.accountId) openAccountLabel(props.accountId, props.row.id);
@@ -175,6 +173,8 @@ function calendarAvailable(): boolean {
 }
 
 export interface MailboxSidebarProps {
+  reveal?: number;
+  expandedWidth?: number;
   /** The footer opens the account switcher (default). Off while the sidebar is
    * hidden (a narrow window), where the status line's address is its anchor:
    * one switcher at a time. */
@@ -183,13 +183,11 @@ export interface MailboxSidebarProps {
 
 export function MailboxSidebar(props: MailboxSidebarProps = {}) {
   useMailboxSync();
-  const collapsed = () => app.sidebarCollapsed();
+  const collapsed = () => props.reveal === undefined ? app.sidebarCollapsed() : props.reveal < 0.06;
   const rows = () => labelTree(mailboxStore.labels(), mailboxStore.collapsedFolders());
   // The combined view has no labels of its own: it lists every account's, each under its address.
   const groups = () => (app.unified() ? combinedLabelGroups(mailboxStore.collapsedFolders()) : []);
   const accountId = () => app.accountId();
-  // A fold chevron at a depth keeps the slot on every label at that depth, so siblings' names line up.
-  const foldDepths = () => new Set(rows().filter((r) => r.hasChildren).map((r) => r.depth));
   const roving = useRovingFocus({
     targets: () => [
       ...mailboxStore.mailboxes().map((b) => ({ key: mailboxRovingKey(b.key), opens: true, depth: 0, folds: false, expanded: false, parent: false })),
@@ -240,9 +238,10 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
   });
 
   return (
-    <View testID="mailbox-sidebar" class="flex-1" accessibilityLabel="Mailboxes" role="navigation">
+    <View testID="mailbox-sidebar" class="flex-1" accessibilityLabel="Mailboxes" role="navigation"
+      style={{ width: props.reveal !== undefined && !collapsed() ? props.expandedWidth : undefined }}>
       <Scroll class="flex-1" contentClass={cx(sizedBox("pt-1.5", "pt", 6), sizedBox("pb-2", "pb", 8))}>
-        <NavList accessibilityLabel="Mailboxes and labels" roving={roving} class="gap-0.5">
+        <NavList accessibilityLabel="Mailboxes and labels" roving={roving}>
         <Each of={mailboxStore.mailboxes()} key={(b: MailboxEntry) => b.key}>
           {(box) => <MailboxRow box={box()} collapsed={collapsed()} />}
         </Each>
@@ -250,8 +249,8 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
           <View class="py-1.5">
             <Separator />
           </View>
-          <If when={!collapsed()}>
-            <SectionHeading label="Labels" testID="labels-heading" />
+          <If when={!collapsed()} else={<View class={HEIGHT.medium} />}>
+            <View style={{ opacity: props.reveal ?? 1 }}><SectionHeading label="Labels" testID="labels-heading" /></View>
           </If>
           <Each of={rows()} key={(r: LabelRow) => `${r.path}\u0000${r.id}`}>
             {(row) => (
@@ -259,7 +258,6 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
                 row={row()}
                 collapsed={collapsed()}
                 monitored={row().selectable && mailboxStore.isMonitored(accountId(), row().id)}
-                reserveFold={foldDepths().has(row().depth)}
               />
             )}
           </Each>
@@ -270,9 +268,11 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
           </View>
           <Each of={groups()} key={(g: LabelGroup) => g.accountId}>
             {(group) => (
-              <View class="gap-0.5">
-                <If when={!collapsed()}>
-                  <SectionHeading label={groups().length > 1 ? group().title : "Labels"} testID={`labels-heading-${group().accountId}`} />
+              <View>
+                <If when={!collapsed()} else={<View class={HEIGHT.medium} />}>
+                  <View style={{ opacity: props.reveal ?? 1 }}>
+                    <SectionHeading label={groups().length > 1 ? group().title : "Labels"} testID={`labels-heading-${group().accountId}`} />
+                  </View>
                 </If>
                 <Each of={group().rows} key={(r: LabelRow) => `${r.path}\u0000${r.id}`}>
                   {(row) => (
@@ -281,7 +281,6 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
                       accountId={group().accountId}
                       collapsed={collapsed()}
                       monitored={row().selectable && mailboxStore.isMonitored(group().accountId, row().id)}
-                      reserveFold={group().rows.some((r: LabelRow) => r.hasChildren && r.depth === row().depth)}
                     />
                   )}
                 </Each>
@@ -291,7 +290,7 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
         </If>
         </NavList>
       </Scroll>
-      <View class="border-t border-border py-1.5 gap-0.5">
+      <View class="border-t border-border py-1.5">
         <If when={calendarAvailable()}>
           <NavRow
             testID="sidebar-calendar"
@@ -303,7 +302,7 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
           />
         </If>
         {/* On the rail the avatar sits on the icons' centre line. */}
-        <View class={collapsed() ? "items-center" : ""}>
+        <View class={cx(sizedBox("h-[46px]", "h", 46), "justify-center overflow-hidden", collapsed() ? cx("items-center", sizedBox("w-11", "w", 44)) : "px-px")}>
           {/* The address's home while the sidebar shows: the switcher (Alt+A) opens from it. */}
           <If when={props.switcher !== false} else={<AccountFooter collapsed={collapsed()} />}>
             <AccountSwitcher placement="top" align="start" trigger={<AccountFooter collapsed={collapsed()} />} />
@@ -317,4 +316,3 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
     </View>
   );
 }
-

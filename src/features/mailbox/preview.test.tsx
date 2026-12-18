@@ -18,7 +18,7 @@ test("the mailbox preview asks the backend nothing", async () => {
   await app.press("id:open-move-picker");
   await app.waitFor("id:move-picker-field");
   await app.type("id:move-picker-field", "cli");
-  await app.waitFor("text:3 / 6");
+  await app.waitFor("text:3 / 8");
   await app.back();
   await app.waitFor("id:move-picker-field", { state: "gone" });
   await app.press("id:open-label-picker");

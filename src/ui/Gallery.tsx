@@ -277,16 +277,15 @@ export function Gallery() {
             <NavRow testID="nav-inbox" rowRef={(r) => (navInbox = r)} label="Inbox" icon="inbox" selected={navSelected() === "inbox"} onPress={() => navSelected.set("inbox")} />
             <NavRow testID="nav-work" label="Work" icon="label" count={12} selected={navSelected() === "work"} onPress={() => navSelected.set("work")} />
             <NavRow label="Unread label" icon="label" unread count={2} />
-            {/* Siblings beside a folded row reserve its chevron slot, so their icons line up. */}
-            <NavRow testID="nav-clients" label="Clients" icon="label" depth={1} reserveLeading count={1200} tooltipText="Work/Clients" selected={navSelected() === "clients"} onPress={() => navSelected.set("clients")} />
-            <NavRow testID="nav-projects" label="Projects (folder)" icon="folder" dimmed depth={1} reserveLeading />
+            <NavRow testID="nav-clients" label="Clients" icon="label" depth={1} count={1200} tooltipText="Work/Clients" selected={navSelected() === "clients"} onPress={() => navSelected.set("clients")} />
+            <NavRow testID="nav-projects" label="Projects (folder)" icon="folder" dimmed depth={1} />
             <NavRow
               testID="nav-long"
               label="Clients and their long project names"
               icon="folder"
               depth={1}
               count={7}
-              leading={<Icon name="chevronDown" size={12} class="text-text-secondary" />}
+              trailing={<Icon name="chevronDown" size={12} class="text-text-secondary" />}
             />
             {/* A key cap, not a count: while modifiers are held, the key that opens it. */}
             <NavRow testID="nav-archive" label="Archive" icon="archive" slotKey="3" />
@@ -296,7 +295,7 @@ export function Gallery() {
           <Button testID="focus-tree" label="Focus folders" size="small" onPress={() => treeInbox?.focus()} />
           <Button testID="focus-lane-row" label="Focus the row below the quick actions" size="small" onPress={() => laneEmpty?.focus()} />
           <NavList testID="tree" accessibilityLabel="Folders" class="w-60 gap-px" roving={tree}>
-            <NavRow testID="tree-inbox" rowRef={(r) => (treeInbox = r)} rovingKey="inbox" label="Inbox" icon="inbox" reserveLeading selected={treeSelected() === "inbox"} onPress={() => treeSelected.set("inbox")} />
+            <NavRow testID="tree-inbox" rowRef={(r) => (treeInbox = r)} rovingKey="inbox" label="Inbox" icon="inbox" selected={treeSelected() === "inbox"} onPress={() => treeSelected.set("inbox")} />
             <NavRow
               testID="tree-clients"
               rovingKey="clients"
@@ -304,13 +303,13 @@ export function Gallery() {
               icon="folder"
               selected={treeSelected() === "clients"}
               onPress={() => treeSelected.set("clients")}
-              leading={<Icon name={clientsOpen() ? "chevronDown" : "chevronRight"} size={12} class="text-text-secondary" />}
+              trailing={<Icon name={clientsOpen() ? "chevronDown" : "chevronRight"} size={12} class="text-text-secondary" />}
             />
             <If when={clientsOpen()}>
-              <NavRow testID="tree-contoso" rovingKey="contoso" label="Contoso" icon="label" depth={1} reserveLeading selected={treeSelected() === "contoso"} onPress={() => treeSelected.set("contoso")} />
-              <NavRow testID="tree-projects" rovingKey="projects" label="Projects" icon="folder" depth={1} reserveLeading dimmed />
+              <NavRow testID="tree-contoso" rovingKey="contoso" label="Contoso" icon="label" depth={1} selected={treeSelected() === "contoso"} onPress={() => treeSelected.set("contoso")} />
+              <NavRow testID="tree-projects" rovingKey="projects" label="Projects" icon="folder" depth={1} dimmed />
             </If>
-            <NavRow testID="tree-travel" rovingKey="travel" label="Travel" icon="label" reserveLeading selected={treeSelected() === "travel"} onPress={() => treeSelected.set("travel")} />
+            <NavRow testID="tree-travel" rovingKey="travel" label="Travel" icon="label" selected={treeSelected() === "travel"} onPress={() => treeSelected.set("travel")} />
           </NavList>
           <Text testID="tree-state" class={TEXT.caption}>{`Tree: ${treeSelected()}${clientsOpen() ? "" : " (Clients folded)"}`}</Text>
           <View class="flex-row gap-1">

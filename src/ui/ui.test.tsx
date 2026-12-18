@@ -386,8 +386,7 @@ test("sidebar rows give the name the width and line counts up in one lane", asyn
   // The name runs up to the count lane before it elides.
   const name = app.layout("id:nav-long >> text:Clients and their long project names")!;
   expect(b.x - (name.x + name.width)).toBeLessThanOrEqual(12);
-  // The fold chevron sits before the icon, not after the count.
-  expect(app.layout("id:nav-long-count")!.x).toBeGreaterThan(name.x);
+  expect(b.x).toBeGreaterThanOrEqual(name.x + name.width);
 });
 
 test("arrow keys in a NavList move the selection, and the focus with it", async () => {
