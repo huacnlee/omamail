@@ -536,3 +536,56 @@ async fn unsupported_moves_and_draft_deletion_make_no_changes() {
         assert_eq!(result, Err("imap_command_failed"));
     }
 }
+/// Gmail's IMAP has no `\Archive` folder: archiving from INBOX there means
+/// leaving only `[Gmail]/All Mail` (flagged `\All`), so it must move there
+/// instead of failing with `imap_folder_unavailable` (#299). An advertised or
+/// named Archive keeps precedence, a move out of another label is not sent
+/// to All Mail, and a non-Gmail server's `\All` (often a virtual, read-only
+/// view) is not treated as an archive.
+#[test]
+fn archive_falls_back_to_gmail_all_mail_only_on_gmail() {
+    let archive = json!({"addLabelIds":[],"removeLabelIds":["INBOX"]});
+    let gmail = super::super::read::parse_folders(
+        b"* CAPABILITY IMAP4rev1 UNSELECT IDLE NAMESPACE QUOTA ID XLIST CHILDREN X-GM-EXT-1 UIDPLUS COMPRESS=DEFLATE ENABLE MOVE CONDSTORE ESEARCH UTF8=ACCEPT LIST-EXTENDED LIST-STATUS LITERAL- SPECIAL-USE APPENDLIMIT=35651584\r\n\
+* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n\
+* LIST (\\HasChildren \\Noselect) \"/\" \"[Gmail]\"\r\n\
+* LIST (\\All \\HasNoChildren) \"/\" \"[Gmail]/All Mail\"\r\n\
+* LIST (\\Drafts \\HasNoChildren) \"/\" \"[Gmail]/Drafts\"\r\n\
+* LIST (\\HasNoChildren \\Important) \"/\" \"[Gmail]/Important\"\r\n\
+* LIST (\\HasNoChildren \\Sent) \"/\" \"[Gmail]/Sent Mail\"\r\n\
+* LIST (\\HasNoChildren \\Junk) \"/\" \"[Gmail]/Spam\"\r\n\
+* LIST (\\Flagged \\HasNoChildren) \"/\" \"[Gmail]/Starred\"\r\n\
+* LIST (\\HasNoChildren \\Trash) \"/\" \"[Gmail]/Trash\"\r\n",
+    )
+    .unwrap();
+    let (_, _, destination) = plan("imap.modify", &archive, &gmail, true).unwrap();
+    assert_eq!(destination.as_deref(), Some("[Gmail]/All Mail"));
+    // From a label, moving to All Mail would drop that label and keep Inbox.
+    assert_eq!(
+        plan("imap.modify", &archive, &gmail, false).err(),
+        Some("imap_folder_unavailable")
+    );
+
+    // A Gmail account whose user made an "Archive" label keeps archiving there.
+    let named = super::super::read::parse_folders(
+        b"* CAPABILITY IMAP4rev1 X-GM-EXT-1 MOVE\r\n\
+* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n\
+* LIST (\\HasNoChildren) \"/\" \"Archive\"\r\n\
+* LIST (\\All \\HasNoChildren) \"/\" \"[Gmail]/All Mail\"\r\n",
+    )
+    .unwrap();
+    let (_, _, destination) = plan("imap.modify", &archive, &named, false).unwrap();
+    assert_eq!(destination.as_deref(), Some("Archive"));
+
+    // Elsewhere `\All` is a view of every folder, not a place to move into.
+    let virtual_all = super::super::read::parse_folders(
+        b"* CAPABILITY IMAP4rev1 MOVE SPECIAL-USE\r\n\
+* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n\
+* LIST (\\All \\HasNoChildren) \"/\" \"All\"\r\n",
+    )
+    .unwrap();
+    assert_eq!(
+        plan("imap.modify", &archive, &virtual_all, true).err(),
+        Some("imap_folder_unavailable")
+    );
+}
