@@ -21,4 +21,6 @@ export interface SetupContext {
   remove(): Promise<string>;
   /** Tells the app's account status (app.setAccountStatus) that this page signed the mailbox in or out. */
   reportSignedIn(signedIn: boolean): void;
+  /** Why the mailbox was signed out after its saved credential was refused; "" when it was not. */
+  refusal(): string;
 }

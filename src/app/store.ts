@@ -167,6 +167,18 @@ export const app = {
   // ------------------------------------------------------- the old API
 
   setAccounts(list: AccountRef[]) {
+    // The registry says nothing of the sessions: an account in the new list
+    // keeps what its session reported unless the list says otherwise.
+    const known = new Map(untracked(() => accountsSignal()).map((a) => [a.id, a]));
+    list = list.map((ref) => {
+      const before = known.get(ref.id);
+      if (!before) return ref;
+      const status: AccountStatus = {};
+      if (before.signedIn !== undefined) status.signedIn = before.signedIn;
+      if (before.busy !== undefined) status.busy = before.busy;
+      if (before.error !== undefined) status.error = before.error;
+      return { ...status, ...ref };
+    });
     batch(() => {
       accountsSignal.set(list);
       if (accountIdSignal() !== "" && !list.some((a) => a.id === accountIdSignal())) {
