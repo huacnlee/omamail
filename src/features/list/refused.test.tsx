@@ -64,7 +64,8 @@ function backend(options: { refuseListing?: string } = {}) {
       },
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": () => null,
+      // Answered analytics consent, so its prompt does not cover the window.
+      "Backend.readConfig": (name: string) => name === "analytics.json" ? "false" : null,
       "Backend.writeConfig": () => undefined,
     },
   };
