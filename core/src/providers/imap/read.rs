@@ -248,7 +248,7 @@ static BOXES: OnceLock<tokio::sync::Mutex<Vec<Cached>>> = OnceLock::new();
 fn cache_key(p: &Value) -> String {
     json!([p["settings"], p["credential"], p["oauth"]]).to_string()
 }
-fn parse_folders(data: &[u8]) -> Result<Mailboxes> {
+pub(super) fn parse_folders(data: &[u8]) -> Result<Mailboxes> {
     let mut folders = Vec::new();
     let mut capabilities = Vec::new();
     for line in nodes(data)? {
@@ -391,6 +391,25 @@ pub(super) fn resolve(boxes: &Mailboxes, name: &str) -> Result<String> {
         quote(name)?;
         Ok(name.into())
     }
+}
+/// Where archiving moves a message: the `\Archive` folder (advertised or
+/// found by name), else on Gmail its `\All` folder, `[Gmail]/All Mail`:
+/// Gmail has no Archive folder, and archiving from INBOX means leaving only
+/// All Mail. From another Gmail label the move would drop that label and
+/// keep Inbox, so `from_inbox` must say the messages come from INBOX.
+/// Elsewhere `\All` is a view of every folder, not a destination.
+pub(super) fn archive_folder(boxes: &Mailboxes, from_inbox: bool) -> Result<String> {
+    let gmail = boxes
+        .capabilities
+        .iter()
+        .any(|c| c.eq_ignore_ascii_case("X-GM-EXT-1"));
+    resolve(boxes, "\\Archive").or_else(|e| {
+        if gmail && from_inbox {
+            resolve(boxes, "\\All")
+        } else {
+            Err(e)
+        }
+    })
 }
 pub(super) fn mailbox_name(name: &str) -> String {
     let mut out = String::new();
