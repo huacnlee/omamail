@@ -5,7 +5,7 @@ import {
   composeRpc,
   defaultHost,
   draftRequest,
-  forgetGmailAliases,
+  forgetServerAliases,
   loadRegistry,
   setAccountsSource,
   setComposeRpc,
@@ -200,7 +200,7 @@ test("an invalidated Gmail lookup cannot replace a mailbox's newer aliases", asy
     await loadRegistry(true);
     const oldLookup = defaultHost.identities(accountId);
     await started;
-    forgetGmailAliases(accountId);
+    forgetServerAliases(accountId);
     await defaultHost.identities(accountId);
     finishPrevious(sendAsAliases);
     await oldLookup;
@@ -208,6 +208,70 @@ test("an invalidated Gmail lookup cannot replace a mailbox's newer aliases", asy
     expect(defaultHost.aliasesFor(accountId)).toEqual(current);
   } finally {
     finishPrevious(sendAsAliases);
+    await restoreCompose(previousRpc, previousAccounts);
+  }
+});
+
+function jmapRpc(requested: string[]): ComposeRpc {
+  return {
+    async call<T = any>(method: string, params: object = {}): Promise<T> {
+      if (method === "accounts.read") return { registry: { accounts: [] } } as T;
+      if (method === "jmap.sendAs") {
+        requested.push((params as { accountId?: string }).accountId ?? "");
+        // The backend answers a JMAP method with the session state beside the result.
+        return {
+          data: [
+            { id: "i1", email: "me@example.org", displayName: "Me", isPrimary: true, isDefault: true },
+            { id: "i2", email: "support@example.org", displayName: "Support", isPrimary: false, isDefault: false },
+            { id: "i3", email: "*@example.net", displayName: "Anyone", isPrimary: false, isDefault: false },
+          ],
+          state: {},
+        } as T;
+      }
+      if (method === "account.identities") {
+        const { mailboxes = [] } = params as { mailboxes?: { id: string; aliases: Alias[] }[] };
+        return { identities: mailboxes.flatMap((mailbox) => mailbox.aliases.map((alias) => ({ accountId: mailbox.id, email: alias.email }))) } as T;
+      }
+      throw new Error("Unexpected RPC " + method);
+    },
+    on: () => () => {},
+  };
+}
+
+test("JMAP compose identities list the server's sending identities, without wildcard ones", async () => {
+  const previousRpc = composeRpc();
+  const previousAccounts = setAccountsSource(() => [
+    { id: "jmap:me@example.org", email: "me@example.org", provider: "jmap", label: "Work" },
+  ]);
+  const requested: string[] = [];
+  setComposeRpc(jmapRpc(requested));
+
+  try {
+    await loadRegistry(true);
+    const identities = await defaultHost.identities("jmap:me@example.org");
+    expect(requested).toEqual(["jmap:me@example.org"]);
+    expect(identities.map((row) => row.email)).toEqual(["me@example.org", "support@example.org"]);
+  } finally {
+    await restoreCompose(previousRpc, previousAccounts);
+  }
+});
+
+test("a signed-out JMAP mailbox is not asked for its identities", async () => {
+  // Signing out deletes the stored credential, but the backend's JMAP session
+  // can outlive it: no request may reach the server for this mailbox.
+  const previousRpc = composeRpc();
+  const previousAccounts = setAccountsSource(() => [
+    { id: "jmap:me@example.org", email: "me@example.org", provider: "jmap", label: "Work", signedIn: false },
+  ]);
+  const requested: string[] = [];
+  setComposeRpc(jmapRpc(requested));
+
+  try {
+    await loadRegistry(true);
+    const identities = await defaultHost.identities();
+    expect(identities.map((row) => row.email)).toEqual(["me@example.org"]);
+    expect(requested).toEqual([]);
+  } finally {
     await restoreCompose(previousRpc, previousAccounts);
   }
 });

@@ -63,8 +63,8 @@ export interface ComposeHost {
   ownAddressFor(accountId: string): string;
   /** The addresses it may send as. */
   aliasesFor(accountId: string): Alias[];
-  /** Gmail's last discovered addresses, without locally saved fallbacks. */
-  gmailAliasesFor?(accountId: string): Alias[];
+  /** The addresses the server last listed (Gmail send-as, JMAP identities), without locally saved fallbacks. */
+  serverAliasesFor?(accountId: string): Alias[];
   signatureFor(accountId: string): Signature;
   /** Every From row, optionally for one mailbox or excluding one mailbox. */
   identities(accountId?: string, excludeAccountId?: string): Promise<SendIdentity[]>;
@@ -91,15 +91,21 @@ interface RegistryAccount {
 
 let registry: RegistryAccount[] = [];
 let loaded: Promise<void> | null = null;
-const gmailAliasesTtlMs = 5 * 60 * 1000;
+const serverAliasesTtlMs = 5 * 60 * 1000;
 const discoveredAliases = new Map<string, { aliases?: Alias[]; expiresAt: number; request?: Promise<void> }>();
 
 /** Discard both the aliases and any lookup started before a mailbox change. */
-export function forgetGmailAliases(accountId: string): void {
+export function forgetServerAliases(accountId: string): void {
   discoveredAliases.delete(accountId);
 }
 
-async function refreshGmailAliases(accountId: string): Promise<void> {
+/** Whether the server lists the addresses a mailbox may send as: Gmail's send-as addresses, JMAP's identities. */
+function listsSendAs(provider: string): boolean {
+  const client = clientFor(provider);
+  return client === "gmail" || client === "jmap";
+}
+
+async function refreshServerAliases(accountId: string, provider: string): Promise<void> {
   let cached = discoveredAliases.get(accountId);
   if (!cached) {
     cached = { expiresAt: 0 };
@@ -108,20 +114,25 @@ async function refreshGmailAliases(accountId: string): Promise<void> {
   if (cached.expiresAt > Date.now()) return;
   if (!cached.request) {
     const entry = cached;
-    entry.request = call<unknown>("gmail.sendAs", { accountId })
+    const jmap = clientFor(provider) === "jmap";
+    entry.request = call<any>(jmap ? "jmap.sendAs" : "gmail.sendAs", { accountId })
+      // JMAP answers with the session state beside the identities.
+      .then((reply) => (jmap ? reply?.data : reply))
       .then((rows) => {
         if (!Array.isArray(rows)) return;
         const aliases = rows.filter((row): row is Alias => {
           if (!row || typeof row !== "object") return false;
           const item = row as Alias;
-          return typeof item.email === "string" && item.email.includes("@") && !/[\r\n\0]/.test(item.email);
+          // A JMAP identity for `*@domain` covers any address there; the server
+          // accepts only a From that matches an identity exactly, so it is no From of its own.
+          return typeof item.email === "string" && item.email.includes("@") && !item.email.startsWith("*@") && !/[\r\n\0]/.test(item.email);
         });
         if (aliases.length === 0) return;
         entry.aliases = aliases;
-        entry.expiresAt = Date.now() + gmailAliasesTtlMs;
+        entry.expiresAt = Date.now() + serverAliasesTtlMs;
       })
       .catch(() => {
-        // Keep the last successful aliases if Gmail is temporarily unavailable.
+        // Keep the last successful aliases if the server is temporarily unavailable.
       })
       .finally(() => {
         entry.request = undefined;
@@ -202,7 +213,7 @@ export function attachmentRequest(provider: string, messageId: string, attachmen
   return { method: `${client}.attachment`, params: { messageId: str(messageId), attachmentId: str(attachmentId) } };
 }
 
-let accountsSource: () => { id: string; email: string; provider: string; label: string }[] = () => [];
+let accountsSource: () => { id: string; email: string; provider: string; label: string; signedIn?: boolean }[] = () => [];
 
 /** The app's account list, for the default host (set by the compose store). */
 export function setAccountsSource(read: typeof accountsSource): typeof accountsSource {
@@ -223,11 +234,11 @@ export const defaultHost: ComposeHost = {
   ownAddressFor(accountId) {
     return str(account(accountId)?.email ?? entry(accountId)?.email);
   },
-  gmailAliasesFor(accountId) {
+  serverAliasesFor(accountId) {
     return discoveredAliases.get(accountId)?.aliases ?? [];
   },
   aliasesFor(accountId) {
-    const live = this.gmailAliasesFor?.(accountId);
+    const live = this.serverAliasesFor?.(accountId);
     if (live?.length) return live;
     const saved = entry(accountId);
     const listed = Array.isArray(saved?.aliases) ? (saved!.aliases as Alias[]) : [];
@@ -250,7 +261,8 @@ export const defaultHost: ComposeHost = {
     await loadRegistry();
     const accounts = accountsSource().filter((a) => (!accountId || a.id === accountId) && a.id !== excludeAccountId);
     const mailboxes = await Promise.all(accounts.map(async (a) => {
-      if (clientFor(a.provider) === "gmail") await refreshGmailAliases(a.id);
+      // A signed-out mailbox is not asked: its server session can outlive the sign-out.
+      if (listsSendAs(a.provider) && a.signedIn !== false) await refreshServerAliases(a.id, a.provider);
       return {
         id: a.id,
         email: a.email,

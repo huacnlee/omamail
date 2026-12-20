@@ -20,7 +20,7 @@ import { registerCommand } from "../../keys/commands";
 import { dismissToast, toast } from "../../ui";
 import * as Draft from "../../mail/compose/draft";
 import type { Attachment, ComposeDraft, ComposeMode } from "../../mail/compose/draft";
-import { composeHost, forgetGmailAliases, loadRegistry, setAccountsSource, composeRpc, type PreparedMessage } from "../../mail/compose/host";
+import { composeHost, forgetServerAliases, loadRegistry, setAccountsSource, composeRpc, type PreparedMessage } from "../../mail/compose/host";
 import * as Mailto from "../../mail/compose/mailto";
 import { normalizeDelay } from "../../mail/compose/outbox";
 import * as Recipients from "../../mail/compose/recipients";
@@ -1205,10 +1205,10 @@ export function refreshContacts() {
   contactBook.refresh();
 }
 
-/** Discard From choices and lookups from before a Gmail mailbox was removed or reconnected. */
-export function invalidateGmailIdentities(accountId: string, reconnecting = false) {
+/** Discard From choices and lookups from before a Gmail or JMAP mailbox was removed or reconnected. */
+export function invalidateServerIdentities(accountId: string, reconnecting = false) {
   identityVersions.set(accountId, (identityVersions.get(accountId) ?? 0) + 1);
-  forgetGmailAliases(accountId);
+  forgetServerAliases(accountId);
   for (const key of identityRefreshes.keys()) {
     if (key === `account:${accountId}` || (key.startsWith("all-except:") && key !== `all-except:${accountId}`)) {
       identityRefreshes.delete(key);
