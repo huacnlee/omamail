@@ -503,7 +503,8 @@ pub(crate) async fn planned_action_availability(
         Ok(crate::mail::action::ActionAvailability {
             refusals,
             mailboxes: json!({
-                "archive":boxes.special.contains_key("\\archive"),
+                // Offered as archiving from INBOX can go; a move out of a Gmail label is refused when planned.
+                "archive":read::archive_folder(&boxes, true).is_ok(),
                 "trash":boxes.special.contains_key("\\trash"),
                 "spam":boxes.special.contains_key("\\junk"),
             }),

@@ -2,7 +2,7 @@
 // suggests. Port of components/ImapSetupPage.qml and ImapAuth.qml's sign-in.
 // The password is verified by reading the folders with it, then stored in the
 // keyring; it is never kept in the registry or shown again.
-import { cleanup, signal, Text, untracked, View } from "nsh";
+import { cleanup, effect, signal, Text, untracked, View } from "nsh";
 import * as Accounts from "../../mail/accounts";
 import * as Aliases from "../../mail/aliases";
 import * as Imap from "../../mail/providers/imap";
@@ -34,11 +34,28 @@ export function ImapSetup(props: { context: SetupContext }) {
   const abort = new Abort();
   cleanup(() => abort.stop());
 
+  // A saved password the server refused stays in the keyring, but the form
+  // asks for a new one, with the server's reason, also when the refusal
+  // arrives while the form is open.
+  // Only a new reason: saving the form republishes the accounts, which must
+  // not bring back a reason a Connect in progress has cleared.
+  let shown = "";
+  effect(() => {
+    const reason = props.context.refusal();
+    if (reason === shown) return;
+    shown = reason;
+    if (reason === "") return;
+    untracked(() => {
+      error.set(reason);
+      signedIn.set(false);
+    });
+  });
+
   const suggestion = () => Imap.suggestedSettings(address());
 
   if (initial?.id) {
     void credentialPresent("imap-password", initial.id)
-      .then((found) => !abort.stopped && signedIn.set(found))
+      .then((found) => !abort.stopped && untracked(() => props.context.refusal()) === "" && signedIn.set(found))
       .catch(() => {});
   }
 

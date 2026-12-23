@@ -16,9 +16,21 @@ async function preview(base: number) {
   return { app, guard, name: app.layout("id:label-Clients/Northwind >> text:Northwind")! };
 }
 
+test("deep unread folders can still fold at minimum width", async () => {
+  const { app, guard } = await openGuarded("./fixtures/PreviewApp.tsx", { width: 560, height: 960, platform: "linux" });
+  const path = "Projects/2026/Launch/US/West/Team/Tasks";
+  await app.waitFor(`id:label-${path}/Open`);
+  await app.press("id:narrow");
+  await app.waitUntil(() => app.layout("id:mailbox-sidebar")!.width <= 140);
+  const row = app.layout(`id:label-${path}`)!;
+  const fold = app.layout(`id:fold-${path}`)!;
+  expect(fold.x + fold.width).toBeLessThanOrEqual(row.x + row.width);
+  await app.press(`id:fold-${path}`);
+  await app.waitFor(`id:label-${path}/Open`, { state: "gone" });
+  assertGuarded(guard);
+});
+
 for (const base of [14, 16]) {
-  // With a fixed 36pt count lane the name got 52 of its 65pt at base 14:
-  // the lane is content-sized now, and absent without a count.
   test(`a nine-letter label at depth 1 keeps its whole name, base ${base}`, async () => {
     const { app, guard, name } = await preview(base);
     expect(name.width).toBeGreaterThanOrEqual(app.layout("id:probe-northwind")!.width);
@@ -35,6 +47,12 @@ for (const base of [14, 16]) {
     };
     expect(right("label-Clients/Northwind")).toBe(right("label-Clients"));
     expect(right("label-Travel")).toBe(right("label-Clients"));
+    const parent = app.layout("id:label-Clients-count")!;
+    const triple = app.layout("id:label-Travel-count")!;
+    expect(triple.width).toBe(parent.width);
+    const fold = app.layout("id:fold-Clients")!;
+    const row = app.layout("id:label-Clients")!;
+    expect(Math.abs(row.x + row.width - (fold.x + fold.width / 2) - row.height / 2)).toBeLessThan(1);
     // The name never runs under the count.
     expect(name.x + name.width).toBeLessThanOrEqual(app.layout("id:label-Clients/Northwind-count")!.x);
     assertGuarded(guard);

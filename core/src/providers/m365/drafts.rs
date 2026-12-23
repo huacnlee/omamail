@@ -1,4 +1,4 @@
-//! `m365.saveDraft` and `m365.deleteDraft`, in the shapes IMAP's take and answer.
+//! Microsoft 365 drafts: `m365.saveDraft`, `m365.createReply` and `m365.deleteDraft`.
 //!
 //! A draft is saved as Microsoft documents "create a message in MIME format": `POST /me/messages`,
 //! `Content-Type: text/plain`, the MIME message as base64; Graph keeps it in Drafts. A save that
@@ -58,6 +58,21 @@ pub(super) async fn save(request: &Value) -> Result<Value, &'static str> {
         }
     }
     Ok(json!({"saved": true, "warning": warning, "id": id.unwrap_or_default()}))
+}
+
+/// Save a reply draft through the signed-in mailbox's native Graph operation.
+pub(super) async fn create_reply(request: &Value) -> Result<Value, &'static str> {
+    let map = params::object(request, &["accountId", "id", "raw"])?;
+    let account = params::account(map)?;
+    let original = ids::decode(params::text(map, "id")?)?;
+    let mime = send::decode(params::text(map, "raw")?)?;
+    let budget = cancel::limit(cancel::DEADLINE).saturating_sub(GRACE);
+    let id = Graph::new(account)
+        .create_reply(&original, &mime, budget)
+        .await
+        .map_err(save_error)?
+        .ok_or(UNCONFIRMED)?;
+    Ok(json!({"saved": true, "warning": "", "id": id}))
 }
 
 /// What a failed save proves. A refusal for its size is one whatever the status (as on a send); one

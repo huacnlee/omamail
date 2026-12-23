@@ -98,6 +98,8 @@ expose — so they stay in HEY's own app, which the setup page links to.
 
 Where a server offers JMAP and IMAP alike, this is the better of the two. A JMAP row is a *conversation* rather than a single message, and the reader draws a rail of that conversation's other messages down its side — `n` and `p` walk it. Mail also arrives when the server sends it rather than when the next check comes round: every signed-in JMAP mailbox holds one event stream open whether or not the window is, so a message that lands on the server is in the list about a second later.
 
+The composer's **From** selector offers the sending identities the server lists for the account; on Fastmail those are the addresses under **Settings > My email addresses**. Add or change them on the server, not in Omamail.
+
 What your particular server does not have, Omamail does not offer — and here that is a fact about your account rather than about the protocol. A server with no Archive mailbox has no Archive row and no `e`; one whose Junk folder trains nothing has no "report spam"; a credential that cannot submit mail makes the mailbox read-only. Each of them says which it is instead of failing after you have pressed it.
 
 

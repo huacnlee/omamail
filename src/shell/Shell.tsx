@@ -27,7 +27,6 @@ import { EdgeSwipeBack, MobileNavBar, MobileToolbar } from "./MobileNav";
 import { migrateLegacyMailClient, startLaunchLinks } from "./launch";
 import { bodyFor, LIST, listWidthFor, modeFor, SIDEBAR, sidebarVisible, sidebarWidthFor, type BodyState } from "./layout";
 import { useMenuBar } from "./menuBar";
-import { animateNextLayout } from "./motion";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { hidesOnClose } from "./windowFocus";
 import { StatusBar } from "./StatusBar";
@@ -64,10 +63,33 @@ export function Shell(props: ShellProps) {
   }
   if (props.updates !== false) checkForUpdatesQuietly();
 
-  // `[` and the status bar's switch fold the sidebar with a layout ease.
+  // Native split panels allocate their children outside LayoutAnimation.
+  // Drive their actual width, starting a reversal at the last painted size.
+  const movingWidth = signal<number | null>(null);
+  const expandedWidth = () => sidebarWidthFor(prefs.sidebarWidth(), false, uiScale());
+  const railWidth = () => SIDEBAR.rail * uiScale();
+  const targetWidth = () => app.sidebarCollapsed() ? railWidth() : expandedWidth();
+  const reveal = () => {
+    const width = movingWidth();
+    if (width === null) return undefined;
+    return Math.max(0, Math.min(1, (width - railWidth()) / (expandedWidth() - railWidth())));
+  };
+  let frame: number | undefined;
+  cleanup(() => cancelAnimationFrame(frame));
   registerCommand("toggleSidebar", () => {
-    animateNextLayout();
+    cancelAnimationFrame(frame);
+    const from = movingWidth() ?? targetWidth();
+    movingWidth.set(reduceMotion() ? null : from);
     app.toggleSidebar();
+    if (movingWidth() === null) return;
+    const start = performance.now();
+    const tick = () => {
+      const t = (performance.now() - start) / 200;
+      if (t >= 1 || reduceMotion()) return movingWidth.set(null);
+      movingWidth.set(from + (targetWidth() - from) * (1 - (1 - t) ** 5));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
   });
 
   // A phone keeps its one column on its side too (compact height: UIKit's
@@ -164,6 +186,7 @@ export function Shell(props: ShellProps) {
           <If when={body() !== "page" && body() !== "compose"}>
             <SplitPane
               label="Sidebar width"
+              disabled={movingWidth() !== null}
               onResize={(sizes) => {
                 if (sidebarVisible(state()) && !app.sidebarCollapsed() && sizes.length > 1) prefs.setSidebarWidth(sizes[0]);
               }}
@@ -173,14 +196,20 @@ export function Shell(props: ShellProps) {
                 testID="sidebar-pane"
                 visible={sidebarVisible(state())}
                 fixed
-                size={sidebarWidthFor(prefs.sidebarWidth(), app.sidebarCollapsed(), uiScale())}
-                minSize={(app.sidebarCollapsed() ? SIDEBAR.rail : SIDEBAR.min) * uiScale()}
-                maxSize={(app.sidebarCollapsed() ? SIDEBAR.rail : SIDEBAR.max) * uiScale()}
+                size={movingWidth() ?? targetWidth()}
+                minSize={movingWidth() ?? (app.sidebarCollapsed() ? SIDEBAR.rail : SIDEBAR.min) * uiScale()}
+                maxSize={movingWidth() ?? (app.sidebarCollapsed() ? SIDEBAR.rail : SIDEBAR.max) * uiScale()}
               >
                 {/* The column sits on the muted well (v2 Materials); its one
                     hairline is the split's separator, owned here. */}
-                <View class={cx("flex-1", FILL.inset)}>
-                  <MailboxSidebar switcher={sidebarVisible(state())} />
+                <View class={cx("flex-1", FILL.inset, movingWidth() !== null ? "overflow-hidden" : "")}>
+                  {/* Clip the fully laid-out names rather than asking the text engine
+                      to ellipsize them at every intermediate split width. */}
+                  <MailboxSidebar
+                    switcher={sidebarVisible(state())}
+                    reveal={reveal()}
+                    expandedWidth={expandedWidth()}
+                  />
                 </View>
               </SplitPanel>
               <SplitPanel testID="main-pane">

@@ -20,7 +20,7 @@ import { registerCommand } from "../../keys/commands";
 import { dismissToast, toast } from "../../ui";
 import * as Draft from "../../mail/compose/draft";
 import type { Attachment, ComposeDraft, ComposeMode } from "../../mail/compose/draft";
-import { composeHost, forgetGmailAliases, loadRegistry, setAccountsSource, composeRpc, type PreparedMessage } from "../../mail/compose/host";
+import { composeHost, forgetServerAliases, loadRegistry, setAccountsSource, composeRpc, type PreparedMessage } from "../../mail/compose/host";
 import * as Mailto from "../../mail/compose/mailto";
 import { normalizeDelay } from "../../mail/compose/outbox";
 import * as Recipients from "../../mail/compose/recipients";
@@ -817,7 +817,9 @@ async function saveProviderDraft(saved: ComposeDraft): Promise<any> {
     if (job || unreadableFile(file)) values.attachments[index] = await readAttachment(job ?? recoverJob(file));
   }
   const accountId = ownerOf(values);
-  if (accountId === "") throw new Error("The mailbox for this draft is unavailable");
+  const original = Draft.isReply(saved.mode) ? saved.replyMessageId : "";
+  const mailbox = Draft.accountOf(original);
+  if (accountId === "" || (mailbox && mailbox !== accountId)) throw new Error("The mailbox for this draft is unavailable");
   const fields = composeFields(values, accountId, true);
   let payload: Record<string, any>;
   try {
@@ -825,7 +827,7 @@ async function saveProviderDraft(saved: ComposeDraft): Promise<any> {
   } catch {
     throw new Error("Could not prepare this draft");
   }
-  return composeHost().saveDraft(accountId, payload);
+  return composeHost().saveDraft(accountId, payload, Draft.sourceIdOf(original));
 }
 
 // ------------------------------------------------------------------ send
@@ -1213,10 +1215,10 @@ export function refreshContacts() {
   contactBook.refresh();
 }
 
-/** Discard From choices and lookups from before a Gmail mailbox was removed or reconnected. */
-export function invalidateGmailIdentities(accountId: string, reconnecting = false) {
+/** Discard From choices and lookups from before a Gmail or JMAP mailbox was removed or reconnected. */
+export function invalidateServerIdentities(accountId: string, reconnecting = false) {
   identityVersions.set(accountId, (identityVersions.get(accountId) ?? 0) + 1);
-  forgetGmailAliases(accountId);
+  forgetServerAliases(accountId);
   for (const key of identityRefreshes.keys()) {
     if (key === `account:${accountId}` || (key.startsWith("all-except:") && key !== `all-except:${accountId}`)) {
       identityRefreshes.delete(key);

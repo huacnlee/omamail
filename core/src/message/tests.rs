@@ -393,3 +393,22 @@ fn picture_signature_keeps_the_typed_signature_beside_it() {
         "{html}"
     );
 }
+/// Gmail's API hands back some KOI8-R-labelled parts already converted to
+/// UTF-8 while the part header still says `koi8-r` (#385, the reporter's
+/// synthetic repro). Decoding those bytes as KOI8-R again showed mojibake
+/// ("п≈п╢я─п╟п╡п╣п╧я┌п╣"). Genuine KOI8-R bytes must still decode as KOI8-R.
+#[test]
+fn utf8_text_under_a_koi8_label_is_not_decoded_twice() {
+    let text = "Здравейте, това е синтетичен тест.";
+    let html = format!("<p>{text}</p>");
+    for (charset, mime, body) in [("koi8-r", "text/plain", text), ("KOI8-U", "text/plain", text), ("koi8-r", "text/html", html.as_str())] {
+        let koi8 = encoding_rs::KOI8_R.encode(body).0.into_owned();
+        for (bytes, kind) in [(koi8, "KOI8"), (body.as_bytes().to_vec(), "UTF-8")] {
+            let message = serde_json::json!({"id":"synthetic","payload":{"mimeType":mime,"filename":"",
+                "headers":[{"name":"Content-Type","value":format!("{mime}; charset=\"{charset}\"")}],
+                "body":{"size":bytes.len(),"data":URL_SAFE_NO_PAD.encode(&bytes)}}});
+            let shown = &super::content::prepare(&message, 0).unwrap()["body"]["text"];
+            assert_eq!(shown, text, "{kind} bytes labelled {charset} in {mime}");
+        }
+    }
+}

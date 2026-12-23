@@ -9,7 +9,7 @@ import { setComposeHost, defaultHost, type Alias } from "../../../mail/compose/h
 import type { SendIdentity } from "../../../mail/compose/senders";
 import { Button, Toaster } from "../../../ui";
 import { compose, ComposeSurface, openCompose } from "..";
-import { invalidateGmailIdentities, send } from "../store";
+import { invalidateServerIdentities, send } from "../store";
 import { syntheticOutbox } from "./syntheticBackend";
 export { syntheticOutbox };
 
@@ -116,7 +116,7 @@ function Harness() {
         <Button testID="hold-gmail-aliases" label="Hold Gmail aliases" onPress={() => gmailAliasesHeld.set(true)} />
         <Button testID="release-gmail-aliases" label="Release Gmail aliases" onPress={() => gmailAliasLookups.shift()?.()} />
         <Button testID="fail-gmail-identities" label="Fail the Gmail From list" onPress={() => failGmailIdentities.set(true)} />
-        <Button testID="reconnect-gmail" label="Reconnect Gmail" onPress={() => invalidateGmailIdentities(JANE.id, true)} />
+        <Button testID="reconnect-gmail" label="Reconnect Gmail" onPress={() => invalidateServerIdentities(JANE.id, true)} />
         <Button testID="send-now" label="Send now" onPress={() => void send()} />
         <Button testID="new" label="New" onPress={() => openCompose()} />
         <Button testID="bare-overlay" label="Bare overlay" onPress={() => app.openOverlay("compose")} />

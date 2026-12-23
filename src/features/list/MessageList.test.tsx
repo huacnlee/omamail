@@ -171,6 +171,23 @@ test("Shift+Down extends the selection and Command-Delete trashes every selected
   expect(calls.filter((c) => c.method === "imap.trash").length).toBeGreaterThan(0);
 });
 
+test("Shift+click ticks the range from the cursor and clears it again; Ctrl+click toggles one row (#400)", async () => {
+  const { app } = await start({ unread: [] });
+  await app.keyboard.press("j");
+  await app.keyboard.down("shift");
+  await app.press("id:message-row-2");
+  await app.keyboard.up("shift");
+  await app.waitFor("text:3 selected");
+  await app.keyboard.down("shift");
+  await app.press("id:message-row-0");
+  await app.keyboard.up("shift");
+  await app.waitFor("text:3 selected", { state: "gone" });
+  await app.keyboard.down("control");
+  await app.press("id:message-row-1");
+  await app.keyboard.up("control");
+  await app.waitFor("text:1 selected");
+});
+
 test("Option+Down and Option+Up jump to the last and the first message", async () => {
   const { app } = await start({ unread: [] });
   await app.keyboard.press("alt+down");

@@ -5,7 +5,7 @@
 // decides where the window starts.
 import { call } from "../backend/client";
 import * as Accounts from "../mail/accounts";
-import { app, type AccountRef, type AccountStatus } from "./store";
+import { app, type AccountRef } from "./store";
 
 interface AccountsRead {
   revision?: unknown;
@@ -74,17 +74,7 @@ export async function loadAccounts(): Promise<void> {
   } catch {
     refs = [];
   }
-  // The registry says nothing of the sessions; a reload keeps what they reported.
-  const known = new Map(app.accounts().map((a) => [a.id, a]));
-  refs = refs.map((r) => {
-    const before = known.get(r.id);
-    if (!before) return r;
-    const status: AccountStatus = {};
-    if (before.signedIn !== undefined) status.signedIn = before.signedIn;
-    if (before.busy !== undefined) status.busy = before.busy;
-    if (before.error !== undefined) status.error = before.error;
-    return { ...r, ...status };
-  });
+  // A reload keeps what the sessions reported (app.setAccounts).
   app.setAccounts(refs);
   if (refs.length === 0) {
     app.openPage("setup");

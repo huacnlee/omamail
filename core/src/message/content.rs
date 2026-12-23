@@ -95,8 +95,11 @@ fn decode(charset: &str, bytes: &[u8]) -> String {
     // Preserve the existing repair for UTF-8 sent under a single-byte label.
     // The alias's canonical name also covers cp1251, latin2, and friends.
     let name = encoding.map_or(charset.as_str(), |e| e.name());
+    // KOI8-R/U too: Gmail's API returns some KOI8-labelled parts already as
+    // UTF-8 (#385), and Cyrillic KOI8 text is practically never valid UTF-8.
     let single_byte = name.starts_with("windows-125")
         || name.starts_with("ISO-8859")
+        || name.starts_with("KOI8-")
         || charset.starts_with("iso-8859")
         || charset.starts_with("windows-125")
         || charset.starts_with("us-ascii")

@@ -3,6 +3,8 @@
 // assistant dock; wide from 1000 points, compact below 760. Lengths are
 // base-14 points: `scale` (uiScale()) grows them with Omarchy's base size.
 
+import { NAV } from "../ui/sidebar";
+
 export type Mode = "wide" | "medium" | "compact";
 
 export const WIDE_FROM = 1000;
@@ -11,7 +13,7 @@ export const COMPACT_BELOW = 760;
 // v2 rows are roomier than Qt's (32 tall, 12 inset, a count lane): the
 // default and least widths grow from Qt's 148 / 110 so "Unread" and a
 // label with its count are not cut at base 14.
-export const SIDEBAR = { min: 140, max: 360, default: 184, rail: 44 } as const;
+export const SIDEBAR = { min: 140, max: 360, default: 184, rail: NAV.rail } as const;
 export const LIST = { min: 100, max: 460, share: 0.34, readerMin: 200 } as const;
 
 /** The mode for the window's width; `phone` (a touch window with compact

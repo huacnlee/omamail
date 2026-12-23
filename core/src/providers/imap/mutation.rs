@@ -1,5 +1,5 @@
 //! Native action planning and submission. Mutations are never retried.
-use super::read::{Mailboxes, mailboxes, resolve};
+use super::read::{Mailboxes, archive_folder, mailboxes, resolve};
 use super::*;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use std::collections::BTreeMap;
@@ -30,10 +30,14 @@ fn strings(p: &Value, key: &str) -> Result<Vec<String>> {
         })
         .collect()
 }
+/// `from_inbox` says every message comes from INBOX: only then may Gmail's
+/// All Mail stand in for Archive, since moving out of a label there removes
+/// that label rather than Inbox.
 fn plan(
     method: &str,
     p: &Value,
     boxes: &Mailboxes,
+    from_inbox: bool,
 ) -> Result<(Vec<String>, Vec<String>, Option<String>)> {
     if method == "imap.trash" {
         return Ok((vec![], vec![], Some(resolve(boxes, "\\Trash")?)));
@@ -69,7 +73,7 @@ fn plan(
             quote(&target)?;
             target
         } else {
-            resolve(boxes, "\\Archive")?
+            archive_folder(boxes, from_inbox)?
         });
     }
     if target.is_none() {
@@ -342,7 +346,10 @@ pub(super) async fn call_planned(
         };
         let can_expunge = supports("UIDPLUS") || supports("IMAP4rev2");
         if let Some(groups) = groups {
-            let (add, remove, destination) = plan(method, p, &boxes)?;
+            let from_inbox = groups
+                .keys()
+                .all(|(folder, _)| folder.eq_ignore_ascii_case("INBOX"));
+            let (add, remove, destination) = plan(method, p, &boxes, from_inbox)?;
             let can_move = supports("MOVE") || supports("IMAP4rev2");
             // Refuse the whole plan before changing flags or copying any group.
             if !can_move

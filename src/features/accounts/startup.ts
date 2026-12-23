@@ -7,7 +7,7 @@ import { untracked } from "nsh";
 import * as Accounts from "../../mail/accounts";
 import { accountsStore } from "../../mail/accounts-store";
 import { composeHost, setComposeHost, type Alias, type ComposeHost } from "../../mail/compose/host";
-import { invalidateGmailIdentities } from "../compose/store";
+import { invalidateServerIdentities } from "../compose/store";
 import { listStore } from "../list/store";
 import { heyProgram } from "./flows";
 import { verifyM365Account } from "../../mail/providers/m365-check";
@@ -34,15 +34,16 @@ export function accountsComposeHost(
     aliasesFor(accountId) {
       const account = findAccount(accountId);
       if (!account) return base.aliasesFor(accountId);
-      const gmailAliases = account.provider === "gmail" ? base.gmailAliasesFor?.(accountId) ?? [] : [];
-      const primary = gmailAliases.find((alias) => alias.email.toLowerCase() === account.email.toLowerCase());
+      const listsSendAs = account.provider === "gmail" || account.provider === "jmap";
+      const serverAliases = listsSendAs ? base.serverAliasesFor?.(accountId) ?? [] : [];
+      const primary = serverAliases.find((alias) => alias.email.toLowerCase() === account.email.toLowerCase());
       const out: Alias[] = [{
         ...primary,
         email: account.email,
         displayName: account.senderName || primary?.displayName || "",
         isPrimary: true,
       }];
-      const listed = account.provider === "imap" || account.provider === "outlook" ? account.imap.aliases : gmailAliases;
+      const listed = account.provider === "imap" || account.provider === "outlook" ? account.imap.aliases : serverAliases;
       for (const alias of listed) {
         if (out.some((a) => a.email.toLowerCase() === alias.email.toLowerCase())) continue;
         out.push(account.provider === "gmail"
@@ -67,13 +68,13 @@ export function startAccounts(): void {
   // Installed over whatever host is current (the settings store's undo window included).
   setComposeHost(accountsComposeHost(composeHost()));
 
-  let gmailAccounts = new Set<string>();
+  let sendAsAccounts = new Set<string>();
   accountsStore.onChange((accounts) => {
-    const current = new Set(accounts.filter((a) => a.provider === "gmail" && !a.pending && a.id !== "").map((a) => a.id));
-    for (const id of gmailAccounts) {
-      if (!current.has(id)) invalidateGmailIdentities(id);
+    const current = new Set(accounts.filter((a) => (a.provider === "gmail" || a.provider === "jmap") && !a.pending && a.id !== "").map((a) => a.id));
+    for (const id of sendAsAccounts) {
+      if (!current.has(id)) invalidateServerIdentities(id);
     }
-    gmailAccounts = current;
+    sendAsAccounts = current;
   });
 
   // A restored Microsoft 365 mailbox is checked once, as M365Auth.check did on restore.

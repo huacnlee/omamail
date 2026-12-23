@@ -1,7 +1,7 @@
 // A visual preview of the sidebar on synthetic accounts and labels only: the
 // store is seeded offline (seedMailboxPreview), so nothing reaches the backend
 // or the user's real mailboxes. The Theme button cycles Ink, Paper and Omarchy.
-import { batch, mount, Text, View } from "nsh";
+import { batch, mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { prefs } from "../../../app/prefs";
 import { app } from "../../../app/store";
@@ -31,7 +31,9 @@ function seed() {
         { id: "L4", name: "Clients/Contoso", unread: 0 },
         { id: "L5", name: "Projects/2026/Launch", unread: 0 },
         { id: "L6", name: "Receipts", unread: 0 },
-        { id: "L7", name: "Travel", unread: 2 },
+        { id: "L7", name: "Travel", unread: 103 },
+        { id: "L8", name: "Projects/2026/Launch/US/West/Team/Tasks", unread: 103 },
+        { id: "L9", name: "Projects/2026/Launch/US/West/Team/Tasks/Open", unread: 1 },
       ],
       [SAM]: [],
     },
@@ -49,6 +51,7 @@ function seed() {
 mount(() => {
   setThemeMode("dark");
   seed();
+  const narrow = signal(false);
   const NEXT = { dark: "light", light: "omarchy", omarchy: "dark", system: "dark" } as const;
   const NAMES = { dark: "Ink", light: "Paper", omarchy: "Omarchy", system: "System" } as const;
   return (
@@ -58,12 +61,13 @@ mount(() => {
         startTheme();
         return (
           <View class="flex-1 flex-row bg-background">
-            <View class="bg-muted border-r border-border" style={{ width: scaled(app.sidebarCollapsed() ? 44 : 184) }}>
+            <View class="bg-muted border-r border-border" style={{ width: scaled(app.sidebarCollapsed() ? 44 : narrow() ? 140 : 184) }}>
               <MailboxSidebar />
             </View>
             <View class="flex-1 gap-3">
               <MailboxTabs />
               <View class="flex-row flex-wrap justify-end gap-2 px-3">
+                <Button testID="narrow" label="Minimum width" onPress={() => narrow.set(true)} />
                 <Button
                   testID="base-16"
                   size="small"
