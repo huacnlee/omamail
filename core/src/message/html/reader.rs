@@ -336,21 +336,38 @@ fn inline_or_blocks(mut blocks: Vec<Node>) -> Vec<Node> {
         blocks
     }
 }
+/// Whether a cell takes no place in its row; one hidden any other way keeps
+/// its column, and the cells after it stay under their headers.
+fn removed(n: &Node) -> bool {
+    n.has("hidden")
+        || declarations(n.attr("style"))
+            .iter()
+            .any(|(k, v)| k == "display" && re!(r"(?i)^none\b").is_match(v))
+}
+/// `rows` without the sections and rows the sender hid.
+fn shown_rows<'a>(n: &'a Node, out: &mut Vec<&'a Node>) {
+    for c in &n.children {
+        if c.kind == "text" || c.name == "table" || hidden_reader(c) {
+            continue;
+        }
+        if c.name == "tr" {
+            out.push(c)
+        }
+        shown_rows(c, out)
+    }
+}
 fn data_table(n: &Node, ctx: &mut Images<'_>) -> Option<Node> {
     let mut source = vec![];
-    rows(n, &mut source);
+    shown_rows(n, &mut source);
     if source.is_empty() || source.len() > 40 {
         return None;
     }
     let mut grid = vec![];
     for r in source {
-        if hidden_reader(r) {
-            continue;
-        }
         let cells = r
             .children
             .iter()
-            .filter(|n| matches!(n.name.as_str(), "td" | "th") && !hidden_reader(n))
+            .filter(|n| matches!(n.name.as_str(), "td" | "th") && !removed(n))
             .collect::<Vec<_>>();
         if cells.len() > 8 {
             return None;
@@ -363,7 +380,7 @@ fn data_table(n: &Node, ctx: &mut Images<'_>) -> Option<Node> {
     for col in (0..columns).rev() {
         if grid
             .iter()
-            .all(|r| r.get(col).is_some_and(|n| furniture(n)))
+            .all(|r| r.get(col).is_some_and(|n| furniture(n) || hidden_reader(n)))
         {
             for r in &mut grid {
                 r.remove(col);
@@ -378,7 +395,9 @@ fn data_table(n: &Node, ctx: &mut Images<'_>) -> Option<Node> {
         let mut row = Node::element("tr");
         for c in r {
             let mut cell = Node::element(&c.name);
-            cell.children = inline_or_blocks(build(c, ctx, false));
+            if !hidden_reader(c) {
+                cell.children = inline_or_blocks(build(c, ctx, false));
+            }
             row.children.push(cell)
         }
         out.children.push(row)
@@ -408,6 +427,9 @@ fn picture_table(n: &Node, ctx: &mut Images<'_>) -> Option<Node> {
         }
         cell.children = inline_or_blocks(build(c, ctx, false));
         row.children.push(cell)
+    }
+    if row.children.is_empty() {
+        return None;
     }
     let mut table = Node::element("table");
     table.children = vec![row];

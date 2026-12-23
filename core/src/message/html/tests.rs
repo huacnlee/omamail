@@ -573,7 +573,17 @@ fn triple_encoded_css_entities_are_stripped() {
 fn backslash_authority_delimiter_blocks_non_public_hosts() {
     assert!(!is_public_url(r"https://127.0.0.1\@example.com"));
     assert!(!is_public_url(r"http://localhost\@example.com"));
+    assert!(!is_public_url("https://127.0.0.1&bsol;@example.com"));
+    assert!(!is_public_url("https://127.0.0.1&num;@example.com"));
+    let sig = crate::message::signature::import_html(
+        r#"<p>Alice <a href="https://127.0.0.1\@example.com">link</a></p>"#,
+        &json!({}),
+    )
+    .unwrap();
+    assert!(!sig["html"].as_str().unwrap().contains("127.0.0.1"));
     assert!(is_public_url("https://example.com/path"));
+    assert!(is_public_url("https://example.com/path?a=1&b=2"));
+    assert!(is_public_url("https://example.com/path?a=1&amp;b=2"));
 }
 
 #[test]
@@ -594,22 +604,56 @@ fn reader_hides_display_none_table_cells_and_list_items() {
 }
 
 #[test]
+fn reader_leaves_out_hidden_sections_and_keeps_columns_aligned() {
+    let read = |source: &str| {
+        let cleaned = sanitize(source, &json!({"withReader": true})).unwrap();
+        cleaned["reader"]["html"].as_str().unwrap().to_owned()
+    };
+    let section = read(concat!(
+        "<table><tbody style=\"display:none\"><tr><td>HID1</td><td>HID2</td></tr></tbody>",
+        "<tbody><tr><td>a</td><td>b</td></tr></tbody></table>",
+    ));
+    assert_eq!(section, "<table><tr><td>a</td><td>b</td></tr></table>");
+    // A cell with undrawn text still holds its column's place.
+    let spacer = read(concat!(
+        "<table><tr><td style=\"font-size:0\">Undrawn</td><td>Price</td></tr>",
+        "<tr><td>Widget</td><td>$5</td></tr></table>",
+    ));
+    assert_eq!(
+        spacer,
+        "<table><tr><td></td><td>Price</td></tr><tr><td>Widget</td><td>$5</td></tr></table>"
+    );
+    let picture = r#"<td style="display:none"><img src="cid:a" width="200" height="200"></td>"#;
+    let pictures = read(&format!(
+        "<p>Shown</p><table><tr>{picture}{picture}</tr></table>"
+    ));
+    assert_eq!(pictures, "<p>Shown</p>");
+}
+
+#[test]
 fn a_style_reads_back_as_the_text_the_policy_checked() {
     // One layer of encoding more than the policy decodes, and a reference it
-    // does not know: a browser would decode either one into `url(`.
-    let deep = format!("&{}#117rl(x)", "amp;".repeat(8));
+    // does not know: a browser would decode either one into `url(`. A picture
+    // inside has its parent's style read and written a second time.
+    let deep = format!(
+        "&{}#117rl(https://example.invalid/pixel.png)",
+        "amp;".repeat(8)
+    );
     for (value, written) in [
-        (deep.as_str(), "&amp;#117rl(x)"),
+        (deep.as_str(), ""),
         (
             "&bsol;75rl(https://example.invalid/pixel.png)",
-            "&amp;bsol;75rl(https://example.invalid/pixel.png)",
+            r#" style="background-image:&amp;bsol;75rl(https://example.invalid/pixel.png)""#,
         ),
     ] {
+        for inside in ["Alice", r#"Alice<img src="cid:a">"#] {
+            let source = format!(r#"<p style="background-image:{value}">{inside}</p>"#);
+            let cleaned = sanitize(&source, &json!({"keepColors": true})).unwrap();
+            let html = cleaned["html"].as_str().unwrap();
+            assert!(html.starts_with(&format!("<p{written}>Alice")), "{html}");
+        }
         let source = format!(r#"<p style="background-image:{value}">Alice</p>"#);
-        let expected = format!(r#"<p style="background-image:{written}">Alice</p>"#);
-        let cleaned = sanitize(&source, &json!({"keepColors": true})).unwrap();
-        assert_eq!(cleaned["html"], expected);
         let sig = crate::message::signature::import_html(&source, &json!({})).unwrap();
-        assert_eq!(sig["html"], expected);
+        assert_eq!(sig["html"], format!("<p{written}>Alice</p>"));
     }
 }

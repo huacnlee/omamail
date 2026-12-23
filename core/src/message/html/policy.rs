@@ -69,6 +69,10 @@ fn host(s: &str) -> String {
         return String::new();
     };
     let s = s.split(['/', '?', '#', '\\']).next().unwrap_or("");
+    // A reference `decode` does not know (`&bsol;`) may end the authority early.
+    if s.contains('&') {
+        return String::new();
+    }
     let s = s.rsplit('@').next().unwrap_or("");
     if s.starts_with('[') {
         return s.split(']').next().unwrap_or("").to_owned() + "]";
@@ -137,6 +141,7 @@ pub fn safe_href(s: &str) -> bool {
 }
 pub fn declarations(s: &str) -> Vec<(String, String)> {
     let mut value = s.to_owned();
+    let mut settled = false;
     for _ in 0..8 {
         let old = value.clone();
         value = decode(&value);
@@ -158,8 +163,13 @@ pub fn declarations(s: &str) -> Vec<(String, String)> {
             })
             .into_owned();
         if old == value {
+            settled = true;
             break;
         }
+    }
+    // Still changing: what it finally says is unknown, so it says nothing.
+    if !settled {
+        return vec![];
     }
     let mut parts = vec![];
     let mut start = 0;
