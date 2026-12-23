@@ -592,3 +592,24 @@ fn reader_hides_display_none_table_cells_and_list_items() {
     assert!(reader_html.contains("Visible body"), "{reader_html}");
     assert!(reader_html.contains("Visible item"), "{reader_html}");
 }
+
+#[test]
+fn a_style_reads_back_as_the_text_the_policy_checked() {
+    // One layer of encoding more than the policy decodes, and a reference it
+    // does not know: a browser would decode either one into `url(`.
+    let deep = format!("&{}#117rl(x)", "amp;".repeat(8));
+    for (value, written) in [
+        (deep.as_str(), "&amp;#117rl(x)"),
+        (
+            "&bsol;75rl(https://example.invalid/pixel.png)",
+            "&amp;bsol;75rl(https://example.invalid/pixel.png)",
+        ),
+    ] {
+        let source = format!(r#"<p style="background-image:{value}">Alice</p>"#);
+        let expected = format!(r#"<p style="background-image:{written}">Alice</p>"#);
+        let cleaned = sanitize(&source, &json!({"keepColors": true})).unwrap();
+        assert_eq!(cleaned["html"], expected);
+        let sig = crate::message::signature::import_html(&source, &json!({})).unwrap();
+        assert_eq!(sig["html"], expected);
+    }
+}

@@ -200,7 +200,9 @@ pub fn set_style(n: &mut Node, styles: &[(String, String)]) {
     if value.is_empty() {
         n.remove("style")
     } else {
-        n.set("style", &value)
+        // The values are decoded: written bare, an `&` left in one would be
+        // decoded again by the reader into text the policy never checked.
+        n.set("style", &value.replace('&', "&amp;"))
     }
 }
 pub fn hidden(styles: &[(String, String)]) -> bool {

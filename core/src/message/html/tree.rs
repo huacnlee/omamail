@@ -377,7 +377,11 @@ fn write(n: &Node, out: &mut String) -> Result<(), &'static str> {
                 out.push_str(&a.name);
                 if let Some(v) = &a.value {
                     out.push_str("=\"");
-                    out.push_str(&v.replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;"));
+                    out.push_str(
+                        &v.replace('"', "&quot;")
+                            .replace('<', "&lt;")
+                            .replace('>', "&gt;"),
+                    );
                     out.push('"')
                 }
             }
