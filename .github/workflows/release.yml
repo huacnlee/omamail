@@ -26,11 +26,11 @@ concurrency:
 
 env:
   # The nsh release that packages the app, as ci.yml uses: the repository
-  # variable NSH_VERSION (`v0.8.0`, `nightly`, ...; defaults to `v0.10.0`), so switching needs no
-  # commit: `gh variable set NSH_VERSION -R huacnlee/omamail -b v0.10.1`.
+  # variable NSH_VERSION (`v0.8.0`, `nightly`, ...; defaults to `v0.11.0`), so switching needs no
+  # commit: `gh variable set NSH_VERSION -R huacnlee/omamail -b v0.11.1`.
   # Each asset is checked against the `.sha256` published beside it
   # (integrity of the download, not a digest pinned here).
-  NSH_VERSION: ${{ vars.NSH_VERSION || 'v0.10.0' }}
+  NSH_VERSION: ${{ vars.NSH_VERSION || 'v0.11.0' }}
 
 jobs:
   prepare:
@@ -298,13 +298,13 @@ jobs:
         if: matrix.component == 'android'
         run: |
           set -euo pipefail
-          # nsh compiles against platforms;android-35 and cross-compiles the
+          # nsh compiles against platforms;android-36 and cross-compiles the
           # app's Rust with the NDK; the image has the SDK, build-tools, a
           # JDK and NDKs.
-          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" > /dev/null || true
+          if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null || true
           fi
-          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
           test -d "$ANDROID_NDK_LATEST_HOME"
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
           java -version

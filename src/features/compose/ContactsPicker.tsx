@@ -41,6 +41,7 @@ export function ContactsPicker(props: ContactsPickerProps) {
           value={query()}
           placeholder="Search contacts..."
           accessibilityLabel="Search contacts"
+          autoCorrect={false}
           onChange={(e) => query.set(e.value)}
         />
         <If when={rows().length === 0}>
