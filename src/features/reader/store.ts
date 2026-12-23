@@ -131,6 +131,7 @@ const hasHtml = signal(false);
 const readerKey = signal("");
 const render = signal<Rendered | null>(null);
 const body = signal<Body>({ text: "", source: "", bodyDirection: "" });
+/** The passage selected in the message: Reply and Reply All quote it alone. */
 let selectedBodyText = "";
 const plainImages = signal<string[]>([]);
 const attachments = signal<Images.Attachment[]>([]);
@@ -1184,13 +1185,14 @@ function composeFrom(mode: "reply" | "replyAll" | "forward" | "draft") {
     openDraft({ accountId: at.accountId, draftId: at.sourceId });
     return;
   }
+  const quotesSelection = mode !== "forward" && selectedBodyText.trim() !== "";
   openDraft({
     accountId: at.accountId,
     replyTo: {
       accountId: at.accountId, messageId: at.sourceId, mode,
-      summary: untracked(summaryOf), body: untracked(() => painted() ? body().text : undefined),
+      summary: untracked(() => summaryOf()),
+      body: quotesSelection ? selectedBodyText : untracked(() => body()).text,
       attachments: untracked(() => attachments()),
-      selectedText: selectedBodyText,
     },
   });
 }

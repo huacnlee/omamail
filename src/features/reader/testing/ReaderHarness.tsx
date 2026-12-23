@@ -4,35 +4,21 @@
 // finished events look for it, as the runner would list it. A Microsoft 365
 // harness asks its mailbox check once, as accounts does at sign-in.
 // `harness.compact` stands the reader alone, as the shell's one-column
-// layout does: Back clears the selection.
+// layout does: Back clears the selection. The shortcuts work as in the app.
 import { batch, mount, signal, Storage } from "nsh";
 import { Window } from "nsh/desktop";
 import { app } from "../../../app/store";
 import { Button, Omarchy } from "../../../ui";
+import { useKeyRouter } from "../../../keys/router";
 import { MovePicker } from "../../mailbox";
 import { verifyM365Account } from "../../../mail/providers/m365-check";
 import { runner } from "../../assistant/service";
 import { Reader } from "../index";
-import { settings } from "../../settings/store";
-import { QuoteOriginalRow } from "../../settings/sections";
-import { openCompose } from "../../compose/store";
-import { RESOURCE } from "../fixtures/sample";
-import { reader } from "../store";
-
-function replyFromList() {
-  openCompose({
-    accountId: "jane@example.com",
-    replyTo: { accountId: "jane@example.com", messageId: "m2", mode: "reply", summary: RESOURCE.nativeSummary },
-  });
-}
 
 mount(() => {
   Omarchy.followSystem();
+  useKeyRouter();
   const compact = signal(false);
-  const sampleSelection = signal<string | null>(null);
-  const writingControls = signal(false);
-  void Storage.getItem("harness.writing").then((value) => writingControls.set(value === "1"));
-  void Storage.getItem("harness.selection").then(sampleSelection.set);
   const next = signal("");
   void Storage.getItem("harness.next").then((value) => next.set(value ?? ""));
   function nextMessage() {
@@ -50,7 +36,7 @@ mount(() => {
     });
   }
   void Storage.getItem("harness.compact").then((v) => compact.set(v === "1"));
-  void Promise.all([Storage.getItem("harness.provider"), settings.load()]).then(([provider]) => {
+  void Storage.getItem("harness.provider").then((provider) => {
     app.setAccounts([{ id: "jane@example.com", email: "jane@example.com", provider: provider || "gmail", label: "Jane" }]);
     app.openAccount("jane@example.com");
     app.select("m1");
@@ -66,13 +52,6 @@ mount(() => {
           {next() ? <Button label="Open next message" onPress={nextMessage} /> : null}
           <Reader onBack={compact() ? () => app.select("") : undefined} />
           <MovePicker />
-          <If when={writingControls()}>
-            <QuoteOriginalRow />
-            <Button label="Reply from list" onPress={replyFromList} />
-          </If>
-          <If when={sampleSelection() !== null}>
-            <Button label="Select sample passage" onPress={() => reader.setBodySelection(sampleSelection() ?? "")} />
-          </If>
         </>
       )}
     </Window>

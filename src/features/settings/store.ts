@@ -80,15 +80,12 @@ function push(value: Model.Settings) {
     notifyNewMail: value.notifyNewMail !== "Off",
     defaultQuery: value.defaultQuery,
   });
-  // Compose reads writing preferences through its host.
+  // Compose asks its host for the undo window: the current host is extended
+  // with it, keeping every other answer it gives.
   if (!hostWired) {
     hostWired = true;
     const host = composeHost();
-    setComposeHost({
-      ...host,
-      undoSendSeconds: host.undoSendSeconds ?? (() => untracked(settingsSignal).undoSendSeconds),
-      quoteOriginalOnReply: host.quoteOriginalOnReply ?? (() => untracked(settingsSignal).quoteOriginalOnReply),
-    });
+    if (!host.undoSendSeconds) setComposeHost({ ...host, undoSendSeconds: () => untracked(() => settingsSignal()).undoSendSeconds });
   }
 }
 
@@ -169,7 +166,6 @@ export const settings = {
   notifyNewMail: () => settingsSignal().notifyNewMail !== "Off",
   oauthPort: get("oauthPort"),
   undoSendSeconds: get("undoSendSeconds"),
-  quoteOriginalOnReply: get("quoteOriginalOnReply"),
   showBarIcon: get("showBarIcon"),
   unifiedMailboxes: get("unifiedMailboxes"),
   suggestEvents: get("suggestEvents"),

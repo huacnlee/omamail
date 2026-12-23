@@ -81,7 +81,6 @@ export interface Settings {
   notifyNewMail: "On" | "Off";
   oauthPort: number;
   undoSendSeconds: number;
-  quoteOriginalOnReply: boolean;
   showBarIcon: boolean;
   unifiedMailboxes: boolean;
   suggestEvents: boolean;
@@ -98,7 +97,6 @@ export const DEFAULTS: Settings = {
   notifyNewMail: "On",
   oauthPort: 9481,
   undoSendSeconds: UNDO_SEND_DEFAULT,
-  quoteOriginalOnReply: true,
   showBarIcon: true,
   unifiedMailboxes: false,
   suggestEvents: false,
@@ -164,7 +162,6 @@ export function normalizeSettings(raw: unknown, platform: Platform = { omarchy: 
       return port >= 1024 && port <= 65535 ? port : DEFAULTS.oauthPort;
     })(),
     undoSendSeconds: normalizeUndoSend(source.undoSendSeconds),
-    quoteOriginalOnReply: bool(source.quoteOriginalOnReply, DEFAULTS.quoteOriginalOnReply),
     showBarIcon: bool(source.showBarIcon, DEFAULTS.showBarIcon),
     unifiedMailboxes: bool(source.unifiedMailboxes, DEFAULTS.unifiedMailboxes),
     suggestEvents: bool(source.suggestEvents, DEFAULTS.suggestEvents),

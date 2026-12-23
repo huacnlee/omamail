@@ -55,8 +55,6 @@ export interface ComposeRequest {
     summary?: any;
     /** Its body text. */
     body?: string;
-    /** The passage selected in the reader, for a reply. */
-    selectedText?: string;
     /** Its parts, for a forward. */
     attachments?: any[];
   };
@@ -283,7 +281,7 @@ function fromCandidates(accountId: string): { email: string; isDefault?: boolean
 }
 
 /** Rebuilds the sign-off and quote around what the user wrote first (`message.composeText`). */
-function placeBody(summary: any, quotedText: string | undefined, prefix = "") {
+function placeBody(summary: any, originalBody: string, prefix = "") {
   const serial = ++composeTextSerial;
   const d = draftSignal();
   const account = d.accountId;
@@ -293,7 +291,7 @@ function placeBody(summary: any, quotedText: string | undefined, prefix = "") {
   const params: Record<string, unknown> = { signature: composeHost().signatureFor(account).text, quote: d.bodyQuote };
   if (summary) {
     params.summary = summary;
-    if (quotedText !== undefined) params.body = quotedText;
+    params.body = originalBody;
   }
   call<{ body?: string; quote?: string; replySubject?: string }>("message.composeText", params).then(
     (result) => {
@@ -493,19 +491,11 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
   const key = draftSignal().draftKey;
   void refreshIdentities(accountId);
   let summary = reply.summary;
-  // Reply and Reply All quote the selected passage when there is one; otherwise
-  // the full original, unless the Writing settings turned that off. Forward
-  // always carries the full original.
-  const selected = reply.mode === "forward" ? undefined : reply.selectedText;
-  const selection = selected?.trim() ? selected : undefined;
-  const quoteOriginal = reply.mode === "forward" ||
-    (selection === undefined && (composeHost().quoteOriginalOnReply?.() ?? true));
   let body = String(reply.body ?? "");
   let attachments = Array.isArray(reply.attachments) ? reply.attachments : [];
   // A list row's summary has headers only: without the body the quote and the
-  // forwarded files would be empty, so the message is read first. A reply that
-  // quotes only a selection, or nothing, does not need the body.
-  if (!summary || (reply.body === undefined && quoteOriginal)) {
+  // forwarded files would be empty, so the message is read first.
+  if (!summary || reply.body === undefined) {
     const host = composeHost();
     if (!host.readMessage) {
       fail("That message could not be read");
@@ -549,7 +539,7 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
   if (!d.fromWasChosen) d.fromEmail = "";
   draftSignal.set(d);
   ensureFrom();
-  placeBody(summary, quoteOriginal ? body : selection);
+  placeBody(summary, body);
   if (d.mode === "forward" && d.originalAttachments.length > 0) loadForwardAttachments();
   if (Draft.isReply(d.mode)) {
     let generated = { to: d.to, cc: d.cc };
