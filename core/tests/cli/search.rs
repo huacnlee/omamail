@@ -97,9 +97,9 @@ async fn search_pages_survive_process_exit_and_deletion_of_the_cursor_message() 
     let before = fixture_snapshot(&fixture.0);
     let mut cursor = String::new();
     for expected in [
-        json!(["1:INBOX", "2:INBOX"]),
-        json!(["4:INBOX", "5:INBOX"]),
-        json!(["6:INBOX"]),
+        json!(["1.1:INBOX", "1.2:INBOX"]),
+        json!(["1.4:INBOX", "1.5:INBOX"]),
+        json!(["1.6:INBOX"]),
     ] {
         let root = fixture.0.clone();
         let output = tokio::task::spawn_blocking(move || {

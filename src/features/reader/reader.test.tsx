@@ -63,17 +63,19 @@ async function openReader(storage: Record<string, string> = {}, resource: Record
   return { app, log };
 }
 
-test("a message opens on its reading, header first, and asks for every picture", async () => {
+test("a message opens on its reading, header first, with remote pictures blocked", async () => {
   const { app, log } = await openReader();
   await app.waitFor("text:Reading body");
   expect(app.shows("text:Ann Lee <ann@example.com>")).toBe(true);
   expect(app.shows("text:To: jane@example.com")).toBe(true);
   expect(app.shows("text:Nov 27, 2026 09:30")).toBe(true);
-  expect(app.shows("id:notice-blocked-images")).toBe(false);
+  await app.waitUntil(() => log.filter((r) => r.method === "reader.open").length === 2);
   const opened = log.filter((r) => r.method === "reader.open");
-  expect(opened.length).toBe(2);
-  expect(opened[0].params).toMatchObject({ accountId: "jane@example.com", id: "m1", cacheOnly: true, options: { allowRemoteImages: true, withReader: true, maxImages: 256 } });
+  expect(opened[0].params).toMatchObject({ accountId: "jane@example.com", id: "m1", cacheOnly: true, options: { allowRemoteImages: false, withReader: true, maxImages: 256 } });
   expect(opened[1].params.cacheOnly).toBe(false);
+  expect(opened[1].params.options.allowRemoteImages).toBe(false);
+  expect(log.some((r) => r.method === "public.image")).toBe(false);
+  await app.waitFor("id:notice-blocked-images");
 });
 
 test("the recipients fold into one line until asked, and the choice is remembered", async () => {
@@ -107,12 +109,77 @@ test("the mode picker switches the body and remembers the choice", async () => {
   await app.waitUntil(() => windowFile().includes('"bodyMode":"plain"'));
 });
 
-test("remote images load on open, through the backend's worker", async () => {
-  const { app, log } = await openReader();
+test("embedded pictures over the size limit do not offer remote-image approval", async () => {
+  const nativeRender = { ...render(false), remoteImages: 0, remoteImageSources: [] };
+  const { app, log } = await openReader({}, { ...RESOURCE, nativeRender });
+  await app.waitFor("text:Reading body");
+  expect(app.shows("id:notice-blocked-images")).toBe(false);
+  expect(log.some((r) => r.method === "public.image")).toBe(false);
+});
+
+test("remote images load only after approval for the open message", async () => {
+  const { app, log } = await openReader({ "harness.next": "1" }, RESOURCE, {
+    "reader.open": (params) => ({
+      ...RESOURCE,
+      nativeSummary: { ...RESOURCE.nativeSummary, id: params.id, subject: params.id === "m1" ? "Quarterly report" : "Another report" },
+    }),
+  }, JSON.stringify({ alwaysShowImages: true }));
+  await app.waitFor("id:notice-blocked-images");
+  expect(log.some((r) => r.method === "public.image")).toBe(false);
+  await app.press("label:Show images");
   await app.waitUntil(() => log.some((r) => r.method === "public.image"));
+  await app.waitFor("id:notice-blocked-images", { state: "gone" });
   const fetched = log.find((r) => r.method === "public.image")!;
   expect(fetched.params).toEqual({ url: "https://cdn.example.com/a.png" });
-  expect(app.shows("text:Show images")).toBe(false);
+
+  await app.press("label:Open next message");
+  await app.waitFor("text:Another report");
+  await app.waitFor("id:notice-blocked-images");
+  await app.waitUntil(() => log.some((r) => r.method === "reader.open" && r.params.id === "m2" && !r.params.cacheOnly));
+  expect(log.filter((r) => r.method === "reader.open" && r.params.id === "m2").map((r) => r.params.options.allowRemoteImages)).toEqual([false, false]);
+  expect(log.filter((r) => r.method === "public.image").length).toBe(1);
+});
+
+test("switching accounts resets image approval even when the provider ID matches", async () => {
+  const subject = "Report in the second account";
+  const firstUrl = "https://cdn.example.com/a.png";
+  const secondUrl = "https://cdn.example.com/b.png";
+  const { app, log } = await openReader({ "harness.next": "account" }, RESOURCE, {
+    "reader.open": (params) => ({
+      ...RESOURCE,
+      nativeSummary: { ...RESOURCE.nativeSummary, subject: params.accountId === "other@example.com" ? subject : "Quarterly report" },
+    }),
+    "reader.render": (params) => ({
+      nativeRender: {
+        ...render(params.options.allowRemoteImages === true),
+        remoteImageSources: [params.accountId === "other@example.com" ? secondUrl : firstUrl],
+      },
+    }),
+  });
+  await app.press("label:Show images");
+  await app.waitUntil(() => log.some((r) => r.method === "public.image"));
+  await app.press("label:Open next message");
+  await app.waitFor("text:" + subject);
+  await app.waitFor("label:Show images");
+  await app.waitUntil(() => log.some((r) => r.method === "reader.open" && r.params.accountId === "other@example.com" && !r.params.cacheOnly));
+  const otherReads = log.filter((r) => r.method === "reader.open" && r.params.accountId === "other@example.com");
+  expect(otherReads.map((r) => [r.params.id, r.params.options.allowRemoteImages])).toEqual([["m1", false], ["m1", false]]);
+  expect(log.filter((r) => r.method === "public.image").map((r) => r.params.url)).toEqual([firstUrl]);
+  await app.press("label:Show images");
+  await app.waitUntil(() => log.some((r) => r.method === "public.image" && r.params.url === secondUrl));
+});
+
+test("Show images stays available if preparing the approved document fails", async () => {
+  let renderCount = 0;
+  const { app, log } = await openReader({}, RESOURCE, {
+    "reader.render": () => ++renderCount === 1 ? null : { nativeRender: render(true) },
+  });
+  await app.press("label:Show images");
+  await app.waitUntil(() => renderCount === 1);
+  await app.waitFor("label:Show images");
+  expect(log.some((r) => r.method === "public.image")).toBe(false);
+  await app.press("label:Show images");
+  await app.waitUntil(() => log.some((r) => r.method === "public.image"));
 });
 
 test("images the worker could not fetch are reported, not dropped silently", async () => {
@@ -121,6 +188,7 @@ test("images the worker could not fetch are reported, not dropped silently", asy
       throw new Error("public_destination_refused");
     },
   });
+  await app.press("label:Show images");
   await app.waitUntil(() => log.some((r) => r.method === "public.image"));
   await app.waitFor("text:1 image could not be loaded");
 });
@@ -367,4 +435,57 @@ test("other providers never ask Gmail for thread drafts", async () => {
   const { app, log } = await openReader({ "harness.provider": "imap" }, THREADED);
   await app.waitFor("text:Reading body");
   expect(log.some((r) => r.method === "gmail.threadDrafts")).toBe(false);
+});
+
+test("picture attachments show a thumbnail strip without fetching over the network", async () => {
+  const withPictures = {
+    ...RESOURCE,
+    nativeContent: {
+      ...(RESOURCE.nativeContent as Record<string, unknown>),
+      attachments: [
+        { attachmentId: "att-photo", filename: "photo.jpg", mimeType: "image/jpeg", size: 2048 },
+        { attachmentId: "att-heic", filename: "IMG_0001.HEIC", mimeType: "image/heic", size: 2048 },
+        { attachmentId: "att-pdf", filename: "notes.pdf", mimeType: "application/pdf", size: 2048 },
+        { attachmentId: "att-big", filename: "camera.jpg", mimeType: "image/jpeg", size: 9 * 1024 * 1024 },
+      ],
+    },
+  };
+  const { app, log } = await openReader({}, withPictures, {
+    "attachment.image": (params) => (params?.attachmentId === "att-photo" ? { data: TINY_PNG } : null),
+  });
+  await app.waitFor("id:attachment-thumbnails");
+  await app.waitFor("id:attachment-thumbnail-image-0");
+  expect(app.shows("id:attachment-thumbnail-type-1")).toBe(true);
+  expect(app.shows("id:attachment-thumbnail-type-2")).toBe(true);
+  expect(app.shows("id:attachment-thumbnail-3")).toBe(false);
+  const asked = log.filter((r) => r.method === "attachment.image");
+  expect(asked.length).toBe(1);
+  expect(asked[0].params).toEqual({ accountId: "jane@example.com", id: "m1", attachmentId: "att-photo" });
+  expect(log.some((r) => r.method === "gmail.attachment" || r.method === "imap.attachment")).toBe(false);
+  await app.press("id:attachment-thumbnail-0");
+  await app.waitFor("id:image-viewer");
+});
+
+test("thumbnails show type tiles when the cached message lacks bytes and never fetch", async () => {
+  const withUnavailable = {
+    ...RESOURCE,
+    nativeContent: {
+      ...(RESOURCE.nativeContent as Record<string, unknown>),
+      attachments: [
+        { attachmentId: "att-1", filename: "one.png", mimeType: "image/png", size: 2048 },
+        { attachmentId: "att-2", filename: "two.jpg", mimeType: "image/jpeg", size: 2048 },
+      ],
+    },
+  };
+  const { app, log } = await openReader({}, withUnavailable, {
+    "attachment.image": () => {
+      throw { code: -32000, message: "attachment_image_unavailable" };
+    },
+  });
+  await app.waitFor("id:attachment-thumbnails");
+  await app.waitUntil(() => log.filter((r) => r.method === "attachment.image").length === 2);
+  expect(app.shows("id:attachment-thumbnail-type-0")).toBe(true);
+  expect(app.shows("id:attachment-thumbnail-type-1")).toBe(true);
+  expect(app.shows("id:attachment-thumbnail-image-0")).toBe(false);
+  expect(log.some((r) => r.method === "gmail.attachment" || r.method === "imap.attachment")).toBe(false);
 });

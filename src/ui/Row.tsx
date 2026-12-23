@@ -19,6 +19,7 @@ import { Tooltip as OmTooltip } from "./Tooltip";
 import { CountBadge, badgeText, UnreadDot } from "./Counts";
 import { Icon, type IconKey } from "./Icon";
 import { scaled } from "./font";
+import { NAV } from "./sidebar";
 import { CLASS } from "./motion";
 import { sizedBox, cx, FILL, RADIUS, RING, SELECTED_TEXT, TEXT, TYPE } from "./tokens";
 
@@ -47,11 +48,7 @@ export interface NavRowProps {
   collapsed?: boolean;
   /** A message dragged over it can be dropped here: a primary outline with the selection fill, not only a fill. */
   dropActive?: boolean;
-  /** A disclosure chevron (a folder's fold), in the leading slot before the icon: its own press target. */
-  leading?: JSX.Element;
-  /** Keep the leading slot while `leading` is absent, so rows beside folders line up. */
-  reserveLeading?: boolean;
-  /** A control after the count lane, its own press target. Prefer `leading` for a fold chevron. */
+  /** A control on the right spine, with its own press target. */
   trailing?: JSX.Element;
   /** The full path for the tooltip, when it differs from the label ("Work/Clients"). */
   tooltipText?: string;
@@ -205,9 +202,7 @@ export function NavRow(props: NavRowProps) {
       tooltip={showTip() ? <OmTooltip label={tip()} /> : undefined}
       class={cx(
         "group relative flex-row items-center",
-        sizedBox("h-8", "h", 32),
-        // The rail's item is a 32pt square, centred in the rail.
-        props.collapsed ? cx("self-center justify-center px-0", sizedBox("w-8", "w", 32)) : cx("self-stretch mx-1.5 gap-2", sizedBox("pr-[5px]", "pr", 5)),
+        "self-stretch overflow-hidden",
         // An inset, rounded row, as a native source list: the fill and the ring
         // follow the same corners instead of a full-bleed slab and a box.
         RADIUS,
@@ -222,29 +217,30 @@ export function NavRow(props: NavRowProps) {
         // A drop target: a primary outline as well as the fill, so it is not color alone.
         props.dropActive ? RING.on : "",
       )}
-      // 12pt from each edge to the content: the 6pt inset, the 1pt ring, then 5 of padding
-      // (the trailing 5 is the class above), as ListRow's.
-      style={props.collapsed ? undefined : { paddingLeft: scaled(5 + (props.depth ?? 0) * ROW_INDENT) }}
+      // Mirror the 32pt rail square on both edges, allowing for the inset ring.
+      style={{
+        height: scaled(NAV.row), marginLeft: scaled(NAV.pad), marginRight: scaled(NAV.pad),
+        paddingLeft: scaled(NAV.inset) - 1,
+        paddingRight: props.collapsed ? 0 : scaled(NAV.inset) - 1,
+      }}
     >
-      {/* The disclosure slot: a fold chevron, kept empty where asked so names line up. */}
-      <If when={!props.collapsed && (props.leading || props.reserveLeading)}>
-        <View class={cx("size-4 items-center justify-center -mr-1")}>{props.leading}</View>
-      </If>
       {/* The icon slot: fixed, so labels line up whatever the glyph's bounds. */}
-      <View class={cx("size-4 items-center justify-center")}>
+      <View class="shrink-0 items-center justify-center" style={{ width: scaled(NAV.icon), height: scaled(NAV.icon) }}>
         <If when={props.icon}>
           <Icon
             name={props.icon!}
-            size={16}
+            size={NAV.icon}
             class={props.selected ? "text-bright" : props.dimmed ? "text-text-secondary opacity-60" : "text-text-secondary"}
           />
         </If>
       </View>
       <If when={!props.collapsed}>
-        {/* The name takes every point the lanes leave, then elides. */}
+        {/* Let deep indentation give way before it pushes the fold button out of reach. */}
+        <View class="shrink" style={{ width: scaled((props.depth ?? 0) * ROW_INDENT) }} />
         <Text
+          style={{ marginLeft: scaled(NAV.gap), minWidth: scaled(24) }}
           class={cx(
-            "flex-1 min-w-0 line-clamp-1",
+            "flex-1 line-clamp-1",
             TYPE.md,
             props.selected
               ? SELECTED_TEXT
@@ -257,24 +253,24 @@ export function NavRow(props: NavRowProps) {
         >
           {props.label}
         </Text>
-        {/* The count lane hugs its count (at least 20pt, right-aligned, tabular
-            digits), so counts end on one right edge and the name keeps the
-            rest. No count and no key: no lane and no gap. A key ("1") is a
-            different thing from a count: a bordered 16pt cap. */}
-        <If when={props.slotKey || badgeText(count(), 999) !== ""}>
-          <View
-            testID={props.testID ? `${props.testID}-count` : undefined}
-            class={cx("flex-row items-center justify-end", sizedBox("min-w-5", "min-w", 20))}
-          >
-            <If when={props.slotKey} else={<CountBadge count={count()} />}>
-              <Kbd testID={props.testID ? `${props.testID}-key` : undefined} keys={slotChord(props.slotKey!)} size="compact" />
+        <If when={props.trailing || props.slotKey || count() > 0}>
+          <View class="flex-row items-center shrink-0" style={{ marginLeft: scaled(NAV.gap / 2) }}>
+            <If when={props.slotKey || count() > 0}>
+              <View
+                testID={props.testID ? `${props.testID}-count` : undefined}
+                class="flex-row items-center justify-center shrink-0" style={{ minWidth: scaled(NAV.count) }}
+              >
+                <If when={props.slotKey} else={<CountBadge count={count()} />}>
+                  <Kbd testID={props.testID ? `${props.testID}-key` : undefined} keys={slotChord(props.slotKey!)} size="compact" />
+                </If>
+              </View>
             </If>
+            <View class="items-center justify-center" style={{ width: scaled(NAV.icon) }}>{props.trailing}</View>
           </View>
         </If>
-        {props.trailing}
       </If>
       <If when={props.collapsed && count() > 0}>
-        <View class={cx("absolute right-[3px] top-1")}>
+        <View class={cx("absolute top-1", sizedBox("left-[22px]", "left", 22))}>
           <UnreadDot unread size="small" />
         </View>
       </If>

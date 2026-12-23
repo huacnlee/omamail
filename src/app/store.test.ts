@@ -123,6 +123,23 @@ test("a session's status lands on its account and nowhere else", () => {
   app.setAccounts([]);
 });
 
+test("a new account list, as a registry save publishes, keeps what each session reported", () => {
+  app.setAccounts([{ id: "a", email: "a@example.com", provider: "imap", label: "a" }]);
+  app.setAccountStatus("a", { signedIn: false, error: "The server rejected the sign-in. Sign in again." });
+  app.setAccounts([
+    { id: "a", email: "a@example.com", provider: "imap", label: "Renamed" },
+    { id: "b", email: "b@example.com", provider: "gmail", label: "b" },
+  ]);
+  expect(app.accounts()[0].label).toBe("Renamed");
+  expect(app.accounts()[0].signedIn).toBe(false);
+  expect(app.accounts()[0].error).toBe("The server rejected the sign-in. Sign in again.");
+  expect(app.accounts()[1].signedIn).toBe(undefined);
+  // A list that says the status itself is taken as said.
+  app.setAccounts([{ id: "a", email: "a@example.com", provider: "imap", label: "a", signedIn: true }]);
+  expect(app.accounts()[0].signedIn).toBe(true);
+  app.setAccounts([]);
+});
+
 test("the mouse's back button steps back but never closes the window", () => {
   const before = app.closeRequests();
   mouseBack();

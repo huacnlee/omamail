@@ -414,7 +414,9 @@ impl Session {
             return Ok(json!({"queued":true,"ticket":ticket.to_string()}));
         }
         if writes::supports(method) {
-            return self.write_call(method, params).await;
+            return self
+                .write_call(method, params, &mut super::SendPhase::default())
+                .await;
         }
         let allowed: &[&str] = match method {
             "gmail.invalidate" => &["accountId"],

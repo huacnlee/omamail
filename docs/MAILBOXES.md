@@ -8,6 +8,8 @@ your own client once and the setup page walks through it. Your own client
 always takes precedence over the included one, for your own quota and consent
 screen. In exchange Gmail gets labels, conversations, Gmail's own search
 syntax, and a "report spam" that Google actually learns from.
+Verified Gmail **Send mail as** addresses are loaded into the composer's
+**From** selector; add or verify them in Gmail's own settings first.
 
 Calendar rides the same sign-in but is a separate API. With your own client,
 enable **Google Calendar API** in the Cloud project too, alongside Gmail API, from
@@ -40,12 +42,16 @@ Before signing in, enable IMAP in Outlook.com: **Settings > Mail > Forwarding an
 
 **Microsoft 365** is a work or school mailbox on Exchange Online, read and written through Microsoft Graph with one sign-in for mail and calendar: no IMAP, no SMTP and no second code. Choose it over Outlook for a work or school mailbox whose organization has turned IMAP off, or to have one sign-in rather than two. Microsoft issues tokens only to registered applications and Omamail has none of its own, so you register one once in [Microsoft Entra][entra-apps]:
 
-1. Choose *New registration*. Under *Supported account types* keep *Accounts in this organizational directory only (Single tenant)*, the portal's default, or pick *Accounts in any organizational directory (Multitenant)*. Leave the redirect URI empty: the sign-in uses a device code, which needs none.
-2. Under *Authentication*, set *Allow public client flows* to *Yes*.
-3. Under *API permissions*, add the delegated Microsoft Graph permissions `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, `openid`, `profile`, `email` and `offline_access`.
-4. Copy the *Application (client) ID* from the app's *Overview* page into the field on the setup page.
+1. Choose *New registration*. Keep *Accounts in this organizational directory only (Single tenant)* or choose *Accounts in any organizational directory (Multitenant)*.
+2. Under *Authentication*, add *Mobile and desktop applications* with the redirect URI `http://127.0.0.1/oauth2callback`. Enable *Allow public client flows* if you also use device codes.
+3. Under *API permissions*, add the delegated Microsoft Graph permissions `Mail.ReadWrite`, `Mail.Send`, `Calendars.ReadWrite`, `openid`, `profile`, `email` and `offline_access`. If your organization requires administrator approval, ask an administrator to grant consent.
+4. Copy the *Application (client) ID* from the app's *Overview* page.
 
-Then choose **Add mailbox**, **Microsoft 365**, enter the work address and the Application (client) ID and press **Sign in with Microsoft...**. The window shows a code and opens Microsoft's page; enter the code there and sign in with the work account. Omamail signs in at the organization whose domain is the one after the `@` of your address, which is what a single-tenant registration needs; where that domain is not a domain of the organization (a vanity address, say), it asks once more without naming one, which only a multitenant registration answers. The account you sign in as may have another name than your address (an alias or a hybrid account): it is accepted when its email, preferred user name or UPN is the address you typed. If your organization does not let people approve apps themselves, an administrator has to approve the registration first (*Grant admin consent* on its API permissions page). A browser already signed in to another Microsoft account may offer that one: open the page in a private window instead, using the address shown beside the code.
+Choose **Add mailbox**, **Microsoft 365**, enter your work address and the Application (client) ID and press **Sign in with Microsoft...**. Choose your work account in the browser on this computer and return to Omamail. This option works with organizations that block device codes. The browser returns to a local listener that waits up to five minutes.
+
+If your registration has no redirect URI, choose **Use a device code...** instead. Enter the code on Microsoft's page and sign in with your work account. If the browser offers the wrong account, open the page address beside the code in a private window.
+
+Both options use the domain after the `@` in your address to choose the organization. If Microsoft does not recognize that domain, the device-code option can also try a multitenant registration. The account's email, preferred user name or UPN must match the address you entered.
 
 The rail is Outlook's: Inbox, Unread, Flagged, Drafts, Sent and, where the mailbox has the folders, Archive, Junk and Trash; Unread and Flagged list the Inbox only. Archive moves a message out of the Inbox into the Archive folder. What Microsoft 365 does not have here, Omamail does not offer: no labels or folders of your own, no conversations and no "report spam". A saved draft goes to the mailbox's Drafts folder; one opened from there replaces its old copy when it is saved again, and is deleted once it is sent. Microsoft files the sent copy itself, and the calendar is the Microsoft one. Signing out, or removing the mailbox once you have confirmed it, deletes the saved sign-in from the keyring.
 
@@ -91,6 +97,8 @@ expose — so they stay in HEY's own app, which the setup page links to.
 **JMAP** is an address and an app password or an API token — Fastmail, a Stalwart server of your own, or anything else that speaks the protocol. Discovery starts at `https://<your-address-domain>/.well-known/jmap`. If your domain does not serve that endpoint, enter the server URL under **Server settings**. Discovery uses HTTPS and may follow its authenticated redirect; an unsigned DNS SRV record cannot choose where your credential goes. The credential goes to that server and to the addresses inside its session object.
 
 Where a server offers JMAP and IMAP alike, this is the better of the two. A JMAP row is a *conversation* rather than a single message, and the reader draws a rail of that conversation's other messages down its side — `n` and `p` walk it. Mail also arrives when the server sends it rather than when the next check comes round: every signed-in JMAP mailbox holds one event stream open whether or not the window is, so a message that lands on the server is in the list about a second later.
+
+The composer's **From** selector offers the sending identities the server lists for the account; on Fastmail those are the addresses under **Settings > My email addresses**. Add or change them on the server, not in Omamail.
 
 What your particular server does not have, Omamail does not offer — and here that is a fact about your account rather than about the protocol. A server with no Archive mailbox has no Archive row and no `e`; one whose Junk folder trains nothing has no "report spam"; a credential that cannot submit mail makes the mailbox read-only. Each of them says which it is instead of failing after you have pressed it.
 

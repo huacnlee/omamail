@@ -26,7 +26,7 @@ if (value.showPage) return "page";
 if (value.eventComposing) {
   return value.guestSuggestions ? "eventGuests" : value.eventDescriptionFocused ? "eventDescription" : "eventCompose";
 }
-if (value.composing) return "compose";
+if (value.composing) return value.recipientSuggestions ? "composeRecipients" : "compose";
 if (value.searchFocused) return "search";
 if (value.calendarVisible) return "calendar";
 if (value.currentView === "reader") return "reader";
@@ -85,15 +85,17 @@ Generated from `src/keys/keymap.ts`. `scripts/check-keys.ts` (`node scripts/chec
 |---|---|---|---|
 | `cursorDown` | `j`, `Down` | mail | Move down |
 | `cursorUp` | `k`, `Up` | mail | Move up |
+| `cursorFirst` | `Alt+Up` | mail | Move to the first message |
+| `cursorLast` | `Alt+Down` | mail | Move to the last message loaded |
 | `scrollDown` | `Shift+J` | reader | Scroll down |
 | `scrollUp` | `Shift+K` | reader | Scroll up |
-| `open` | `Return`, `Enter`, `o` | mail | Open the selected message |
+| `open` | `Return`, `Enter`, `o`, `Ctrl+Down`, `Ctrl+O` | mail | Open the selected message |
 | `openReader` | `Right` | list | Open the selected message |
-| `backToList` | `u`, `Left` | reader | Back to the list |
+| `backToList` | `u`, `Left`, `Ctrl+Up` | reader | Back to the list |
 | `nextMember` | `n` | reader | Next message in the conversation |
 | `previousMember` | `p` | reader | Previous message in the conversation |
 | `archive` | `e` | mail | Archive (in Archive: move to Inbox) |
-| `trash` | `d` | mail | Move to trash (in the trash: restore) |
+| `trash` | `d`, `Ctrl+Backspace` | mail | Move to trash (in the trash: restore) |
 | `star` | `s` | mail | Star or unstar |
 | `moveToLabel` | `v` | mail | Move to |
 | `openInBrowser` | `b` | mail | Open in browser |
@@ -101,6 +103,8 @@ Generated from `src/keys/keymap.ts`. `scripts/check-keys.ts` (`node scripts/chec
 | `markUnread` | `Shift+U` | mail | Mark unread |
 | `toggleCheck` | `x`, `Space` | mail | Select or deselect the message |
 | `checkAll` | `Ctrl+A` | list | Select every message loaded, or none |
+| `extendDown` | `Shift+Down` | mail | Extend the selection down |
+| `extendUp` | `Shift+Up` | mail | Extend the selection up |
 | `reply` | `r` | mail | Reply |
 | `replyAll` | `a` | mail | Reply to all |
 | `forward` | `f` | mail | Forward |
@@ -120,8 +124,10 @@ Generated from `src/keys/keymap.ts`. `scripts/check-keys.ts` (`node scripts/chec
 | `calendarZoomIn` | `Ctrl++`, `Ctrl+=` | calendar | Make hours taller in the day and week views |
 | `calendarZoomOut` | `Ctrl+-` | calendar | Make hours shorter in the day and week views |
 | `calendarZoomReset` | `Ctrl+0` | calendar | Return to the automatic hour height |
-| `send` | `Ctrl+Return`, `Ctrl+Enter` | compose | Send |
+| `send` | `Ctrl+Return`, `Ctrl+Enter` | compose+composeRecipients | Send |
 | `saveEvent` | `Return`, `Enter`, `Ctrl+Return`, `Ctrl+Enter` | eventCompose+eventDescription | Save and close the event |
+| `recipientNext` | `Down` | composeRecipients | Next recipient suggestion |
+| `recipientPrevious` | `Up` | composeRecipients | Previous recipient suggestion |
 | `guestNext` | `Down` | eventGuests | Next guest suggestion |
 | `guestPrevious` | `Up` | eventGuests | Previous guest suggestion |
 | `guestChoose` | `Return`, `Enter` | eventGuests | Choose guest suggestion |
@@ -130,7 +136,7 @@ Generated from `src/keys/keymap.ts`. `scripts/check-keys.ts` (`node scripts/chec
 | `goMailbox` | `Ctrl+1`, `Ctrl+2`, `Ctrl+3`, `Ctrl+4`, `Ctrl+5`, `Ctrl+6`, `Ctrl+7`, `Ctrl+8`, `Ctrl+9` | mail | Go to that mailbox |
 | `goAccount` | `Alt+1`, `Alt+2`, `Alt+3`, `Alt+4`, `Alt+5`, `Alt+6`, `Alt+7`, `Alt+8`, `Alt+9`, `Alt+0` | mail+calendar | Go to that email account |
 | `switchAccount` | `Alt+A` | mail | Switch account |
-| `askAgent` | `Alt+G` | mail+compose | Ask AI about the message or draft |
+| `askAgent` | `Alt+G` | mail+compose+composeRecipients | Ask AI about the message or draft |
 | `assistantSend` | `Return`, `Enter`, `Ctrl+Return`, `Ctrl+Enter` | assistant+assistantCommands | Send the AI message |
 | `assistantCommandNext` | `Down` | assistantCommands | Next command |
 | `assistantCommandPrevious` | `Up` | assistantCommands | Previous command |
@@ -152,6 +158,8 @@ The bare `?` opens the complete key sheet from mail. In a text-entry context it
 stays text, like every other bare character except `Escape`.
 
 In Drafts, `Enter`, `o` and `c` open the selected draft in the composer, with what was written in it; `j`, `k` and a click open it in the reader. Leaving an unchanged draft closes it immediately. After edits, Back offers Save draft, Discard, or Cancel; saving updates the draft it came from, and sending takes that draft away. In every other mailbox, `c` starts a new message.
+
+On macOS the mail keys also follow Finder, with Command where the table says `Ctrl`: Command-Delete (`Ctrl+Backspace`) moves the reached rows to the trash exactly as `d` does, and the menu bar shows it on Move to Trash; Command-Down and Command-O open the cursor's message, and Command-Up goes back to the list from the reader; Option-Up and Option-Down move to the first and the last loaded message; Shift-Up and Shift-Down extend the selection from the row where the run started, one row at a time, and shrink it when stepping back toward that row, while the cursor moves without opening a message. Any other move of the cursor starts a new run at the cursor; rows ticked outside the run stay ticked. These keys are not text keys, so a focused text field keeps its own Command-Delete, Option-arrows and Shift-arrows (NSH's `keymap.bind` leaves editing keys to the field).
 
 `Space` or `x` toggles the cursor row's selection in the list or reader context. Shift+click applies the clicked row's next checked state to the inclusive range from the cursor: an unchecked endpoint selects the range, and a checked endpoint clears it. Selections outside the range remain unchanged; the cursor then moves to the clicked row.
 

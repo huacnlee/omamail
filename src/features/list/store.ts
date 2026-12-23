@@ -11,8 +11,9 @@ import { batch, computed, effect, Notifications, openUrl, signal, untracked } fr
 import { app, type AccountRef } from "../../app/store";
 import { call, on } from "../../backend/client";
 import { labelIdOfMailbox } from "../../mail/labels";
+import * as Imap from "../../mail/providers/imap";
 import {
-  capabilitiesOf, clientFor, createClient, errorCode, sentenceFor, isSignedOut, mailboxQuery, providerName, setProviderContext, unreadQuery,
+  canUndoWithOriginalIds, capabilitiesOf, clientFor, createClient, errorCode, sentenceFor, isSignedOut, mailboxQuery, providerName, setProviderContext, unreadQuery,
   watchListsMessages, webMessageUrlAllowed, type MailClient, type ProviderContext,
 } from "../../mail/list/providers";
 import * as M from "../../mail/listModel";
@@ -73,7 +74,35 @@ function clientOf(account: AccountRef): MailClient {
 
 /** The list runs each account's provider session, so it reports whether the account is signed in. */
 function reportSignedIn(accountId: string, signedIn: boolean) {
-  if (typeof app.setAccountSignedIn === "function") app.setAccountSignedIn(accountId, signedIn);
+  // Signed in again, a reason it was signed out no longer holds.
+  app.setAccountStatus(accountId, signedIn ? { signedIn, error: "" } : { signedIn });
+}
+
+/** Refusals of each IMAP mailbox's saved password so far, so a request that set out before one cannot sign out a password entered since. */
+const refusals = new Map<string, number>();
+
+/** Why an IMAP mailbox was signed out after its saved password was refused; "" when it was not. */
+function refusalOf(account: AccountRef | null | undefined): string {
+  return account?.provider === "imap" && account.signedIn === false ? String(account.error ?? "") : "";
+}
+
+/**
+ * Signs the account out when `error` says its credential was refused. An IMAP
+ * refusal of the saved password also says why on the account, for the
+ * switcher and the setup page; the keyring item stays, for the user to replace.
+ * `epoch` is the refusal count when the failed request set out.
+ */
+function signOutOn(account: AccountRef, error: unknown, epoch = refusals.get(account.id) ?? 0) {
+  const code = errorCode(error);
+  if (account.provider === "imap" && Imap.refusesSavedPassword(code)) {
+    // Refused already while this request was out: it used that password, and
+    // the one entered since must not be signed out by it.
+    if ((refusals.get(account.id) ?? 0) !== epoch) return;
+    refusals.set(account.id, epoch + 1);
+    app.setAccountStatus(account.id, { signedIn: false, error: Imap.backendError(code) });
+  } else if (isSignedOut(error)) {
+    reportSignedIn(account.id, false);
+  }
 }
 
 /** The accounts the list is showing: every one in the unified view. */
@@ -200,6 +229,13 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
   const serial = (serials.get(account.id) ?? 0) + 1;
   serials.set(account.id, serial);
   const stale = () => serials.get(account.id) !== serial;
+  // A refused saved password is not sent again: the list says why until a new one is stored.
+  const refused = refusalOf(untracked(() => accountById(account.id)));
+  if (refused) {
+    patchSource(account.id, { loading: false, loadingMore: false, loaded: true, error: refused });
+    return;
+  }
+  const epoch = refusals.get(account.id) ?? 0;
   const before = untracked(() => sourceOf(account.id));
   const client = clientOf(account);
   if (!append) client.cancel();
@@ -269,7 +305,7 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
     // A failure is no answer: a cache paint that arrives after it still shows
     // (offline, the cached rows under the error), as Qt's did.
     failed = true;
-    if (isSignedOut(error)) reportSignedIn(account.id, false);
+    signOutOn(account, error, epoch);
     const text = errorCode(error) || "Could not load messages";
     // A cached continuation was never revalidated: paging with it could skip rows.
     patchSource(account.id, append
@@ -314,6 +350,10 @@ function refreshCache(accountId: string, targets: readonly string[]) {
 /** What the user reads for a failed listing: our own sentences only, never a server's text. */
 function friendly(account: AccountRef, code: string): string {
   if (code.startsWith("Sign in to ")) return code;
+  if (account.provider === "imap" && code.startsWith("mail_auth_")) {
+    const sentence = Imap.backendError(code);
+    if (sentence !== Imap.backendError("")) return sentence;
+  }
   const mapped = sentenceFor(account.provider, code);
   if (/could not complete this request$/.test(mapped)) return providerName(account.provider) + " could not list this mailbox";
   return mapped;
@@ -372,6 +412,7 @@ effect(() => {
 
 interface Pending {
   accountId: string;
+  provider: string;
   /** The acted rows as they were, with the ids the merged list gives them. */
   rows: Summary[];
   /** The account's whole list before the action, in its own ids: where restored rows go. */
@@ -433,7 +474,8 @@ export function act(action: string, ids?: readonly string[], options: ActOptions
   const label = M.actionLabel(action, (target) => options.labelName || target);
   // The rows as they were, for undo and restore; the rows that will leave.
   const before: Pending[] = groups.map((g) => ({
-    accountId: g.accountId, rows: M.summariesById(list, g.ids), all: untracked(() => sourceOf(g.accountId)).rows.slice(),
+    accountId: g.accountId, provider: accountById(g.accountId)!.provider,
+    rows: M.summariesById(list, g.ids), all: untracked(() => sourceOf(g.accountId)).rows.slice(),
   }));
   const leaving: string[] = [];
   for (const group of before) {
@@ -564,7 +606,7 @@ function offerUndo(action: string, label: string, before: Pending[], count: numb
   const text = count > 1 ? M.batchNote(count, label) : label;
   app.setNotice(text);
   const inverse = M.inverseAction(action);
-  if (inverse === "") {
+  if (inverse === "" || !canUndoWithOriginalIds(action, before.map((group) => group.provider))) {
     toast({ title: text, kind: "success" });
     return;
   }
@@ -704,6 +746,35 @@ export function checkRange(toId: string) {
   });
 }
 
+/** Option+Up / Option+Down: the first or the last loaded row, opened as j / k do. */
+export function moveCursorToEnd(last: boolean) {
+  const list = untracked(() => messagesSignal());
+  const target = last ? list[list.length - 1] : list[0];
+  if (target) app.select(target.id);
+}
+
+/** The Shift+arrow run in progress: where it started and where it left the
+ * cursor. Any other move of the cursor (j / k, a click, Option+arrows) or an
+ * untick of the anchor starts a new run at the cursor, as Finder does. */
+const extendRun = { anchor: "", cursor: "" };
+
+/** Shift+Down / Shift+Up: grows the selection from its anchor by one row, or
+ * shrinks it when stepping back toward the anchor; the cursor moves along
+ * without opening the row. */
+export function extendCheck(delta: number) {
+  const list = untracked(() => messagesSignal());
+  const cursor = untracked(() => app.cursorId()) || (list[0]?.id ?? "");
+  if (M.indexById(list, cursor) < 0) return;
+  const checked = untracked(() => app.checked());
+  if (cursor !== extendRun.cursor || !checked.includes(extendRun.anchor)) extendRun.anchor = cursor;
+  const target = M.cursorAfterOffset(list, cursor, delta);
+  extendRun.cursor = target;
+  batch(() => {
+    app.setChecked(M.extendRange(checked, list, extendRun.anchor, cursor, target));
+    app.moveCursor(target);
+  });
+}
+
 /** Ctrl+A: every loaded row, or none. */
 export function checkAll() {
   app.setChecked(M.checkAllToggle(untracked(() => app.checked()), untracked(() => messagesSignal())));
@@ -727,7 +798,8 @@ function watchKey(account: AccountRef): string {
 }
 
 async function register(account: AccountRef) {
-  if (previewRows) return;
+  // A mailbox whose saved password was refused is not checked: each check would send it again.
+  if (previewRows || refusalOf(account) !== "") return;
   hearSnapshots();
   const key = watchKey(account);
   const existing = watches.get(account.id);
@@ -735,6 +807,7 @@ async function register(account: AccountRef) {
   const entry: Watch = existing ? { ...existing, key } : { key, sequence: -1, primed: false, seen: {}, floor: 0, retry: 0 };
   watches.set(account.id, entry);
   const s = untracked(() => settingsSignal());
+  const epoch = refusals.get(account.id) ?? 0;
   try {
     const snapshot: any = await call("mail.watch", {
       accountId: account.id, query: unreadQuery(account.provider),
@@ -744,7 +817,7 @@ async function register(account: AccountRef) {
     if (snapshot && typeof snapshot === "object") void onSnapshot(snapshot);
   } catch (error) {
     if (watches.get(account.id) !== entry) return;
-    if (isSignedOut(error)) reportSignedIn(account.id, false);
+    signOutOn(account, error, epoch);
     // Registration failed: try again shortly, as BackendSync did.
     entry.key = "";
     clearTimeout(entry.retry);
@@ -777,7 +850,13 @@ async function checkNow(accountId: string) {
 async function onSnapshot(snapshot: any) {
   const accountId = String(snapshot?.accountId ?? "");
   const entry = watches.get(accountId);
-  if (!entry || snapshot.error || typeof snapshot.sequence !== "number" || snapshot.sequence <= entry.sequence) return;
+  if (!entry || typeof snapshot.sequence !== "number" || snapshot.sequence <= entry.sequence) return;
+  if (snapshot.error) {
+    // A check in the background that the server refused the saved IMAP password for.
+    const account = accountById(accountId);
+    if (account?.provider === "imap" && Imap.refusesSavedPassword(snapshot.error)) signOutOn(account, snapshot.error);
+    return;
+  }
   // Prime from the first finished check, as 0.12 did, not the placeholder.
   if (!M.snapshotChecked(snapshot)) return;
   entry.sequence = snapshot.sequence;
@@ -840,12 +919,12 @@ function hearSnapshots() {
   on("mail.updated", (params: any) => void onSnapshot(params?.snapshot ?? params));
 }
 
-// Watch every account; stop watching the ones removed.
+// Watch every account; stop watching the ones removed, and IMAP mailboxes whose saved password was refused.
 effect(() => {
   const accounts = app.accounts();
   settingsSignal();
   untracked(() => {
-    for (const id of [...watches.keys()]) if (!accounts.some((a) => a.id === id)) unregister(id);
+    for (const id of [...watches.keys()]) if (!accounts.some((a) => a.id === id && refusalOf(a) === "")) unregister(id);
     for (const account of accounts) void register(account);
   });
 });
@@ -951,6 +1030,8 @@ export const listStore = {
   openCursor,
   toggleCheck,
   checkRange,
+  moveCursorToEnd,
+  extendCheck,
   checkAll,
   clearChecks,
   /** Settings the list follows (the settings feature calls it). */

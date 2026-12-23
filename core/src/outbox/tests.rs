@@ -563,6 +563,111 @@ async fn wait_state(outbox: &Outbox, id: &str, account: &str, wanted: &str) {
     panic!("state never became {wanted}");
 }
 #[tokio::test]
+async fn smtp_worker_uses_the_wire_phase_at_its_deadline_and_final_reply() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use tokio::{
+        io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+        net::TcpListener,
+    };
+    for (name, final_reply, expected) in [
+        ("greeting", "", "failed"),
+        ("sent-copy", "250 accepted\r\n", "sent"),
+        ("temporary", "451 try later\r\n", "failed"),
+        ("permanent", "550-rejected\r\n550 declined\r\n", "failed"),
+        ("mixed", "550-rejected\r\n250 accepted\r\n", "unknown"),
+        ("truncated", "550-incomplete\r\n", "unknown"),
+    ] {
+        let dir = Temp::new();
+        let smtp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let imap = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let params = json!({"settings":{"smtpHost":"127.0.0.1","smtpPort":smtp.local_addr().unwrap().port(),
+            "imapHost":"127.0.0.1","imapPort":imap.local_addr().unwrap().port(),"username":"sender@example.org","insecure":true,"testPlaintext":true},
+            "credential":"sender@example.org:password","raw":URL_SAFE_NO_PAD.encode(b"From: sender@example.org\r\nTo: one@example.org\r\n\r\nhello")});
+        let outbox = Outbox::with_phased_executor(
+            Arc::new(move |_, phase| {
+                let p = params.clone();
+                Box::pin(async move { crate::providers::imap::send_queued(&p, phase).await })
+            }),
+            Some(dir.0.clone()),
+        );
+        let mut job = enqueue(name, "imap:sender@example.org", 0);
+        job["provider"] = json!("imap");
+        outbox.call("outbox.enqueue", &job).await.unwrap();
+        let (socket, _) = tokio::time::timeout(Duration::from_secs(5), smtp.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut stream = BufReader::new(socket);
+        if name != "greeting" {
+            stream.get_mut().write_all(b"220 ready\r\n").await.unwrap();
+            let exchange = async {
+                for (prefix, reply) in [
+                    ("EHLO ", "250 ready"),
+                    ("AUTH ", "235 ok"),
+                    ("MAIL FROM:", "250 ok"),
+                    ("RCPT TO:", "250 ok"),
+                    ("DATA", "354 go"),
+                ] {
+                    let mut line = String::new();
+                    stream.read_line(&mut line).await.unwrap();
+                    assert!(line.starts_with(prefix));
+                    stream
+                        .get_mut()
+                        .write_all(format!("{reply}\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                }
+                loop {
+                    let mut line = String::new();
+                    assert!(stream.read_line(&mut line).await.unwrap() > 0);
+                    if line == ".\r\n" {
+                        break;
+                    }
+                }
+                stream
+                    .get_mut()
+                    .write_all(final_reply.as_bytes())
+                    .await
+                    .unwrap();
+            };
+            tokio::time::timeout(Duration::from_secs(5), exchange)
+                .await
+                .unwrap();
+        }
+        let _copy = if name == "sent-copy" {
+            Some(
+                tokio::time::timeout(Duration::from_secs(5), imap.accept())
+                    .await
+                    .unwrap()
+                    .unwrap(),
+            )
+        } else {
+            None
+        };
+        if name == "greeting" || name == "sent-copy" {
+            tokio::time::pause();
+            tokio::time::advance(Duration::from_secs(61)).await;
+            tokio::time::resume();
+        }
+        if name == "truncated" {
+            stream.get_mut().shutdown().await.unwrap();
+        }
+        wait_state(&outbox, name, "imap:sender@example.org", expected).await;
+        let stored = storage::read(&dir.0).unwrap();
+        assert_eq!(stored[0]["state"], expected);
+        if name == "sent-copy" {
+            assert!(stored[0]["result"]["warning"].is_string());
+            assert!(stored[0].get("payload").is_none());
+        }
+        assert!(
+            tokio::time::timeout(Duration::from_millis(20), smtp.accept())
+                .await
+                .is_err(),
+            "{name} retried"
+        );
+    }
+}
+#[tokio::test]
 async fn delayed_undo_is_authoritative_and_never_invokes_executor() {
     let dir = Temp::new();
     let calls = Arc::new(AtomicUsize::new(0));

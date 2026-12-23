@@ -328,3 +328,87 @@ fn non_ascii_attachment_filenames_use_valid_mime_parameters() {
         assert_eq!(disposition.params["filename"], expected, "{wire}");
     }
 }
+
+// A picture imported as the signature has no words of its own: the typed
+// signature stays in the HTML part, with the picture under it (#583).
+#[test]
+fn picture_signature_keeps_the_typed_signature_beside_it() {
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    let fields = serde_json::json!({
+        "from": "jane@example.com",
+        "to": "bob@example.com",
+        "subject": "Hi",
+        "body": "Hello Bob\n\nJane Doe\nACME Inc.",
+        "signature": "Jane Doe\nACME Inc.",
+        "signatureHtml": format!("<p><img src=\"data:image/png;base64,{png}\"></p>"),
+        "boundary": "b",
+        "date": "Sat, 12 Sep 2026 10:00:00 +0000",
+        "messageId": "<sig@example.com>",
+    });
+    let built = super::compose::build(&fields).unwrap();
+    let raw = URL_SAFE_NO_PAD
+        .decode(built["raw"].as_str().unwrap())
+        .unwrap();
+    let mail = mailparse::parse_mail(&raw).unwrap();
+    assert_eq!(mail.ctype.mimetype, "multipart/related");
+    let alt = &mail.subparts[0];
+    let html = alt.subparts[1].get_body().unwrap();
+    let words = html
+        .find("Jane Doe<br>ACME Inc.")
+        .unwrap_or_else(|| panic!("{html}"));
+    let picture = html
+        .find("src=\"cid:sig1@omamail\"")
+        .unwrap_or_else(|| panic!("{html}"));
+    assert!(words < picture, "{html}");
+    assert_eq!(
+        mailparse::MailHeaderMap::get_first_value(&mail.subparts[1].headers[..], "Content-ID")
+            .unwrap(),
+        "<sig1@omamail>"
+    );
+
+    // Alt text, even with a `>` in it, is not words of the signature's own.
+    let mut with_alt = fields.clone();
+    with_alt["signatureHtml"] = serde_json::json!(format!(
+        "<p><img alt=\"Logo > ACME\" src=\"data:image/png;base64,{png}\"></p>"
+    ));
+    let built = super::compose::build(&with_alt).unwrap();
+    let raw = URL_SAFE_NO_PAD
+        .decode(built["raw"].as_str().unwrap())
+        .unwrap();
+    let mail = mailparse::parse_mail(&raw).unwrap();
+    let html = mail.subparts[0].subparts[1].get_body().unwrap();
+    assert!(html.contains("Jane Doe<br>ACME Inc."), "{html}");
+
+    // An HTML signature with words of its own still stands in for the typed one.
+    let mut fields = fields;
+    fields["signatureHtml"] = serde_json::json!("<b>Jane</b>");
+    let built = super::compose::build(&fields).unwrap();
+    let raw = URL_SAFE_NO_PAD
+        .decode(built["raw"].as_str().unwrap())
+        .unwrap();
+    let mail = mailparse::parse_mail(&raw).unwrap();
+    let html = mail.subparts[1].get_body().unwrap();
+    assert!(
+        html.contains("<b>Jane</b>") && !html.contains("ACME"),
+        "{html}"
+    );
+}
+/// Gmail's API hands back some KOI8-R-labelled parts already converted to
+/// UTF-8 while the part header still says `koi8-r` (#385, the reporter's
+/// synthetic repro). Decoding those bytes as KOI8-R again showed mojibake
+/// ("п≈п╢я─п╟п╡п╣п╧я┌п╣"). Genuine KOI8-R bytes must still decode as KOI8-R.
+#[test]
+fn utf8_text_under_a_koi8_label_is_not_decoded_twice() {
+    let text = "Здравейте, това е синтетичен тест.";
+    let html = format!("<p>{text}</p>");
+    for (charset, mime, body) in [("koi8-r", "text/plain", text), ("KOI8-U", "text/plain", text), ("koi8-r", "text/html", html.as_str())] {
+        let koi8 = encoding_rs::KOI8_R.encode(body).0.into_owned();
+        for (bytes, kind) in [(koi8, "KOI8"), (body.as_bytes().to_vec(), "UTF-8")] {
+            let message = serde_json::json!({"id":"synthetic","payload":{"mimeType":mime,"filename":"",
+                "headers":[{"name":"Content-Type","value":format!("{mime}; charset=\"{charset}\"")}],
+                "body":{"size":bytes.len(),"data":URL_SAFE_NO_PAD.encode(&bytes)}}});
+            let shown = &super::content::prepare(&message, 0).unwrap()["body"]["text"];
+            assert_eq!(shown, text, "{kind} bytes labelled {charset} in {mime}");
+        }
+    }
+}

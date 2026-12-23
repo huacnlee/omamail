@@ -17,7 +17,7 @@ function fields(value: unknown): JsonObject {
 /** A calendar as a caller may name it: any of its fields. */
 type SourceLike = Partial<CalendarSource> | null | undefined
 export var VERSION = 1
-export var KINDS: string[] = ["caldav", "google", "microsoft", "icloud", "hey"]
+export var KINDS: string[] = ["caldav", "google", "microsoft", "icloud", "imap", "hey"]
 export var COLOR_KEYS: string[] = Palette.keys()
 
 export function defaultColorKey(identity?: unknown): string { return Palette.defaultKey(identity) }
@@ -28,6 +28,11 @@ export function trimmed(value?: unknown): string {
 
 export function emptyList(): SourceList {
   return { version: VERSION, sources: [] }
+}
+
+/** The kinds whose events are CalDAV resources: hand-connected, iCloud, or an IMAP mailbox's own server. */
+export function davKind(kind?: unknown): boolean {
+  return kind === "caldav" || kind === "icloud" || kind === "imap"
 }
 
 export function normalizeKind(value?: unknown): string {
@@ -142,6 +147,12 @@ export function validate(raw?: unknown): SourceVerdict {
     if (source.accountId === "") return { ok: false, error: "Choose a signed-in iCloud account" }
     if (source.name === "") return { ok: false, error: "That iCloud calendar has no name" }
     if (!/^https:\/\//i.test(source.url)) return { ok: false, error: "That iCloud calendar has no address" }
+    return { ok: true, source: source }
+  }
+  if (source.kind === "imap") {
+    if (source.accountId === "") return { ok: false, error: "Choose the mailbox this calendar belongs to" }
+    if (source.name === "") return { ok: false, error: "That calendar has no name" }
+    if (!/^https:\/\//i.test(source.url)) return { ok: false, error: "That calendar has no address" }
     return { ok: true, source: source }
   }
   if (source.kind === "hey")
@@ -264,7 +275,7 @@ export function withMicrosoftAccounts(list: SourceList | null | undefined,
 
 export function comesWithAccount(source?: SourceLike): boolean {
   return !!source && (source.kind === "google" || source.kind === "microsoft"
-    || source.kind === "icloud")
+    || source.kind === "icloud" || source.kind === "imap")
 }
 
 export function accountSummary(accountId?: unknown, accountSummaries?: AccountSummary[] | null): AccountSummary | null {
@@ -320,8 +331,7 @@ export function applyDiscovery(list: SourceList | null | undefined, result?: unk
   var value = fields(result)
   var provider = trimmed(value.provider).toLowerCase()
   var accountId = trimmed(value.accountId)
-  var kind = provider === "microsoft" ? "microsoft"
-    : (provider === "icloud" ? "icloud" : (provider === "google" ? "google" : ""))
+  var kind = ["microsoft", "icloud", "imap", "google"].indexOf(provider) >= 0 ? provider : ""
   if (kind === "" || accountId === "" || !Array.isArray(value.calendars))
     return copyList(list)
   var current: CalendarSource[] = list && Array.isArray(list.sources) ? list.sources : []
@@ -334,7 +344,7 @@ export function applyDiscovery(list: SourceList | null | undefined, result?: unk
     for (var s = 0; s < current.length; s++) {
       var candidate: Partial<CalendarSource> = current[s] || {}
       if (trimmed(candidate.id) === id
-          || (kind === "icloud" && trimmed(remote.url) !== ""
+          || ((kind === "icloud" || kind === "imap") && trimmed(remote.url) !== ""
             && sameUrl(candidate.url, remote.url))) {
         saved = candidate
         break
@@ -359,7 +369,7 @@ export function applyDiscovery(list: SourceList | null | undefined, result?: unk
   for (var c = 0; c < current.length; c++) {
     var source: Partial<CalendarSource> = current[c] || {}
     var owned = source.kind === kind && trimmed(source.accountId) === accountId
-    var adopted = kind === "icloud" && source.kind === "caldav"
+    var adopted = (kind === "icloud" || kind === "imap") && source.kind === "caldav"
       && discovered.some(function(item) { return sameUrl(item.url, source.url) })
     if (!owned && !adopted) next = add(next, source)
   }
@@ -495,6 +505,7 @@ export function calendarEditorUrl(list?: SourceList | null): string {
     if (source.kind === "google")
       return "https://calendar.google.com/calendar/u/0/r/eventedit"
     if (source.kind === "icloud") return "https://www.icloud.com/calendar/"
+    if (source.kind === "imap") continue
     if (source.kind === "caldav") {
       var match = /^(https:\/\/[^/]+)/i.exec(String(source.url || ""))
       if (match) return match[1] + "/apps/calendar/"

@@ -90,6 +90,7 @@
     "cache.calendarPut",
     "contacts.suggest",
     "contacts.google",
+    "contacts.dav",
     "attachment.read",
     "attachment.store",
     "attachment.storeUpload",
@@ -192,6 +193,7 @@
     "jmap.stream.close",
     "m365.signInBegin",
     "m365.signInPoll",
+    "m365.browserBegin",
     "m365.signOut",
     "m365.verify",
     "m365.list",
@@ -203,12 +205,25 @@
     "m365.untrash",
     "m365.send",
     "m365.saveDraft",
+    "m365.createReply",
     "m365.deleteDraft",
     "m365.sendAs",
     "m365.invalidate",
     "m365.cancel"
   ],
   "contractCases": [
+    {
+      "name": "IMAP message reads expire legacy UIDs before opening a mailbox",
+      "method": "imap.messages",
+      "params": {
+        "accountId": "imap:synthetic@example.invalid",
+        "ids": ["42:17:Archive"]
+      },
+      "errorCode": -32000,
+      "equals": {
+        "message": "imap_message_expired"
+      }
+    },
     {
       "name": "IMAP account search refuses an expired work continuation",
       "method": "imap.list",
@@ -460,6 +475,40 @@
       }
     },
     {
+      "name": "Mailbox server calendars refuse a plain-http address before any request",
+      "method": "calendar.request",
+      "params": {
+        "source": {
+          "kind": "imap",
+          "accountId": "imap:missing@example.org",
+          "url": "http://example.org/calendar/"
+        },
+        "operation": "list",
+        "body": "report"
+      },
+      "errorCode": -32000,
+      "equals": {
+        "message": "calendar_invalid_url"
+      }
+    },
+    {
+      "name": "Mailbox server calendars sign in only as a registered mailbox",
+      "method": "calendar.request",
+      "params": {
+        "source": {
+          "kind": "imap",
+          "accountId": "imap:missing@example.org",
+          "url": "https://example.org/calendar/"
+        },
+        "operation": "list",
+        "body": "report"
+      },
+      "errorCode": -32000,
+      "equals": {
+        "message": "auth_account_missing"
+      }
+    },
+    {
       "name": "strict calendar discovery parameters",
       "method": "calendar.discover",
       "params": {},
@@ -499,7 +548,7 @@
         "account": "imap:sender@example.org",
         "operation": "read",
         "ids": [
-          "1:INBOX",
+          "1.1:INBOX",
           "bad"
         ],
         "execute": true
@@ -516,7 +565,7 @@
         "account": "outlook:sender@example.org",
         "operation": "trash",
         "ids": [
-          "4294967296:INBOX"
+          "1.4294967296:INBOX"
         ]
       },
       "errorCode": -32602,
@@ -1370,6 +1419,55 @@
       }
     },
     {
+      "name": "Mailbox address books refuse an account that is not an IMAP mailbox",
+      "method": "contacts.dav",
+      "params": {
+        "accountId": "synthetic@example.invalid",
+        "operation": "read"
+      },
+      "errorCode": -32602,
+      "equals": {
+        "message": "Invalid params"
+      }
+    },
+    {
+      "name": "Mailbox address books take a server only on a refresh that names one",
+      "method": "contacts.dav",
+      "params": {
+        "accountId": "imap:synthetic@example.invalid",
+        "operation": "refresh",
+        "server": ""
+      },
+      "errorCode": -32602,
+      "equals": {
+        "message": "Invalid params"
+      }
+    },
+    {
+      "name": "Mailbox address books refresh only a registered mailbox, before any network",
+      "method": "contacts.dav",
+      "params": {
+        "accountId": "imap:synthetic@example.invalid",
+        "operation": "refresh",
+        "server": "mail.example.invalid"
+      },
+      "errorCode": -32000,
+      "equals": {
+        "message": "contacts_provider_unsupported"
+      }
+    },
+    {
+      "name": "Mailbox address books answer a missing snapshot without the network",
+      "method": "contacts.dav",
+      "params": {
+        "accountId": "imap:synthetic@example.invalid",
+        "operation": "read"
+      },
+      "equals": {
+        "enabled": false
+      }
+    },
+    {
       "name": "Microsoft 365 provider rules",
       "method": "providers.snapshot",
       "params": {},
@@ -1458,6 +1556,20 @@
       }
     },
     {
+      "name": "Microsoft 365 browser sign-in refuses a privileged callback port",
+      "method": "m365.browserBegin",
+      "params": {
+        "accountId": "m365:sender@example.org",
+        "address": "sender@example.org",
+        "clientId": "00000000-1111-2222-3333-444444444444",
+        "port": 80
+      },
+      "errorCode": -32602,
+      "equals": {
+        "message": "Invalid params"
+      }
+    },
+    {
       "name": "Microsoft 365 sign-in needs an application id",
       "method": "m365.signInBegin",
       "params": {
@@ -1490,6 +1602,19 @@
       "params": {
         "accountId": "m365:sender@example.org",
         "raw": "not base64url!"
+      },
+      "errorCode": -32602,
+      "equals": {
+        "message": "Invalid params"
+      }
+    },
+    {
+      "name": "Microsoft 365 creates a reply draft only by a Graph message id",
+      "method": "m365.createReply",
+      "params": {
+        "accountId": "m365:sender@example.org",
+        "id": "1:Drafts",
+        "raw": "UkFX"
       },
       "errorCode": -32602,
       "equals": {
@@ -1625,7 +1750,7 @@
       "method": "attachment.image",
       "params": {
         "accountId": "imap:synthetic@example.invalid",
-        "id": "1:INBOX",
+        "id": "1.1:INBOX",
         "attachmentId": "part:2"
       },
       "errorCode": -32000,
@@ -1652,8 +1777,21 @@
   ],
   "unreleased": {
     "methods": [
-      "gmail.threadDrafts"
+      "m365.createReply",
+      "m365.browserBegin",
+      "gmail.threadDrafts",
+      "contacts.dav"
     ],
-    "cases": []
+    "cases": [
+      "Microsoft 365 creates a reply draft only by a Graph message id",
+      "Microsoft 365 browser sign-in refuses a privileged callback port",
+      "IMAP message reads expire legacy UIDs before opening a mailbox",
+      "Mailbox server calendars refuse a plain-http address before any request",
+      "Mailbox server calendars sign in only as a registered mailbox",
+      "Mailbox address books refuse an account that is not an IMAP mailbox",
+      "Mailbox address books answer a missing snapshot without the network",
+      "Mailbox address books take a server only on a refresh that names one",
+      "Mailbox address books refresh only a registered mailbox, before any network"
+    ]
   }
 }

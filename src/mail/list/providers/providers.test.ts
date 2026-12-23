@@ -57,17 +57,17 @@ test("a queued gmail change waits for gmail.settled", async () => {
 
 test("imap follows a listing's continuation", async () => {
   const { rpc, calls } = fakeRpc({
-    "imap.list": () => ({ page: { ids: ["1:INBOX"], nextPageToken: "", estimate: 2 }, continuation: "c1" }),
-    "imap.listContinue": () => ({ page: { ids: ["2:INBOX"], nextPageToken: "p2", estimate: 2 } }),
+    "imap.list": () => ({ page: { ids: ["1.1:INBOX"], nextPageToken: "", estimate: 2 }, continuation: "c1" }),
+    "imap.listContinue": () => ({ page: { ids: ["1.2:INBOX"], nextPageToken: "p2", estimate: 2 } }),
     "imap.trash": () => ({}),
   });
   const client = clientFor(rpc, "acct", "imap");
   const page = await client.list("folder:INBOX", 25, "");
-  expect(page.ids).toEqual(["1:INBOX", "2:INBOX"]);
+  expect(page.ids).toEqual(["1.1:INBOX", "1.2:INBOX"]);
   expect(page.nextPageToken).toBe("p2");
   expect(calls[1].params.continuation).toBe("c1");
-  await client.act("trash", ["1:INBOX"]);
-  expect(calls.at(-1)).toEqual({ method: "imap.trash", params: { ids: ["1:INBOX"], accountId: "acct" } });
+  await client.act("trash", ["1.1:INBOX"]);
+  expect(calls.at(-1)).toEqual({ method: "imap.trash", params: { ids: ["1.1:INBOX"], accountId: "acct" } });
 });
 
 // The watch's IMAP check only counts unread mail (STATUS); treating its empty
@@ -76,6 +76,15 @@ test("only imap and outlook watches need their arrivals listed", () => {
   expect(watchListsMessages("imap")).toBe(false);
   expect(watchListsMessages("outlook")).toBe(false);
   for (const provider of ["gmail", "hey", "jmap", "m365"]) expect(watchListsMessages(provider)).toBe(true);
+});
+
+test("imap and outlook keep confirmed changes when another folder has expired", async () => {
+  for (const provider of ["imap", "outlook"]) {
+    const { rpc } = fakeRpc({ "imap.trash": () => ({ succeededIds: ["17.1:A"], failedIds: ["17.1:B"], error: "imap_message_expired" }) });
+    const result = await clientFor(rpc, "acct", provider).act("trash", ["17.1:A", "17.1:B"]);
+    expect(result.failedIds).toEqual(["17.1:B"]);
+    expect(result.error).toContain("Refresh the folder");
+  }
 });
 
 test("m365 reports the ids it did not change", async () => {
@@ -118,6 +127,9 @@ test("backend error text never reaches the screen unmapped", async () => {
   const { sentenceFor } = await import("./shared");
   expect(sentenceFor("imap", new Error("* NO [ALERT] visit http://evil.example to fix"))).toBe("The mail server could not complete this request");
   expect(sentenceFor("gmail", new Error("gmail_rate_limited"))).toContain("rate limiting");
+  for (const provider of ["imap", "outlook"]) {
+    expect(sentenceFor(provider, "imap_message_expired")).toContain("Refresh the folder");
+  }
 });
 
 test("web views match core's provider table: web for Gmail and HEY, webBox for Gmail only", async () => {

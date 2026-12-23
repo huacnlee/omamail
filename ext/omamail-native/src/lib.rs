@@ -9,6 +9,7 @@ mod analytics;
 mod diagnostics;
 mod entry;
 mod mail_client;
+mod timezone;
 mod worker;
 
 use nsh_core::JsonValue;
@@ -29,6 +30,12 @@ pub struct Backend;
 
 #[module]
 impl Backend {
+    /// Resolve a TZID and wall clock encoded as UTC fields. Return the instant
+    /// in milliseconds so a cached event survives a change of viewer zone.
+    pub fn resolve_time_zone(tzid: String, wall_ms: f64) -> Option<f64> {
+        timezone::local_time(&tzid, wall_ms).map(|time| time.timestamp_millis() as f64)
+    }
+
     /// Sends one JSON-RPC 2.0 request and resolves with the backend's whole
     /// reply object (`{ result }` or `{ error: { code, message, data? } }`).
     /// Rejects only when the backend cannot run (`backend_unavailable`).

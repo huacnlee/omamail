@@ -101,7 +101,8 @@ test("the sheet and the bar write keys their own way", () => {
   expect(keymap.slotFor("goMailbox", "Ctrl+9")).toBe(8);
   expect(keymap.slotFor("goMailbox", "Ctrl+0")).toBe(-1);
   expect(keymap.slotFor("nothing", "Alt+1")).toBe(-1);
-  expect(keymap.displayFor(byId("open"))).toBe("Enter, o");
+  expect(keymap.displayFor(byId("open"))).toBe("Enter, o, Ctrl+Down, Ctrl+O");
+  expect(keymap.hintKeyFor(byId("trash"))).toBe("d");
   expect(keymap.displayFor(byId("back"))).toBe("Esc");
   expect(keymap.hintKeyFor(byId("cursorDown"))).toBe("j / k");
   expect(keymap.hintKeyFor(byId("archive"))).toBe("e");
@@ -167,3 +168,11 @@ test("every sequence is a keystroke NSH accepts", () => {
 
 // docs/KEYS.md is checked against BINDINGS outside the app, where the file
 // can be read: `node scripts/check-keys.ts`.
+
+test("a recipient line's matches take Down and Up, and compose keeps sending", () => {
+  expect(keymap.contextFor({ composing: true, recipientSuggestions: true })).toBe("composeRecipients");
+  expect(keymap.sequencesFor("composeRecipients").find((e) => e.sequence === "Down")!.id).toBe("recipientNext");
+  expect(keymap.sequencesFor("composeRecipients").find((e) => e.sequence === "Up")!.id).toBe("recipientPrevious");
+  expect(keymap.sequencesFor("composeRecipients").find((e) => e.sequence === "Ctrl+Return")!.id).toBe("send");
+  expect(keymap.sequencesFor("compose").some((e) => e.sequence === "Down")).toBe(false);
+});

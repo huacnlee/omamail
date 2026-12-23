@@ -1,14 +1,14 @@
-//! Device-code sign-in: `m365.signInBegin`, `m365.signInPoll` and `m365.signOut`.
+//! Browser and device-code sign-in for Microsoft Graph.
 //!
-//! One code asks Microsoft only for Graph scopes (`auth::m365::SCOPE`), so one entry of the code at
-//! microsoft.com/devicelogin grants mail and calendar together. Every request to the login host goes
-//! through `auth::m365`; nothing a token or a device code is leaves Rust.
+//! Both flows ask for Graph scopes only (`auth::m365::SCOPE`). The verifier, device code and
+//! tokens stay in Rust. Only the browser flow waits in the background for a loopback callback.
 //!
 //! - `signInBegin {accountId, address, clientId}` asks the device-code endpoint of the address's
 //!   organization (see `auth::m365::login`) for a code and keeps the `device_code` here, in a table of
 //!   at most four requests, each until Microsoft's own expiry (at most 30 minutes). What goes back is
 //!   a unique `requestId` (a handle, not a secret), the `userCode` to type and the page to type it at.
-//! - `signInPoll {requestId}` makes one token request, and only when the interval Microsoft gave has
+//! - `signInPoll {requestId}` reports the browser task's result. For a device code it makes one
+//!   token request, and only when the interval Microsoft gave has
 //!   passed since the last: a call sooner is answered `pending` without contacting Microsoft, so any
 //!   rhythm of the caller is safe. There is no background task; an abandoned request just lapses. The
 //!   exchange runs on a task of its own: a caller that goes away cannot stop it between Microsoft
@@ -40,7 +40,8 @@ use zeroize::Zeroizing;
 
 use super::{ids, mailbox, params, read};
 use crate::auth::m365::{
-    SCOPE, change, consent_needed, login, login_at, permissions_granted, save_grant, tenant_unknown,
+    SCOPE, browser_begin as open_browser_login, browser_finish, change, consent_needed, login,
+    login_at, permissions_granted, save_grant, tenant_unknown,
 };
 
 const MAX_PENDING: usize = 4;
@@ -88,10 +89,20 @@ struct Done {
 
 enum Entry {
     Pending(Pending),
+    Browser {
+        account: String,
+        client_id: String,
+        task: tokio::task::JoinHandle<()>,
+    },
     Done(Done, Instant),
 }
 
 static FLOWS: LazyLock<Mutex<HashMap<String, Entry>>> = LazyLock::new(Default::default);
+
+/// Serialize replacing a listener and binding its port, including concurrent RPC calls.
+static BROWSER_START: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// How long a browser sign-in waits for the person before it gives the port back.
+const BROWSER_WAIT: Duration = Duration::from_secs(5 * 60);
 
 #[cfg(test)]
 /// Test builds: Microsoft's interval is replaced, so a test need not wait it out.
@@ -235,8 +246,7 @@ fn link_error(code: &'static str) -> &'static str {
     }
 }
 
-pub(super) async fn begin(request: &Value) -> Result<Value, &'static str> {
-    let map = params::object(request, &["accountId", "address", "clientId"])?;
+fn identity(map: params::Fields<'_>) -> Result<(&str, String, String), &'static str> {
     let account = params::account(map)?;
     // The id is the address, lower-cased: nothing else is the same mailbox.
     let address = params::text(map, "address")?.to_ascii_lowercase();
@@ -244,6 +254,12 @@ pub(super) async fn begin(request: &Value) -> Result<Value, &'static str> {
         return Err("invalid_params");
     }
     let client_id = ids::client_id(params::text(map, "clientId")?)?;
+    Ok((account, address, client_id))
+}
+
+pub(super) async fn begin(request: &Value) -> Result<Value, &'static str> {
+    let map = params::object(request, &["accountId", "address", "clientId"])?;
+    let (account, address, client_id) = identity(map)?;
     let (authority, status, body) = login(
         &address,
         "device",
@@ -275,7 +291,7 @@ pub(super) async fn begin(request: &Value) -> Result<Value, &'static str> {
     tidy(&mut map);
     let pending = |entry: &Entry| match entry {
         Entry::Pending(p) => Some(p.expires),
-        Entry::Done(..) => None,
+        Entry::Browser { .. } | Entry::Done(..) => None,
     };
     if map.values().filter_map(pending).count() >= MAX_PENDING {
         // The newest request wins: the oldest pending one gives way.
@@ -309,6 +325,65 @@ pub(super) async fn begin(request: &Value) -> Result<Value, &'static str> {
     }))
 }
 
+/// `m365.browserBegin {accountId, address, clientId, port}`: the same sign-in by authorization code
+/// with PKCE in the system browser, for an organization whose Conditional Access refuses the device
+/// code. The answer is a `requestId`, which `signInPoll` follows exactly as for a code, and the
+/// authorize `url` to open. One browser sign-in holds the port at a time: a newer one ends the older.
+pub(super) async fn browser_begin(request: &Value) -> Result<Value, &'static str> {
+    let map = params::object(request, &["accountId", "address", "clientId", "port"])?;
+    let (account, address, client_id) = identity(map)?;
+    let port = map
+        .get("port")
+        .and_then(Value::as_u64)
+        .filter(|port| (1024..=65535).contains(port))
+        .ok_or("invalid_params")? as u16;
+    let _starting = BROWSER_START.lock().await;
+    // Remove the old request before aborting it. A keyring write already in flight then
+    // rolls back under the refresh lane, and a poll of the old request reads expired.
+    let previous = {
+        let mut map = flows();
+        tidy(&mut map);
+        let id = map
+            .iter()
+            .find_map(|(id, entry)| matches!(entry, Entry::Browser { .. }).then(|| id.clone()));
+        id.and_then(|id| map.remove(&id))
+    };
+    if let Some(Entry::Browser { task, .. }) = previous {
+        task.abort();
+        let _ = task.await;
+    }
+    let (login, url) = open_browser_login(&address, &client_id, port).await?;
+    let request_id = handle();
+    let (id, owner, client) = (request_id.clone(), account.to_owned(), client_id.clone());
+    let mut map = flows();
+    let task = tokio::spawn(async move {
+        let outcome = match tokio::time::timeout(BROWSER_WAIT, browser_finish(login, &client)).await
+        {
+            Err(_) => done("expired", None),
+            Ok(Err("auth_listener_failed")) => done("failed", Some("m365_port_unavailable")),
+            Ok(Err(code)) => done("failed", Some(link_error(code))),
+            Ok(Ok((200, body))) => grant(&id, &owner, &address, &client, &body).await,
+            Ok(Ok((status, body))) => match body["error"].as_str().unwrap_or("") {
+                "access_denied" => done("declined", None),
+                _ => done("failed", Some(flow_error(status, &body))),
+            },
+        };
+        let mut map = flows();
+        if matches!(map.get(&id), Some(Entry::Browser { .. })) {
+            map.insert(id, Entry::Done(outcome, Instant::now() + DONE_TTL));
+        }
+    });
+    map.insert(
+        request_id.clone(),
+        Entry::Browser {
+            account: account.to_owned(),
+            client_id,
+            task,
+        },
+    );
+    Ok(json!({"requestId": request_id, "url": url, "expiresIn": BROWSER_WAIT.as_secs()}))
+}
+
 /// What one token request of a sign-in came to.
 enum Step {
     /// Ask again after the interval; `warning` names a transient failure, `slower` a `slow_down`.
@@ -332,6 +407,7 @@ pub(super) async fn poll(request: &Value) -> Result<Value, &'static str> {
         match map.get_mut(&id) {
             None => return Ok(answer(&done("expired", None))),
             Some(Entry::Done(done, _)) => return Ok(answer(done)),
+            Some(Entry::Browser { .. }) => return Ok(json!({"state": "pending"})),
             Some(Entry::Pending(pending)) => {
                 let now = Instant::now();
                 if pending.polling || now < pending.next_poll {
@@ -481,7 +557,10 @@ async fn grant(id: &str, account: &str, address: &str, client_id: &str, body: &V
 }
 
 fn pending(id: &str) -> bool {
-    matches!(flows().get(id), Some(Entry::Pending(_)))
+    matches!(
+        flows().get(id),
+        Some(Entry::Pending(_) | Entry::Browser { .. })
+    )
 }
 
 /// The names an id token gives the person (`preferred_username`, `email`, `upn`), trimmed and
@@ -513,8 +592,17 @@ pub(super) fn claim_names(id_token: &str) -> Vec<String> {
 /// is being emptied. One of another application ID writes an item of its own and is left alone: the
 /// window signs out a cancelled sign-in of the ID typed before while one with the ID typed now waits.
 pub(super) fn end_flows(account: &str, client_id: &str) {
-    flows().retain(|_, entry| {
-        !matches!(entry, Entry::Pending(p) if p.account == account && p.client_id == client_id)
+    flows().retain(|_, entry| match entry {
+        Entry::Pending(p) => p.account != account || p.client_id != client_id,
+        Entry::Browser {
+            account: owner,
+            client_id: client,
+            task,
+        } if owner == account && client == client_id => {
+            task.abort();
+            false
+        }
+        _ => true,
     });
 }
 

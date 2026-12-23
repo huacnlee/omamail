@@ -318,6 +318,18 @@ export function backendError(code: unknown): string {
   }
 }
 
+/**
+ * A refusal that means the saved password will not be accepted again: the
+ * mailbox is signed out rather than sending it on every check. Not
+ * `mail_auth_unavailable` (the server could not check it right now),
+ * `mail_auth_unauthorized` (the password was accepted) or
+ * `mail_auth_privacy_required` (the connection, not the password).
+ */
+export function refusesSavedPassword(code: unknown): boolean {
+  const value = String(code || "");
+  return value === "mail_auth_failed" || value === "mail_auth_expired" || value === "mail_auth_contact_admin";
+}
+
 /** A typed password, ready to verify, or the sentence that says why not. */
 export function checkedPassword(secret: unknown): { ok: true; value: string } | { ok: false; error: string } {
   const value = String(secret || "").replace(/[\r\n]+$/, "");

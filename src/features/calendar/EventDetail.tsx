@@ -8,7 +8,7 @@ import * as Calendar from "../../mail/calendar/calendar";
 import { formatDate } from "../../mail/calendar/format";
 import { externallyOpenableHttpUrl } from "../../mail/message/html";
 import { ActionBar, enterRise, Icon, LoadingRow, Titled, ToolButton, cx, TEXT, sizedBox } from "../../ui";
-import { eventTitle, eventTone } from "./parts";
+import { eventTitle, eventTone, originalRange } from "./parts";
 import { ReminderPanel } from "./ReminderPanel";
 import { composer, controller, deletion, eventKey, view } from "./service";
 import { localeHourCycle } from "./time";
@@ -35,6 +35,9 @@ export function dateSummary(event: CalendarEvent | null): string {
     return formatDate(start, "d MMMM yyyy") + " – " + formatDate(inclusiveEnd, "d MMMM yyyy") + " · All day";
   }
   const startDay = formatDate(start, "dddd, d MMMM yyyy");
+  const original = originalRange(event);
+  if (original) return original;
+  if (!event.end) return startDay + " · " + Calendar.timeLabel(start.getTime(), cycle);
   if (start.toDateString() === end.toDateString())
     return startDay + " · " + Calendar.timeRangeLabel(start.getTime(), end.getTime(), cycle);
   return startDay + " · " + Calendar.timeLabel(start.getTime(), cycle) + " – "

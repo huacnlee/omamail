@@ -92,6 +92,23 @@ test("Microsoft answers are checked before they are shown", () => {
   );
 });
 
+test("browser sign-in opens only Microsoft's authorization page for a valid request", () => {
+  const requestId = "0123456789abcdef0123456789abcdef";
+  const url = "https://login.microsoftonline.com/example.org/oauth2/v2.0/authorize?response_type=code";
+  expect(M365.browserBeginResult({ requestId, url })).toEqual({ requestId, userCode: "", verificationUri: url, interval: 1 });
+  for (const bad of [
+    url.replace("https:", "http:"),
+    url.replace(".com/", ".com.example.org/"),
+    url.replace(".com/", ".com@other.example/"),
+    url.replace("authorize", "token"),
+    url + "\n",
+    url + "#fragment",
+    url + "x".repeat(4096),
+  ]) expect(M365.browserBeginResult({ requestId, url: bad })).toBeNull();
+  for (const id of ["", requestId + "\r", null, [requestId]])
+    expect(M365.browserBeginResult({ requestId: id, url })).toBeNull();
+});
+
 test("Microsoft 365 sign-in answers are bounded", () => {
   const begin = M365.beginResult({
     requestId: "r1",
@@ -104,7 +121,7 @@ test("Microsoft 365 sign-in answers are bounded", () => {
   expect(M365.pollResult({ state: "failed", error: "weird" }).code).toBe("m365_auth_failed");
   expect(M365.pollResult({ state: "declined" })).toMatchObject({ state: "declined", code: "m365_declined" });
   expect(M365.pollResult({ state: "failed", error: "m365_wrong_account", signedInAs: "x\u202ey@z" }).who).toBe("x y@z");
-  expect(M365.failureSentence("m365_wrong_account", "b@x.org", "a@x.org")).toMatch(/^The code was entered as b@x.org, not a@x.org/);
+  expect(M365.failureSentence("m365_wrong_account", "b@x.org", "a@x.org")).toMatch(/^You signed in as b@x.org. Choose a@x.org/);
   expect(M365.pollMayHaveSaved({ state: "pending", warning: "m365_exchange_running" }, null)).toBe(true);
   expect(M365.pollMayHaveSaved(null, { message: "Backend stopped" })).toBe(true);
   expect(M365.clientId("ABCDEF01-2345-6789-ABCD-EF0123456789")).toBe("abcdef01-2345-6789-abcd-ef0123456789");

@@ -224,6 +224,18 @@ export function toggleRange(ids: readonly string[], list: readonly { id: string 
   return checked.filter((id) => !range.includes(id));
 }
 
+/** Shift+Up / Shift+Down, as in Finder: the selection runs from `anchorId` to
+ * `toId`. The rows the run covered while it reached `fromId` are dropped first,
+ * so stepping back shrinks it; rows ticked outside the run stay ticked. */
+export function extendRange(ids: readonly string[], list: readonly { id: string }[], anchorId: string,
+  fromId: string, toId: string): string[] {
+  const checked = Array.isArray(ids) ? ids : [];
+  if (indexById(list, anchorId) < 0 || indexById(list, toId) < 0) return checked.slice();
+  const before = idsBetween(list, anchorId, fromId);
+  const kept = checked.filter((id) => !before.includes(id));
+  return unionIds(kept, idsBetween(list, anchorId, toId));
+}
+
 /** The checked ids still listed. */
 export function retainIds(ids: readonly string[], list: readonly { id: string }[]): string[] {
   return (Array.isArray(ids) ? ids : []).filter((id) => indexById(list, id) >= 0);

@@ -11,7 +11,7 @@
 
 /** The window is in exactly one of these at a time (`contextFor`). */
 export const CONTEXTS = [
-  "list", "reader", "search", "compose", "eventCompose", "eventDescription",
+  "list", "reader", "search", "compose", "composeRecipients", "eventCompose", "eventDescription",
   "eventGuests", "page", "calendar", "assistant", "assistantCommands",
 ] as const;
 export type KeyContext = (typeof CONTEXTS)[number];
@@ -20,7 +20,7 @@ export type KeyContext = (typeof CONTEXTS)[number];
  * over the field (`when: "always"`), and the table binds no bare key in them
  * but the few the docs name (Escape, AI send, event save). */
 export const TEXT_CONTEXTS: readonly KeyContext[] = [
-  "search", "compose", "eventCompose", "eventDescription", "eventGuests", "page", "assistant", "assistantCommands",
+  "search", "compose", "composeRecipients", "eventCompose", "eventDescription", "eventGuests", "page", "assistant", "assistantCommands",
 ];
 
 type ContextName = KeyContext | "*";
@@ -55,15 +55,20 @@ export const BINDINGS: readonly Binding[] = [
     group: "Moving", label: "Move down", hintKey: "j / k", hint: { list: "move" } },
   { id: "cursorUp", keys: ["k", "Up"], contexts: MAIL, survivesOverlay: true,
     group: "Moving", label: "Move up" },
+  // Finder's Option+Up / Option+Down: the first and the last row.
+  { id: "cursorFirst", keys: ["Alt+Up"], contexts: MAIL,
+    group: "Moving", label: "Move to the first message" },
+  { id: "cursorLast", keys: ["Alt+Down"], contexts: MAIL,
+    group: "Moving", label: "Move to the last message loaded" },
   { id: "scrollDown", keys: ["Shift+J"], contexts: ["reader"], survivesOverlay: true,
     group: "Moving", label: "Scroll down", hintKey: "Shift+J / Shift+K", hint: { reader: "scroll" } },
   { id: "scrollUp", keys: ["Shift+K"], contexts: ["reader"], survivesOverlay: true,
     group: "Moving", label: "Scroll up" },
-  { id: "open", keys: ["Return", "Enter", "o"], contexts: MAIL,
+  { id: "open", keys: ["Return", "Enter", "o", "Ctrl+Down", "Ctrl+O"], contexts: MAIL,
     group: "Moving", label: "Open the selected message", hintKey: "o" },
   { id: "openReader", keys: ["Right"], contexts: ["list"],
     group: "Moving", label: "Open the selected message" },
-  { id: "backToList", keys: ["u", "Left"], contexts: ["reader"],
+  { id: "backToList", keys: ["u", "Left", "Ctrl+Up"], contexts: ["reader"],
     group: "Moving", label: "Back to the list" },
   // Along the conversation rail; no hint, since only a conversation of two or
   // more has anywhere to go.
@@ -76,8 +81,9 @@ export const BINDINGS: readonly Binding[] = [
     group: "Acting", label: "Archive (in Archive: move to Inbox)",
     hint: { list: "archive", reader: "archive" },
     inverse: { action: "unarchive", hint: "move to inbox" } },
-  { id: "trash", keys: ["d"], contexts: MAIL,
-    group: "Acting", label: "Move to trash (in the trash: restore)",
+  // Ctrl+Backspace is Command-Delete on macOS, Finder's and Mail's Move to Trash.
+  { id: "trash", keys: ["d", "Ctrl+Backspace"], contexts: MAIL,
+    group: "Acting", label: "Move to trash (in the trash: restore)", hintKey: "d",
     hint: { list: "trash", reader: "trash" },
     inverse: { action: "untrash", hint: "restore" } },
   { id: "star", keys: ["s"], contexts: MAIL, group: "Acting", label: "Star or unstar" },
@@ -91,6 +97,11 @@ export const BINDINGS: readonly Binding[] = [
     group: "Acting", label: "Select or deselect the message", hintKey: "Space", hint: { list: "select" } },
   { id: "checkAll", keys: ["Ctrl+A"], contexts: ["list"],
     group: "Acting", label: "Select every message loaded, or none" },
+  // Finder's Shift+arrows: grow or shrink the selection from where it started.
+  { id: "extendDown", keys: ["Shift+Down"], contexts: MAIL,
+    group: "Acting", label: "Extend the selection down" },
+  { id: "extendUp", keys: ["Shift+Up"], contexts: MAIL,
+    group: "Acting", label: "Extend the selection up" },
 
   { id: "reply", keys: ["r"], contexts: MAIL, group: "Writing", label: "Reply", hint: { reader: "reply" } },
   { id: "replyAll", keys: ["a"], contexts: MAIL, group: "Writing", label: "Reply to all" },
@@ -122,11 +133,13 @@ export const BINDINGS: readonly Binding[] = [
     group: "Calendar", label: "Make hours shorter in the day and week views" },
   { id: "calendarZoomReset", keys: ["Ctrl+0"], contexts: ["calendar"],
     group: "Calendar", label: "Return to the automatic hour height" },
-  { id: "send", keys: ["Ctrl+Return", "Ctrl+Enter"], contexts: ["compose"],
-    group: "Writing", label: "Send", hint: { compose: "send" } },
+  { id: "send", keys: ["Ctrl+Return", "Ctrl+Enter"], contexts: ["compose", "composeRecipients"],
+    group: "Writing", label: "Send", hint: { compose: "send", composeRecipients: "send" } },
   { id: "saveEvent", keys: ["Return", "Enter", "Ctrl+Return", "Ctrl+Enter"], contexts: ["eventCompose", "eventDescription"],
     sequenceContexts: { Return: ["eventCompose"], Enter: ["eventCompose"] }, hintKey: "Ctrl+Enter",
     group: "Calendar editor", label: "Save and close the event", hint: { eventCompose: "save", eventDescription: "save" } },
+  { id: "recipientNext", keys: ["Down"], contexts: ["composeRecipients"], group: "Writing", label: "Next recipient suggestion" },
+  { id: "recipientPrevious", keys: ["Up"], contexts: ["composeRecipients"], group: "Writing", label: "Previous recipient suggestion" },
   { id: "guestNext", keys: ["Down"], contexts: ["eventGuests"], group: "Calendar editor", label: "Next guest suggestion" },
   { id: "guestPrevious", keys: ["Up"], contexts: ["eventGuests"], group: "Calendar editor", label: "Previous guest suggestion" },
   { id: "guestChoose", keys: ["Return", "Enter"], contexts: ["eventGuests"], group: "Calendar editor", label: "Choose guest suggestion" },
@@ -143,7 +156,7 @@ export const BINDINGS: readonly Binding[] = [
     keys: ["Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+6", "Alt+7", "Alt+8", "Alt+9", "Alt+0"],
     contexts: ["list", "reader", "calendar"], group: "Going", label: "Go to that email account", display: "Alt+1…0" },
   { id: "switchAccount", keys: ["Alt+A"], contexts: MAIL, group: "Going", label: "Switch account" },
-  { id: "askAgent", keys: ["Alt+G"], contexts: ["list", "reader", "compose"],
+  { id: "askAgent", keys: ["Alt+G"], contexts: ["list", "reader", "compose", "composeRecipients"],
     group: "Acting", label: "Ask AI about the message or draft" },
   { id: "assistantSend", keys: ["Return", "Enter", "Ctrl+Return", "Ctrl+Enter"], contexts: ["assistant", "assistantCommands"],
     sequenceContexts: { Return: ["assistant"], Enter: ["assistant"] }, group: "AI", label: "Send the AI message" },
@@ -181,6 +194,8 @@ export interface ContextState {
   guestSuggestions?: boolean;
   eventDescriptionFocused?: boolean;
   composing?: boolean;
+  /** A recipient line in compose lists contact matches. */
+  recipientSuggestions?: boolean;
   searchFocused?: boolean;
   calendarVisible?: boolean;
   currentView?: string;
@@ -197,7 +212,7 @@ export function contextFor(state: ContextState | null | undefined): KeyContext {
   if (value.eventComposing) {
     return value.guestSuggestions ? "eventGuests" : value.eventDescriptionFocused ? "eventDescription" : "eventCompose";
   }
-  if (value.composing) return "compose";
+  if (value.composing) return value.recipientSuggestions ? "composeRecipients" : "compose";
   if (value.searchFocused) return "search";
   if (value.calendarVisible) return "calendar";
   if (value.currentView === "reader") return "reader";

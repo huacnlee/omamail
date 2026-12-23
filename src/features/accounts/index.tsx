@@ -16,6 +16,7 @@ import * as AccountCache from "../../mail/accounts-cache";
 import { accountsStore } from "../../mail/accounts-store";
 import * as Registry from "../../mail/providers/registry";
 import { Button, confirm, cx, PickerRow, RADIUS, TEXT } from "../../ui";
+import { invalidateServerIdentities } from "../compose/store";
 import { settings } from "../settings/store";
 import type { SetupContext } from "./context";
 import { forgetBeforeRemoval } from "./flows";
@@ -162,9 +163,17 @@ function SetupForm() {
       const id = untracked(() => account()?.id) || Accounts.accountId(untracked(() => savedEmail()), provider);
       if (!id) return;
       // A sign-in from this page clears the session's last error; a sign-out ends its check.
-      app.setAccountStatus(id, signedIn ? { signedIn: true, error: "" } : { signedIn: false, busy: false });
+      batch(() => {
+        app.setAccountStatus(id, signedIn ? { signedIn: true, error: "" } : { signedIn: false, busy: false });
+        if (provider === "gmail" || provider === "jmap") invalidateServerIdentities(id, signedIn);
+      });
       // Signed out, its cached mail is not painted again (Qt's cacheStore.clear()).
       if (!signedIn) AccountCache.forget(id);
+    },
+    refusal() {
+      const id = account()?.id;
+      const status = id ? app.accounts().find((a) => a.id === id) : undefined;
+      return status && status.signedIn === false ? String(status.error ?? "") : "";
     },
     async remove() {
       const request = Accounts.removalRequest(accountsStore.list(), index());

@@ -25,6 +25,7 @@ let rpc: ComposeRpc = { call: backendCall, on: backendOn };
 /** Replaces the backend compose talks to (fixtures and previews only). */
 export function setComposeRpc(next: ComposeRpc) {
   rpc = next;
+  discoveredAliases.clear();
 }
 
 /** The backend compose talks to now. */
@@ -62,11 +63,13 @@ export interface ComposeHost {
   ownAddressFor(accountId: string): string;
   /** The addresses it may send as. */
   aliasesFor(accountId: string): Alias[];
+  /** The addresses the server last listed (Gmail send-as, JMAP identities), without locally saved fallbacks. */
+  serverAliasesFor?(accountId: string): Alias[];
   signatureFor(accountId: string): Signature;
-  /** Every From row across signed-in mailboxes (`account.identities`). */
-  identities(): Promise<SendIdentity[]>;
-  /** Saves a `message.compose` payload as the provider's draft. */
-  saveDraft(accountId: string, payload: Record<string, any>): Promise<any>;
+  /** Every From row, optionally for one mailbox or excluding one mailbox. */
+  identities(accountId?: string, excludeAccountId?: string): Promise<SendIdentity[]>;
+  /** Save the composed MIME. A reply names the original message in this mailbox. */
+  saveDraft(accountId: string, payload: Record<string, any>, replyMessageId?: string): Promise<any>;
   /** The base64 bytes of an original's part. */
   attachment(accountId: string, messageId: string, attachmentId: string): Promise<string>;
   /** An original, read for a reply or forward the caller did not hand over. */
@@ -88,6 +91,55 @@ interface RegistryAccount {
 
 let registry: RegistryAccount[] = [];
 let loaded: Promise<void> | null = null;
+const serverAliasesTtlMs = 5 * 60 * 1000;
+const discoveredAliases = new Map<string, { aliases?: Alias[]; expiresAt: number; request?: Promise<void> }>();
+
+/** Discard both the aliases and any lookup started before a mailbox change. */
+export function forgetServerAliases(accountId: string): void {
+  discoveredAliases.delete(accountId);
+}
+
+/** Whether the server lists the addresses a mailbox may send as: Gmail's send-as addresses, JMAP's identities. */
+function listsSendAs(provider: string): boolean {
+  const client = clientFor(provider);
+  return client === "gmail" || client === "jmap";
+}
+
+async function refreshServerAliases(accountId: string, provider: string): Promise<void> {
+  let cached = discoveredAliases.get(accountId);
+  if (!cached) {
+    cached = { expiresAt: 0 };
+    discoveredAliases.set(accountId, cached);
+  }
+  if (cached.expiresAt > Date.now()) return;
+  if (!cached.request) {
+    const entry = cached;
+    const jmap = clientFor(provider) === "jmap";
+    entry.request = call<any>(jmap ? "jmap.sendAs" : "gmail.sendAs", { accountId })
+      // JMAP answers with the session state beside the identities.
+      .then((reply) => (jmap ? reply?.data : reply))
+      .then((rows) => {
+        if (!Array.isArray(rows)) return;
+        const aliases = rows.filter((row): row is Alias => {
+          if (!row || typeof row !== "object") return false;
+          const item = row as Alias;
+          // A JMAP identity for `*@domain` covers any address there; the server
+          // accepts only a From that matches an identity exactly, so it is no From of its own.
+          return typeof item.email === "string" && item.email.includes("@") && !item.email.startsWith("*@") && !/[\r\n\0]/.test(item.email);
+        });
+        if (aliases.length === 0) return;
+        entry.aliases = aliases;
+        entry.expiresAt = Date.now() + serverAliasesTtlMs;
+      })
+      .catch(() => {
+        // Keep the last successful aliases if the server is temporarily unavailable.
+      })
+      .finally(() => {
+        entry.request = undefined;
+      });
+  }
+  await cached.request;
+}
 
 /** Reads the saved accounts (signatures, names) once; `refresh` reads again. */
 export function loadRegistry(refresh = false): Promise<void> {
@@ -119,12 +171,16 @@ export function clientFor(provider: string): "gmail" | "imap" | "jmap" | "m365" 
 }
 
 /** The parameters a provider's draft save takes, from a composed payload (providers/*Client.qml). */
-export function draftRequest(provider: string, payload: Record<string, any>): { method: string; params: Record<string, unknown> } {
+export function draftRequest(provider: string, payload: Record<string, any>, replyMessageId = ""): { method: string; params: Record<string, unknown> } {
   const source = payload || {};
   switch (clientFor(provider)) {
     case "imap":
       return { method: "imap.saveDraft", params: { raw: str(source.raw), draftId: str(source.draftId) } };
     case "m365":
+      // An existing draft still needs the replacement path that retires its old copy.
+      if (replyMessageId && !source.draftId) {
+        return { method: "m365.createReply", params: { id: replyMessageId, raw: str(source.raw) } };
+      }
       return { method: "m365.saveDraft", params: { raw: str(source.raw), draftId: str(source.draftId) } };
     case "jmap":
       return { method: "jmap.saveDraft", params: { ...source } };
@@ -157,11 +213,14 @@ export function attachmentRequest(provider: string, messageId: string, attachmen
   return { method: `${client}.attachment`, params: { messageId: str(messageId), attachmentId: str(attachmentId) } };
 }
 
-let accountsSource: () => { id: string; email: string; provider: string; label: string }[] = () => [];
+let accountsSource: () => { id: string; email: string; provider: string; label: string; signedIn?: boolean }[] = () => [];
 
 /** The app's account list, for the default host (set by the compose store). */
-export function setAccountsSource(read: typeof accountsSource) {
+export function setAccountsSource(read: typeof accountsSource): typeof accountsSource {
+  const previous = accountsSource;
   accountsSource = read;
+  discoveredAliases.clear();
+  return previous;
 }
 
 function account(accountId: string) {
@@ -175,7 +234,12 @@ export const defaultHost: ComposeHost = {
   ownAddressFor(accountId) {
     return str(account(accountId)?.email ?? entry(accountId)?.email);
   },
+  serverAliasesFor(accountId) {
+    return discoveredAliases.get(accountId)?.aliases ?? [];
+  },
   aliasesFor(accountId) {
+    const live = this.serverAliasesFor?.(accountId);
+    if (live?.length) return live;
     const saved = entry(accountId);
     const listed = Array.isArray(saved?.aliases) ? (saved!.aliases as Alias[]) : [];
     const own = this.ownAddressFor(accountId);
@@ -193,21 +257,26 @@ export const defaultHost: ComposeHost = {
     const saved = entry(accountId);
     return { text: str(saved?.signature), html: str(saved?.signatureHtml) };
   },
-  async identities() {
+  async identities(accountId?: string, excludeAccountId?: string) {
     await loadRegistry();
-    const mailboxes = accountsSource().map((a) => ({
-      id: a.id,
-      email: a.email,
-      label: a.label,
-      ready: true,
-      canSend: true,
-      aliases: this.aliasesFor(a.id),
+    const accounts = accountsSource().filter((a) => (!accountId || a.id === accountId) && a.id !== excludeAccountId);
+    const mailboxes = await Promise.all(accounts.map(async (a) => {
+      // A signed-out mailbox is not asked: its server session can outlive the sign-out.
+      if (listsSendAs(a.provider) && a.signedIn !== false) await refreshServerAliases(a.id, a.provider);
+      return {
+        id: a.id,
+        email: a.email,
+        label: a.label,
+        ready: true,
+        canSend: true,
+        aliases: this.aliasesFor(a.id),
+      };
     }));
     const result = await call<{ identities?: SendIdentity[] }>("account.identities", { mailboxes });
     return Array.isArray(result?.identities) ? result.identities : [];
   },
-  saveDraft(accountId, payload) {
-    const { method, params } = draftRequest(this.providerFor(accountId), payload);
+  saveDraft(accountId, payload, replyMessageId) {
+    const { method, params } = draftRequest(this.providerFor(accountId), payload, replyMessageId);
     return call(method, { ...params, accountId });
   },
   async attachment(accountId, messageId, attachmentId) {

@@ -1,17 +1,20 @@
 //! Native action planning and submission. Mutations are never retried.
-use super::read::{Mailboxes, mailboxes, message_id, resolve};
+use super::read::{Mailboxes, archive_folder, mailboxes, resolve};
 use super::*;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE_NO_PAD};
 use std::collections::BTreeMap;
-fn ids(p: &Value) -> Result<BTreeMap<String, Vec<u32>>> {
+fn ids(p: &Value) -> Result<BTreeMap<(String, u32), Vec<u32>>> {
     let entries = p["ids"].as_array().ok_or("invalid_params")?;
     if entries.len() > 500 {
         return Err("invalid_params");
     }
-    let mut groups: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+    let mut groups: BTreeMap<(String, u32), Vec<u32>> = BTreeMap::new();
     for id in entries {
-        let (uid, folder) = message_id(id.as_str().ok_or("invalid_params")?)?;
-        groups.entry(folder).or_default().push(uid);
+        let id = message_id(id.as_str().ok_or("invalid_params")?)?;
+        groups
+            .entry((id.folder.to_owned(), id.validity))
+            .or_default()
+            .push(id.uid);
     }
     Ok(groups)
 }
@@ -27,10 +30,14 @@ fn strings(p: &Value, key: &str) -> Result<Vec<String>> {
         })
         .collect()
 }
+/// `from_inbox` says every message comes from INBOX: only then may Gmail's
+/// All Mail stand in for Archive, since moving out of a label there removes
+/// that label rather than Inbox.
 fn plan(
     method: &str,
     p: &Value,
     boxes: &Mailboxes,
+    from_inbox: bool,
 ) -> Result<(Vec<String>, Vec<String>, Option<String>)> {
     if method == "imap.trash" {
         return Ok((vec![], vec![], Some(resolve(boxes, "\\Trash")?)));
@@ -66,7 +73,7 @@ fn plan(
             quote(&target)?;
             target
         } else {
-            resolve(boxes, "\\Archive")?
+            archive_folder(boxes, from_inbox)?
         });
     }
     if target.is_none() {
@@ -224,7 +231,13 @@ pub(super) fn validate(method: &str, p: &Value) -> Result<()> {
             {
                 let id = value.as_str().ok_or("invalid_params")?;
                 if !id.is_empty() {
-                    message_id(id)?;
+                    // A legacy draft may be saved as a new copy. Its old UID
+                    // is never used for cleanup.
+                    if let Err(error) = message_id(id)
+                        && error != "imap_message_expired"
+                    {
+                        return Err(error);
+                    }
                 }
             }
             if method == "imap.send" {
@@ -236,30 +249,23 @@ pub(super) fn validate(method: &str, p: &Value) -> Result<()> {
     }
     Ok(())
 }
-pub(super) async fn call(
-    method: &str,
-    p: &Value,
-    sent: &std::sync::atomic::AtomicBool,
-) -> Result<Value> {
-    call_planned(method, p, sent, None, None).await
+pub(super) async fn call(method: &str, p: &Value, phase: &mut SendPhase) -> Result<Value> {
+    call_planned(method, p, phase, None, None).await
 }
 pub(super) async fn call_planned(
     method: &str,
     p: &Value,
-    sent: &std::sync::atomic::AtomicBool,
+    phase: &mut SendPhase,
     planned: Option<&Mailboxes>,
-    mut completed_folders: Option<&mut Vec<String>>,
+    mut completed_folders: Option<&mut Vec<(String, u32)>>,
 ) -> Result<Value> {
     if method == "imap.send" {
         let body = raw(p)?;
         if p["oauth"] == true && p["settings"]["send"] == "graph" {
-            let result = crate::auth::Session::default()
-                .call(
-                    "outlook.graphSend",
-                    &json!({"accountId":p["accountId"],"raw":p["raw"]}),
-                )
-                .await?;
-            sent.store(true, std::sync::atomic::Ordering::SeqCst);
+            let result =
+                crate::auth::graph_send(&json!({"accountId":p["accountId"],"raw":p["raw"]}), phase)
+                    .await?;
+            *phase = SendPhase::Accepted;
             return Ok(result);
         }
         let (from, recipients) = envelope(&body, string(&p["settings"], "username")?)?;
@@ -267,8 +273,8 @@ pub(super) async fn call_planned(
         submit["from"] = json!(from);
         submit["recipients"] = json!(recipients);
         submit["body"] = json!(STANDARD.encode(without_bcc(&body)));
-        super::send(&submit).await?;
-        sent.store(true, std::sync::atomic::Ordering::SeqCst);
+        super::send(&submit, phase).await?;
+        *phase = SendPhase::Accepted;
         let copy = async {
             let (mut w, key) = acquire(p).await?;
             let boxes = mailboxes(&mut w, p).await?;
@@ -332,10 +338,30 @@ pub(super) async fn call_planned(
             Some(boxes) => boxes.clone(),
             None => mailboxes(&mut w, p).await?,
         };
+        let supports = |name| {
+            boxes
+                .capabilities
+                .iter()
+                .any(|v| v.eq_ignore_ascii_case(name))
+        };
+        let can_expunge = supports("UIDPLUS") || supports("IMAP4rev2");
         if let Some(groups) = groups {
-            let (add, remove, destination) = plan(method, p, &boxes)?;
-            for (folder, uids) in groups {
-                command(&mut w, &format!("SELECT {}", quote(&folder)?)).await?;
+            let from_inbox = groups
+                .keys()
+                .all(|(folder, _)| folder.eq_ignore_ascii_case("INBOX"));
+            let (add, remove, destination) = plan(method, p, &boxes, from_inbox)?;
+            let can_move = supports("MOVE") || supports("IMAP4rev2");
+            // Refuse the whole plan before changing flags or copying any group.
+            if !can_move
+                && !can_expunge
+                && destination
+                    .as_ref()
+                    .is_some_and(|target| groups.keys().any(|(folder, _)| folder != target))
+            {
+                return Err("imap_command_failed");
+            }
+            for ((folder, validity), uids) in groups {
+                select_current(&mut w, &folder, validity).await?;
                 let set = uids
                     .iter()
                     .map(u32::to_string)
@@ -353,11 +379,7 @@ pub(super) async fn call_planned(
                 if let Some(target) = &destination
                     && target != &folder
                 {
-                    if boxes
-                        .capabilities
-                        .iter()
-                        .any(|v| v.eq_ignore_ascii_case("MOVE"))
-                    {
+                    if can_move {
                         command(&mut w, &format!("UID MOVE {set} {}", quote(target)?)).await?;
                     } else {
                         command(&mut w, &format!("UID COPY {set} {}", quote(target)?)).await?;
@@ -373,7 +395,7 @@ pub(super) async fn call_planned(
                 // outside this future so later errors and deadline cancellation
                 // cannot discard earlier successes or invite their retry.
                 if let Some(completed) = completed_folders.as_mut() {
-                    completed.push(folder);
+                    completed.push((folder, validity));
                 }
             }
             json!({})
@@ -381,19 +403,24 @@ pub(super) async fn call_planned(
             let folder = resolve(&boxes, "\\Drafts")?;
             append(&mut w, &folder, &body, "\\Draft").await?;
             let warning = if let Some(id) = p["draftId"].as_str().filter(|id| !id.is_empty()) {
-                if let Ok((uid, previous_folder)) = message_id(id)
-                    && previous_folder == folder
+                if let Ok(previous) = message_id(id)
+                    && previous.folder == folder
                 {
                     let cleanup = async {
-                        command(&mut w, &format!("SELECT {}", quote(&folder)?)).await?;
-                        delete_uid(&mut w, uid).await
+                        if !can_expunge {
+                            return Err("imap_command_failed");
+                        }
+                        select_current(&mut w, &folder, previous.validity).await?;
+                        delete_uid(&mut w, previous.uid).await
                     }
                     .await;
-                    if cleanup.is_ok() {
-                        ""
-                    } else {
-                        "The updated draft was saved, but the old copy could not be removed"
+                    if cleanup.is_err() {
+                        // A failed command can leave unread replies on this wire.
+                        return Ok(
+                            json!({"saved":true,"warning":"The updated draft was saved, but the old copy could not be removed"}),
+                        );
                     }
+                    ""
                 } else {
                     "The updated draft was saved, but the old copy could not be identified"
                 }
@@ -401,9 +428,12 @@ pub(super) async fn call_planned(
                 ""
             };
             json!({"saved":true,"warning":warning})
-        } else if let Some((uid, folder)) = deleting {
-            command(&mut w, &format!("SELECT {}", quote(&folder)?)).await?;
-            delete_uid(&mut w, uid).await?;
+        } else if let Some(id) = deleting {
+            if !can_expunge {
+                return Err("imap_command_failed");
+            }
+            select_current(&mut w, id.folder, id.validity).await?;
+            delete_uid(&mut w, id.uid).await?;
             json!({})
         } else {
             return Err("method_not_found");
