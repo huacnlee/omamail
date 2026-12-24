@@ -191,6 +191,36 @@ test("relative times read like the Qt list", () => {
   expect(m.relativeTime(new Date(2024, 2, 4), now)).toBe("Mar 4, 2024");
 });
 
+test("mail clocks use the requested hour cycle without changing relative dates", () => {
+  const now = new Date(2026, 10, 27, 18, 0);
+  for (const [hour, expected] of [[0, "12:02 AM"], [9, "9:02 AM"], [12, "12:02 PM"], [16, "4:02 PM"]] as const) {
+    const date = new Date(2026, 10, 27, hour, 2);
+    expect(m.relativeTime(date, now, "h12")).toBe(expected);
+    expect(m.fullTime(date, "h12")).toBe("Nov 27, 2026 " + expected);
+  }
+  expect(m.relativeTime(new Date(2026, 10, 27, 16, 2), now, "h23")).toBe("16:02");
+  for (const cycle of ["h12", "h23"] as const) {
+    expect(m.relativeTime(new Date(2026, 10, 27, 17, 59, 30), now, cycle)).toBe("now");
+    expect(m.relativeTime(new Date(2026, 10, 27, 17, 55), now, cycle)).toBe("5m");
+    expect(m.relativeTime(new Date(2026, 10, 26, 9, 5), now, cycle)).toBe("Thu");
+    expect(m.relativeTime(new Date(2026, 2, 4), now, cycle)).toBe("Mar 4");
+    expect(m.relativeTime(new Date(2024, 2, 4), now, cycle)).toBe("Mar 4, 2024");
+    expect(m.relativeTime(null, now, cycle)).toBe("");
+    expect(m.fullTime(new Date(NaN), cycle)).toBe("");
+  }
+});
+
+test("a row's clock follows the hour cycle and the summary keeps its own", () => {
+  const dateMs = new Date(2026, 10, 27, 16, 2).getTime();
+  const summary = m.hydrateSummary({ id: "m1", dateMs }, new Date(2026, 10, 27, 18, 0));
+  expect(m.rowTime(summary, "h12")).toBe("4:02 PM");
+  expect(m.rowTime(summary, "h23")).toBe("16:02");
+  expect(summary.time).toBe("16:02");
+  for (const time of ["", "now", "5m", "Thu", "Mar 4", "Mar 4, 2024"]) {
+    expect(m.rowTime({ ...summary, time }, "h12")).toBe(time);
+  }
+});
+
 test("rows after an action read as the action left them", () => {
   const r = row({ id: "a", unread: true, labelIds: ["INBOX", "UNREAD"], inInbox: true });
   const read = m.rowAfterAction(r, "markRead");

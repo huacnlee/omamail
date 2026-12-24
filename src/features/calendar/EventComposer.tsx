@@ -12,7 +12,8 @@ import {
 import { composer, registerComposerKeys } from "./service";
 import { narrow } from "./layout";
 import { originalRange } from "./parts";
-import { localTimeZone } from "./time";
+import { localTimeZone, localeHourCycle } from "./time";
+import { TimeField } from "./TimeField";
 import type { ReminderMode } from "./composer";
 
 
@@ -73,6 +74,8 @@ function ComposerForm() {
   const source = () => composer.chosenSource();
   const allDay = () => composer.allDay.get();
   const range = () => composer.dateRange();
+  const rangeError = () => localeHourCycle() === "h12"
+    ? range().error.replace("(HH:mm)", "(h:mm AM/PM or HH:mm)") : range().error;
   const others = () => { composer.setGuestsFocused(false); composer.setDescriptionFocused(false); };
 
   return (
@@ -135,15 +138,13 @@ function ComposerForm() {
             />
           </View>
           <If when={!allDay()}>
-            <View class={cx(sizedBox("w-[68px]", "w", 68), "shrink-0")}>
-              <Input testID="event-start-time-field" placeholder="Start" autoCorrect={false} accessibilityLabel="Start time"
-                value={composer.start.get()} onChange={(e) => { others(); composer.editStart(composer.date.get(), e.value); }} />
-            </View>
+            <TimeField testID="event-start-time-field" placeholder="Start" accessibilityLabel="Start time"
+              value={composer.start.get()} onChange={(value) => { others(); composer.editStart(composer.date.get(), value); }} />
           </If>
         </View>
       </Field>
 
-      <Field label={allDay() ? "Last day" : "Ends"} error={range().ok ? null : range().error}>
+      <Field label={allDay() ? "Last day" : "Ends"} error={range().ok ? null : rangeError()}>
         <View class="flex-row gap-2">
           <View class="flex-1 min-w-0">
             <DatePicker
@@ -154,10 +155,8 @@ function ComposerForm() {
             />
           </View>
           <If when={!allDay()}>
-            <View class={cx(sizedBox("w-[68px]", "w", 68), "shrink-0")}>
-              <Input testID="event-end-time-field" placeholder="End" autoCorrect={false} accessibilityLabel="End time" invalid={!range().ok}
-                value={composer.end.get()} onChange={(e) => { others(); composer.end.set(e.value); }} />
-            </View>
+            <TimeField testID="event-end-time-field" placeholder="End" accessibilityLabel="End time" invalid={!range().ok}
+              value={composer.end.get()} onChange={(value) => { others(); composer.end.set(value); }} />
           </If>
         </View>
       </Field>

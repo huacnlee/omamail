@@ -31,7 +31,7 @@ export function zoneSuffix(event: CalendarEvent | null): string {
 export function originalRange(event: CalendarEvent | null): string {
   if (!event || !zoneSuffix(event)) return "";
   const label = (time: CalendarEvent["start"]) =>
-    dayOf(time.ms, true) + " · " + clockOf(time.ms, true) + (time.resolved ? " UTC" : " (" + time.tzid + ")");
+    dayOf(time.ms, true) + " · " + clockOf(time.ms, true, localeHourCycle()) + (time.resolved ? " UTC" : " (" + time.tzid + ")");
   return label(event.start) + (event.end ? " – " + label(event.end) : "");
 }
 

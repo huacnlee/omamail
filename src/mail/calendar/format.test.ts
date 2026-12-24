@@ -3,7 +3,7 @@
 import { test } from "nsh/test";
 import { assert } from "./testing";
 import * as calendar from "./calendar";
-import { formatDate } from "./format";
+import { formatDate, formatTime } from "./format";
 
 function at(hour: number, minute = 0, day = 1): number {
   return new Date(2026, 9, day, hour, minute).getTime();
@@ -34,4 +34,13 @@ test("date labels keep the Qt patterns", () => {
       + calendar.dateTimeLabel(at(16, 30, 2), "ddd d MMM", cycle, ", "), "Thu 1 Oct, " + start + " – Fri 2 Oct, " + end);
   }
   assert.strictEqual(formatDate(new Date(2026, 9, 1), "dddd, d MMMM yyyy"), "Thursday, 1 October 2026");
+});
+
+test("unresolved wall clocks use UTC fields without changing the instant", () => {
+  const date = new Date(Date.UTC(2026, 9, 1, 15, 5));
+  const original = date.getTime();
+  assert.strictEqual(formatTime(date, "h12", true), "3:05 PM");
+  assert.strictEqual(formatTime(date, "h23", true), "15:05");
+  assert.strictEqual(formatTime(new Date(NaN), "h12", true), "");
+  assert.strictEqual(date.getTime(), original);
 });

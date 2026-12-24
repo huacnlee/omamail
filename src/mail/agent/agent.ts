@@ -2,6 +2,7 @@
 // Port of ui/agent/Agent.js. Job parsing, ownership, attention, history and
 // payload construction live in Rust (`agent.jobsProjection`); this module
 // only reads what Rust returned.
+import type { HourCycle } from "../calendar/format";
 
 /** A job as `agent.jobsList` lists it. Fields the UI reads; Rust owns the rest. */
 export interface AgentJob {
@@ -204,9 +205,9 @@ export function workingText(job: AgentJob | null | undefined, now: number, prepa
 }
 
 /** A history row's pieces: when it started (local time) and what it asked. */
-export function historyParts(job: AgentJob): { time: string; title: string } {
+export function historyParts(job: AgentJob, cycle: HourCycle): { time: string; title: string } {
   return {
-    time: new Date(Number(job.created || 0) * 1000).toLocaleString(),
+    time: new Date(Number(job.created || 0) * 1000).toLocaleString(undefined, { hourCycle: cycle }),
     title: String(job.requestPreview || job.subject || "Conversation"),
   };
 }
@@ -301,8 +302,8 @@ export function createdOrder(job: AgentJob | null | undefined): number {
   return Number((job && job.createdOrder) || Number((job && job.created) || 0) * 1000000000);
 }
 
-export function historyLabel(job: AgentJob): string {
-  const parts = historyParts(job);
+export function historyLabel(job: AgentJob, cycle: HourCycle): string {
+  const parts = historyParts(job, cycle);
   return parts.time + " · " + parts.title;
 }
 

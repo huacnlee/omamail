@@ -56,9 +56,12 @@ function backend(log: { method: string; params: any }[], resource: Record<string
   };
 }
 
-async function openReader(storage: Record<string, string> = {}, resource: Record<string, unknown> = RESOURCE, answers: Answers = {}, windowJson?: string) {
+async function openReader(storage: Record<string, string> = {}, resource: Record<string, unknown> = RESOURCE, answers: Answers = {}, windowJson?: string, hourCycle: "h12" | "h23" = "h23") {
   const log: { method: string; params: any }[] = [];
-  const app = await open("./testing/ReaderHarness.tsx", { modules: backend(log, resource, answers, windowJson), width: 900, height: 760, platform: "linux", storage });
+  const app = await open("./testing/ReaderHarness.tsx", {
+    modules: backend(log, resource, answers, windowJson), width: 900, height: 760, platform: "linux", storage,
+    localeSettings: { hourCycle },
+  });
   await app.waitFor("text:Quarterly report");
   return { app, log };
 }
@@ -76,6 +79,29 @@ test("a message opens on its reading, header first, with remote pictures blocked
   expect(opened[1].params.options.allowRemoteImages).toBe(false);
   expect(log.some((r) => r.method === "public.image")).toBe(false);
   await app.waitFor("id:notice-blocked-images");
+});
+
+test("the header, an invitation and a found event read on the system's clock, and follow a change", async () => {
+  const at = (hour: number, minute: number) => new Date(2026, 10, 27, hour, minute);
+  const invite = Calendar.invitationFrom(ICS.replace("20261201T100000Z", "20261127T233000").replace("20261201T110000Z", "20261128T001500"), "REQUEST");
+  const look = {
+    id: "job1", kind: "events", state: "done", accountId: "jane@example.com", messageId: "m1",
+    events: [{ title: "Design review", startMs: at(12, 0).getTime(), endMs: at(15, 5).getTime(), notes: "Starts 12:00" }],
+  };
+  // The backend's shape: the date as text beside its own 24-hour label.
+  const summary = { ...RESOURCE.nativeSummary, date: at(16, 2).toISOString(), fullTime: "Nov 27, 2026 16:02" };
+  const { app } = await openReader({ "harness.look": JSON.stringify(look) }, { ...RESOURCE, nativeSummary: summary, cachedInvite: invite }, {}, undefined, "h12");
+  await app.press("text:The agent found an event in this message");
+  await app.waitFor("text:Design review");
+  const shown = (text: string) => app.texts().some((line) => line.includes(text));
+  expect(shown("Nov 27, 2026 4:02 PM")).toBe(true);
+  expect(shown("Fri, Nov 27, 2026 · 11:30 PM – Sat, Nov 28, 2026 12:15 AM")).toBe(true);
+  expect(shown("12:00 PM–3:05 PM")).toBe(true);
+  expect(shown("Starts 12:00")).toBe(true);
+  await app.setLocaleSettings({ hourCycle: "h23" });
+  expect(shown("Nov 27, 2026 16:02")).toBe(true);
+  expect(shown("Fri, Nov 27, 2026 · 23:30 – Sat, Nov 28, 2026 00:15")).toBe(true);
+  expect(shown("12:00–15:05")).toBe(true);
 });
 
 test("the recipients fold into one line until asked, and the choice is remembered", async () => {
