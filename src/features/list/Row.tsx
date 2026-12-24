@@ -49,7 +49,7 @@ export function MessageRow(props: MessageRowProps) {
   const id = () => props.item().id;
   const touch = touchUI();
   const row = () => props.item();
-  const time = () => M.displayClock(row().time, row().date, localeHourCycle());
+  const time = () => M.rowTime(row(), localeHourCycle());
   const selected = () => app.selectedId() === id() && app.readerOpen();
   // A touch layout draws the cursor only while a hardware keyboard drives the
   // list: after a tap, Back from the reader leaves the cursor on the message

@@ -661,27 +661,10 @@ export function fullTime(date: Date | null, cycle: HourCycle = "h23"): string {
     + " " + formatTime(date, cycle);
 }
 
-const CLOCK_LABEL = /^(?:(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ([1-9]|[12]\d|3[01]), (\d{4}) )?([01]\d|2[0-3]):([0-5]\d)$/;
-
-/** Localize only the canonical clock labels the backend/cache supplies.
- * Relative dates and unknown text stay verbatim; the summary stays suitable
- * for caching and quoted replies. A source timestamp wins over a stale label. */
-export function displayClock(label: string, date: Date | null | undefined, cycle: HourCycle): string {
-  const match = CLOCK_LABEL.exec(label);
-  if (!match || match[0] !== label) return label;
-  // Validate a cached date without parsing a host-dependent date string.
-  // UTC access also keeps fallback wall-clock fields out of DST conversion.
-  const wall = new Date(0);
-  if (match[1]) {
-    const month = MONTHS.indexOf(match[1]);
-    wall.setUTCFullYear(Number(match[3]), month, Number(match[2]));
-    if (wall.getUTCMonth() !== month || wall.getUTCDate() !== Number(match[2])) return label;
-  }
-  wall.setUTCHours(Number(match[4]), Number(match[5]), 0, 0);
-  if (date instanceof Date && isFinite(date.getTime())) {
-    return match[1] ? fullTime(date, cycle) : formatTime(date, cycle);
-  }
-  return label.slice(0, -5) + formatTime(wall, cycle, true);
+/** A row's time on the reader's clock. The summary keeps "16:02", which is
+ * what the cache and quoted replies hold; 5m, Tue and Mar 4 have no clock. */
+export function rowTime(row: Summary, cycle: HourCycle): string {
+  return row.date && /^\d\d:\d\d$/.test(row.time) ? formatTime(row.date, cycle) : row.time;
 }
 
 /** A summary from the backend, with its date made a Date and its time read. */

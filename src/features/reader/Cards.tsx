@@ -77,7 +77,7 @@ export function InviteCard(props: InviteCardProps) {
     <Titled testID="eventCard" role="group" title={String(Calendar.headline(props.invite) || "Event")} bodyClass={BODY}>
       <Text testID="invite-title" class={TEXT.title}>{String(props.invite.summary || "(no title)")}</Text>
       <If when={when() !== ""}>
-        <Text testID="invite-when" class={TEXT.body}>{when()}</Text>
+        <Text class={TEXT.body}>{when()}</Text>
       </If>
       <If when={String(props.invite.recurrence || "") !== ""}>
         <Text class={TEXT.caption}>{String(props.invite.recurrence || "")}</Text>
@@ -199,7 +199,7 @@ export function SuggestionsCard(props: SuggestionsCardProps) {
             {(item) => (
               <View class="gap-0.5">
                 <Text class={TEXT.title}>{item().title}</Text>
-                <Text testID={"suggestion-when-" + item().key} class={TEXT.body}>{suggestionWhen(item(), Date.now(), localeHourCycle())}</Text>
+                <Text class={TEXT.body}>{suggestionWhen(item(), Date.now(), localeHourCycle())}</Text>
                 <If when={item().location !== ""}>
                   <Line icon="location" text={item().location} />
                 </If>
@@ -245,7 +245,7 @@ export function ThreadDraftsCard(props: ThreadDraftsCardProps) {
                 onPress={() => props.onContinue(draft().id)}
               />
               <If when={draft().date !== null}>
-                <Text class={TEXT.caption}>{"Saved " + relativeTime(draft().date, new Date())}</Text>
+                <Text class={TEXT.caption}>{"Saved " + relativeTime(draft().date, new Date(), localeHourCycle())}</Text>
               </If>
             </View>
           </View>

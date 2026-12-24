@@ -210,36 +210,15 @@ test("mail clocks use the requested hour cycle without changing relative dates",
   }
 });
 
-test("display clocks preserve summaries, relative labels and unknown text", () => {
-  const date = new Date(2026, 10, 27, 16, 2);
-  const summary = row({ date, dateMs: date.getTime(), time: "09:30", fullTime: "Nov 26, 2026 09:30" });
-  const before = JSON.stringify(summary);
-  // The actual timestamp wins over an older cached clock. Only the view's
-  // result changes: cache serialization and quoted mail keep their originals.
-  expect(m.displayClock(summary.time, summary.date, "h12")).toBe("4:02 PM");
-  expect(m.displayClock(String(summary.fullTime), summary.date, "h12")).toBe("Nov 27, 2026 4:02 PM");
-  expect(m.displayClock(summary.time, summary.date, "h23")).toBe("16:02");
-  expect(JSON.stringify(summary)).toBe(before);
-  for (const label of ["", "now", "5m", "Thu", "Mar 4", "Mar 4, 2024", "yesterday at 16:02", "16:02\n", "24:00", "16:60", "16:02:30", "Feb 30, 2026 16:02", "<b>16:02</b>"]) {
-    expect(m.displayClock(label, date, "h12")).toBe(label);
-  }
-  // Older summaries without a timestamp still have an unambiguous clock;
-  // no date parsing or host-timezone conversion is needed for that fallback.
-  expect(m.displayClock("09:05", null, "h12")).toBe("9:05 AM");
-  expect(m.displayClock("Nov 27, 2026 00:05", new Date(NaN), "h12")).toBe("Nov 27, 2026 12:05 AM");
-});
-
-test("hydration keeps canonical clock strings even when views use a 12-hour cycle", () => {
+test("a row's clock follows the hour cycle and the summary keeps its own", () => {
   const dateMs = new Date(2026, 10, 27, 16, 2).getTime();
-  const raw = { id: "m1", dateMs, fullTime: "Nov 27, 2026 16:02" };
-  const before = JSON.stringify(raw);
-  const summary = m.hydrateSummary(raw, new Date(2026, 10, 27, 18, 0));
-  expect(m.displayClock(summary.time, summary.date, "h12")).toBe("4:02 PM");
+  const summary = m.hydrateSummary({ id: "m1", dateMs }, new Date(2026, 10, 27, 18, 0));
+  expect(m.rowTime(summary, "h12")).toBe("4:02 PM");
+  expect(m.rowTime(summary, "h23")).toBe("16:02");
   expect(summary.time).toBe("16:02");
-  expect(summary.fullTime).toBe("Nov 27, 2026 16:02");
-  expect(summary.dateMs).toBe(dateMs);
-  expect(summary.date?.getTime()).toBe(dateMs);
-  expect(JSON.stringify(raw)).toBe(before);
+  for (const time of ["", "now", "5m", "Thu", "Mar 4", "Mar 4, 2024"]) {
+    expect(m.rowTime({ ...summary, time }, "h12")).toBe(time);
+  }
 });
 
 test("rows after an action read as the action left them", () => {

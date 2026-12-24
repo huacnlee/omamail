@@ -205,9 +205,9 @@ export function workingText(job: AgentJob | null | undefined, now: number, prepa
 }
 
 /** A history row's pieces: when it started (local time) and what it asked. */
-export function historyParts(job: AgentJob, cycle?: HourCycle): { time: string; title: string } {
+export function historyParts(job: AgentJob, cycle: HourCycle): { time: string; title: string } {
   return {
-    time: new Date(Number(job.created || 0) * 1000).toLocaleString(undefined, cycle ? { hourCycle: cycle } : undefined),
+    time: new Date(Number(job.created || 0) * 1000).toLocaleString(undefined, { hourCycle: cycle }),
     title: String(job.requestPreview || job.subject || "Conversation"),
   };
 }
@@ -302,7 +302,7 @@ export function createdOrder(job: AgentJob | null | undefined): number {
   return Number((job && job.createdOrder) || Number((job && job.created) || 0) * 1000000000);
 }
 
-export function historyLabel(job: AgentJob, cycle?: HourCycle): string {
+export function historyLabel(job: AgentJob, cycle: HourCycle): string {
   const parts = historyParts(job, cycle);
   return parts.time + " · " + parts.title;
 }

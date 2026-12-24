@@ -771,7 +771,7 @@ test("invitation clocks follow the requested hour cycle without changing their s
   assert.strictEqual(calendar.formatWhen(overnight, "h23"), "Thu, Oct 22, 2026 · 23:30 – Fri, Oct 23, 2026 00:15");
 });
 
-test("an unresolved invitation keeps its named-zone wall clock and raw ICS in a non-UTC host zone", () => {
+test("an unresolved invitation keeps its named-zone wall clock and raw ICS", () => {
   const source = [
     "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:clock@example.test",
     "DTSTART;TZID=Example/Clock:20261022T233000", "DTEND;TZID=Example/Clock:20261023T001500",

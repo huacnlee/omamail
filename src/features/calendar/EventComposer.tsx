@@ -74,13 +74,8 @@ function ComposerForm() {
   const source = () => composer.chosenSource();
   const allDay = () => composer.allDay.get();
   const range = () => composer.dateRange();
-  const rangeError = () => {
-    if (!allDay() && localeHourCycle() === "h12"
-      && (!Calendar.editorDateTime(composer.date.get(), composer.start.get())
-        || !Calendar.editorDateTime(composer.endDate.get(), composer.end.get())))
-      return "Enter valid dates (YYYY-MM-DD) and times (h:mm AM/PM or HH:mm)";
-    return range().error;
-  };
+  const rangeError = () => localeHourCycle() === "h12"
+    ? range().error.replace("(HH:mm)", "(h:mm AM/PM or HH:mm)") : range().error;
   const others = () => { composer.setGuestsFocused(false); composer.setDescriptionFocused(false); };
 
   return (
@@ -143,7 +138,7 @@ function ComposerForm() {
             />
           </View>
           <If when={!allDay()}>
-            <TimeField testID="event-start-time-field" accessibilityLabel="Start time"
+            <TimeField testID="event-start-time-field" placeholder="Start" accessibilityLabel="Start time"
               value={composer.start.get()} onChange={(value) => { others(); composer.editStart(composer.date.get(), value); }} />
           </If>
         </View>
@@ -160,7 +155,7 @@ function ComposerForm() {
             />
           </View>
           <If when={!allDay()}>
-            <TimeField testID="event-end-time-field" accessibilityLabel="End time" invalid={!range().ok}
+            <TimeField testID="event-end-time-field" placeholder="End" accessibilityLabel="End time" invalid={!range().ok}
               value={composer.end.get()} onChange={(value) => { others(); composer.end.set(value); }} />
           </If>
         </View>

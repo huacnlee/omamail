@@ -308,7 +308,7 @@ export function AssistantDock() {
                     onPress={() => assistant.selectHistory(String(job().id))}
                   >
                     <View class="flex-row items-center gap-3">
-                      <Text class={cx(TEXT.body, "line-clamp-1 flex-1")}>{historyParts(job()).title}</Text>
+                      <Text class={cx(TEXT.body, "line-clamp-1 flex-1")}>{historyParts(job(), localeHourCycle()).title}</Text>
                       <Text class={cx(TEXT.caption, TEXT.mono)}>{historyParts(job(), localeHourCycle()).time}</Text>
                     </View>
                   </ListItem>

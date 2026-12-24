@@ -8,6 +8,7 @@ import { displayTimeInput, parseTimeInput } from "./timeInput";
 
 interface TimeFieldProps {
   testID: string;
+  placeholder: string;
   accessibilityLabel: string;
   value: string;
   invalid?: boolean;
@@ -34,7 +35,7 @@ export function TimeField(props: TimeFieldProps) {
       <Input
         testID={props.testID}
         accessibilityLabel={props.accessibilityLabel}
-        placeholder={localeHourCycle() === "h12" ? "h:mm AM/PM" : "HH:mm"}
+        placeholder={props.placeholder}
         autoCorrect={false}
         value={shown()}
         invalid={props.invalid}

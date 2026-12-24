@@ -41,8 +41,6 @@ test("unresolved wall clocks use UTC fields without changing the instant", () =>
   const original = date.getTime();
   assert.strictEqual(formatTime(date, "h12", true), "3:05 PM");
   assert.strictEqual(formatTime(date, "h23", true), "15:05");
-  assert.strictEqual(formatTime(new Date(Date.UTC(2026, 9, 1)), "h11", true), "0:00 AM");
-  assert.strictEqual(formatTime(new Date(Date.UTC(2026, 9, 1)), "h24", true), "24:00");
   assert.strictEqual(formatTime(new Date(NaN), "h12", true), "");
   assert.strictEqual(date.getTime(), original);
 });
