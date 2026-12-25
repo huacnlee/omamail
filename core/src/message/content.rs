@@ -480,22 +480,26 @@ pub(crate) struct MissingPicture {
     pub attachment_id: String,
     pub size: usize,
 }
-/// The most picture bytes one resource is filled with. Encoded, they leave the
-/// message room in the 16 MiB record the resource cache keeps.
-pub(crate) const MAX_PICTURE_BYTES: usize = 11 * 1024 * 1024;
-/// The pictures still to be asked of the provider, in document order. A part
-/// past the limits, by the size the provider declares, is not among them.
+/// The most encoded picture bytes one resource is ever filled with.
+pub(crate) const MAX_PICTURE_DATA: usize = crate::cache::MAX_BODY;
+/// The pictures still to be asked of the provider, in document order. They are
+/// taken, by the size the provider declares, as long as the filled message fits
+/// the record the resource cache keeps: one that did not would be downloaded
+/// again at every open.
 pub(crate) fn missing_pictures(message: &Value) -> Vec<MissingPicture> {
+    // The record's own fields, and the padding and JSON around each picture.
+    const OVERHEAD: usize = 64 * 1024;
     let pictures = pictures(message);
-    let mut known = std::collections::HashSet::new();
-    let mut left = MAX_PICTURE_BYTES;
-    for (id, part) in &pictures {
-        if let Some(data) = carried(part)
-            && known.insert(id.as_str())
-        {
-            left = left.saturating_sub(data.len() / 4 * 3);
-        }
+    let mut known: std::collections::HashSet<_> = pictures
+        .iter()
+        .filter(|(_, part)| carried(part).is_some())
+        .map(|(id, _)| id.as_str())
+        .collect();
+    if pictures.iter().all(|(id, _)| known.contains(id.as_str())) {
+        return Vec::new();
     }
+    let used = serde_json::to_vec(message).map_or(usize::MAX, |bytes| bytes.len());
+    let mut left = MAX_PICTURE_DATA.saturating_sub(used.saturating_add(OVERHEAD)) / 4 * 3;
     let mut out = Vec::new();
     for (id, part) in &pictures {
         let attachment_id = text(&part["body"]["attachmentId"]);
@@ -926,6 +930,47 @@ mod content_id_tests {
         assert_eq!(content_id("ab日"), "ab日");
         assert_eq!(content_id("cid:日本語"), "日本語");
         assert_eq!(content_id(" CID:<Logo%40Example> "), "logo@example");
+    }
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+    use base64::Engine;
+
+    // A message whose pictures do not fit its cache record would download them
+    // again at every open, so those that do not fit are never asked for.
+    #[test]
+    fn pictures_are_asked_for_only_while_the_message_still_fits_its_record() {
+        const MIB: usize = 1024 * 1024;
+        let message = |filler: usize| {
+            let html = format!(
+                "<img src=cid:a@x><img src=cid:b@x><!--{}-->",
+                "x".repeat(filler)
+            );
+            let picture = |id: &str, size: usize| {
+                json!({"mimeType":"image/png","headers":[{"name":"Content-ID","value":format!("<{id}>")}],
+                    "body":{"attachmentId":id,"size":size}})
+            };
+            json!({"id":"m","payload":{"mimeType":"multipart/related","headers":[],"parts":[
+                {"mimeType":"text/html","body":{"data":base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(html)}},
+                picture("a@x", 9 * MIB), picture("b@x", 2 * MIB)]}})
+        };
+        let asked = |message: &Value| {
+            missing_pictures(message)
+                .into_iter()
+                .map(|picture| picture.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(asked(&message(0)), ["a@x", "b@x"]);
+        assert_eq!(asked(&message(4 * MIB)), ["b@x"]);
+        let mut filled = message(0);
+        for picture in missing_pictures(&filled) {
+            let data = "A".repeat(picture.size.div_ceil(3) * 4);
+            fill_picture(&mut filled, &picture, data);
+        }
+        assert!(serde_json::to_vec(&filled).unwrap().len() < crate::cache::MAX_BODY);
+        assert!(asked(&filled).is_empty());
     }
 }
 

@@ -96,7 +96,8 @@ async fn inline_image_data(resource: Arc<Value>) -> Value {
 fn sends_pictures_apart(provider: &str) -> bool {
     matches!(provider, "gmail" | "jmap")
 }
-/// Downloads pictures a few at a time and returns those that arrived in time.
+/// Downloads pictures two at a time, which leaves the mailbox request slots for
+/// what the user does meanwhile, and returns those that arrived in time.
 /// One that fails, comes empty or runs past the message's budget is left out.
 async fn download_pictures<F, Fut>(
     missing: Vec<MissingPicture>,
@@ -115,9 +116,9 @@ where
             let answer = fetch(picture.attachment_id.clone());
             async move { (picture, answer.await) }
         })
-        .buffer_unordered(4);
+        .buffer_unordered(2);
     let mut out = Vec::new();
-    let mut left = message::content::MAX_PICTURE_BYTES / 3 * 4;
+    let mut left = message::content::MAX_PICTURE_DATA;
     while let Ok(Some((picture, answer))) = tokio::time::timeout_at(deadline, answers.next()).await
     {
         if let Ok(Value::String(data)) = answer
@@ -331,7 +332,11 @@ impl Session {
         let arrived = download_pictures(missing, |attachment| async move {
             let mut answer = if provider == "jmap" {
                 self.jmap
-                    .picture(account, &attachment, message::content::MAX_PICTURE_BYTES)
+                    .picture(
+                        account,
+                        &attachment,
+                        message::content::MAX_PICTURE_DATA / 4 * 3,
+                    )
                     .await?
             } else {
                 self.gmail
@@ -463,8 +468,11 @@ impl Session {
             let provider = registered(&account).await?;
             let apart = sends_pictures_apart(&provider);
             job.current()?;
-            let mut resource = if cache_only || (with_pictures && apart) {
+            let mut resource = if cache_only {
                 cache::resource::read(&account, &id).await?
+            } else if with_pictures && apart {
+                // An unreadable cache is a miss: the message is read again.
+                cache::resource::read(&account, &id).await.unwrap_or(None)
             } else {
                 None
             };
