@@ -278,6 +278,16 @@ function open(id: string, target = listStore.ownerOf(id)) {
     call("reader.cancel", { accountId: at.accountId, requestId }).catch(() => {});
   };
   const current = () => !aborted && mine === serial;
+  // Gmail and JMAP send a message's own `cid:` pictures apart from it. The text
+  // is up by now; one that cannot be had leaves the message as it is.
+  const readPictures = () => {
+    const options = readerOptions();
+    call<any>("reader.open", {
+      accountId: at.accountId, id: at.sourceId, requestId, cacheOnly: false, pictures: true, now: Date.now(), options,
+    }).then((resource) => {
+      if (current() && resource?.nativeRender) applyPictures(resource, options.allowRemoteImages);
+    }, () => {});
+  };
   const read = (cached: boolean) => {
     if (!current()) return;
     const options = readerOptions();
@@ -287,8 +297,9 @@ function open(id: string, target = listStore.ownerOf(id)) {
       if (!current()) return;
       if (resource && resource.nativeContent) apply(resource, cached, options.allowRemoteImages, mine);
       else if (!cached) failed(mine);
-      if (cached) read(false);
-      else loading.set(false);
+      if (cached) return read(false);
+      loading.set(false);
+      if (resource?.picturesPending === true) readPictures();
     }, () => {
       if (!current()) return;
       if (cached) read(false);
@@ -334,6 +345,16 @@ function apply(resource: any, cached: boolean, allowedAtRead: boolean, mine: num
   else if (!untracked(() => invite())) loadInvite(Calendar.pendingPart(resource.payload), mine);
   // A message opened before its row was listed goes read once the row is known.
   markOpenRead();
+}
+
+/** The message as `apply` painted it, now with its own pictures. */
+function applyPictures(resource: any, allowedAtRead: boolean) {
+  const ready = rendered(resource.nativeRender);
+  batch(() => {
+    readerKey.set(String(resource.readerKey ?? ""));
+    adopt(ready, allowedAtRead);
+    if (ready.plainText) body.set({ text: ready.plainText.text, source: "html", bodyDirection: ready.plainText.bodyDirection });
+  });
 }
 
 /** Opening is reading: the open row goes read at once, on the click rather than

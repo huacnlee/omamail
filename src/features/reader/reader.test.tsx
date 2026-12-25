@@ -442,6 +442,34 @@ test("a Gmail message shows its thread's saved draft and opens it to continue", 
   await app.waitUntil(() => log.some((r) => r.method === "gmail.read" && r.params?.id === "d1"));
 });
 
+// Gmail and JMAP send a message's own pictures apart from it. The text paints
+// without them, and one more read brings them.
+test("a message's own pictures are asked for once, after its text, and drawn", async () => {
+  const text = { ...RESOURCE, picturesPending: true, nativeRender: { ...render(false), remoteImageSources: [] } };
+  const pictured = { ...text, readerKey: "k2", nativeRender: { ...render(true), remoteImageSources: [] } };
+  const answer = (params: any) => (params.pictures === true ? pictured : params.cacheOnly ? null : text);
+  const { app, log } = await openReader({}, RESOURCE, { "reader.open": answer });
+  await app.waitFor("label:Chart");
+  expect(app.shows("text:Reading body")).toBe(true);
+  const opened = log.filter((r) => r.method === "reader.open").map((r) => [r.params.cacheOnly, r.params.pictures === true]);
+  expect(opened).toEqual([[true, false], [false, false], [false, true]]);
+  expect(log.some((r) => r.method === "reader.render" || r.method === "public.image")).toBe(false);
+});
+
+test("a message stays as it is when its own pictures cannot be had", async () => {
+  const { app, log } = await openReader({}, RESOURCE, {
+    "reader.open": (params) => {
+      if (params.pictures === true) throw { code: -32000, message: "reader_timeout" };
+      return { ...RESOURCE, picturesPending: true };
+    },
+  });
+  await app.waitUntil(() => log.some((r) => r.method === "reader.open" && r.params.pictures === true));
+  await app.wait(50);
+  expect(app.shows("text:Reading body")).toBe(true);
+  expect(app.shows("text:Could not open that message")).toBe(false);
+  expect(log.filter((r) => r.method === "reader.open").length).toBe(3);
+});
+
 test("a thread without drafts shows no draft card", async () => {
   const { app, log } = await openReader({}, THREADED, { "gmail.threadDrafts": () => ({ drafts: [] }) });
   await app.waitFor("text:Reading body");

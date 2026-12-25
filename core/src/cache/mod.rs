@@ -17,7 +17,7 @@ mod store;
 #[cfg(all(test, unix))]
 mod tests;
 
-const MAX_BODY: usize = 16 * 1024 * 1024;
+pub(crate) const MAX_BODY: usize = 16 * 1024 * 1024;
 const MAX_BODIES: usize = 1000;
 #[cfg(test)]
 static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

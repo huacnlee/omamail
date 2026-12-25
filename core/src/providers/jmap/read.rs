@@ -257,6 +257,21 @@ impl Session {
     ) -> Result<Value, &'static str> {
         self.attachment_limited(snapshot, blob, MAX_BODY).await
     }
+    /// One picture a message shows in its own body, as unpadded base64url. The
+    /// reader asks for it unprompted, so a refusal here never marks the account
+    /// as signed out the way `jmap.attachment` does: the download URL may be
+    /// another host than the one that answers for the mailbox.
+    pub(crate) async fn picture(
+        &self,
+        account: &str,
+        blob: &str,
+        limit: usize,
+    ) -> Result<Value, &'static str> {
+        let context = self.context(account)?;
+        mailbox::active(&context)?;
+        let snapshot = self.snapshot(account, &context).await?;
+        self.attachment_limited(&snapshot, blob, limit).await
+    }
     async fn attachment_limited(
         &self,
         snapshot: &Snapshot,
