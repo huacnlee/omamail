@@ -391,6 +391,8 @@ fn embedded_image(part: &Value) -> bool {
 }
 /// The largest part read as a picture or searched for `cid:` references.
 const MAX_PART_BYTES: usize = 16 * 1024 * 1024;
+/// The most pictures of its own one message is drawn with.
+const MAX_PICTURES: usize = 64;
 /// The parts of a message that are not containers, in document order. The walk
 /// is bounded in depth and count.
 fn leaves<'a>(part: &'a Value, depth: usize, budget: &mut usize, out: &mut Vec<&'a Value>) {
@@ -423,41 +425,136 @@ fn named_content_ids(parts: &[&Value]) -> std::collections::HashSet<String> {
     }
     named
 }
-/// The pictures a message carries for its own HTML to show: every embedded
-/// image part with a Content-ID that the message's HTML names with a `cid:`
-/// reference, and its bytes in the resource, keyed by that ID as `cid:`
-/// sources name it (angle brackets dropped, compared case-blind).
+/// The parts of a message that are its own HTML's pictures, in document order:
+/// every embedded image part whose Content-ID the HTML names with a `cid:`
+/// reference, with that ID as `cid:` sources name it (angle brackets dropped,
+/// compared case-blind). Two parts may share one ID. The HTML is not decoded
+/// for a message without such a part.
+fn pictures(message: &Value) -> Vec<(String, &Value)> {
+    let mut parts = Vec::new();
+    leaves(&message["payload"], 0, &mut 4096, &mut parts);
+    let mut found: Vec<(String, &Value)> = parts
+        .iter()
+        .filter(|part| embedded_image(part))
+        .map(|part| (content_id(&part_header(part, "Content-ID")), *part))
+        .filter(|(id, _)| !id.is_empty())
+        .collect();
+    if !found.is_empty() {
+        let wanted = named_content_ids(&parts);
+        found.retain(|(id, _)| wanted.contains(id));
+    }
+    found
+}
+/// The encoded bytes a picture part carries, unless there are none or more
+/// than a picture may have.
+fn carried(part: &Value) -> Option<&str> {
+    let data = text(&part["body"]["data"]);
+    (!data.is_empty() && data.len() <= MAX_PART_BYTES * 4 / 3 + 4).then_some(data)
+}
+/// The pictures a message carries for its own HTML to show and their bytes in
+/// the resource, keyed by Content-ID; the first part with bytes wins an ID.
 ///
 /// Bytes only, never a decision about them: the caller sniffs, shrinks and
 /// refuses them the way it does a fetched picture. Parts no `cid:` reference
 /// names are not decoded at all, and the walk is bounded so a message of many
 /// or huge parts costs a known amount before anything is decoded.
 pub(crate) fn inline_images(message: &Value) -> Vec<(String, Vec<u8>)> {
-    const MAX_PARTS: usize = 64;
-    let mut parts = Vec::new();
-    leaves(&message["payload"], 0, &mut 4096, &mut parts);
-    let wanted = named_content_ids(&parts);
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
-    for part in parts {
-        if out.len() >= MAX_PARTS || wanted.is_empty() {
+    for (id, part) in pictures(message) {
+        if out.len() >= MAX_PICTURES {
             break;
         }
-        if !embedded_image(part) {
-            continue;
-        }
-        let id = content_id(&part_header(part, "Content-ID"));
-        let data = text(&part["body"]["data"]);
-        if id.is_empty()
-            || !wanted.contains(&id)
-            || data.is_empty()
-            || data.len() > MAX_PART_BYTES * 4 / 3 + 4
-            || out.iter().any(|(known, _)| *known == id)
+        if let Some(data) = carried(part)
+            && !out.iter().any(|(known, _)| *known == id)
         {
-            continue;
+            out.push((id, bytes64(data)));
         }
-        out.push((id, bytes64(data)));
     }
     out
+}
+/// A picture `inline_images` cannot give because the provider sent only the
+/// part's locator.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct MissingPicture {
+    pub id: String,
+    pub attachment_id: String,
+    pub size: usize,
+}
+/// The most picture bytes one resource is filled with. Encoded, they leave the
+/// message room in the 16 MiB record the resource cache keeps.
+pub(crate) const MAX_PICTURE_BYTES: usize = 11 * 1024 * 1024;
+/// The pictures still to be asked of the provider, in document order. A part
+/// past the limits, by the size the provider declares, is not among them.
+pub(crate) fn missing_pictures(message: &Value) -> Vec<MissingPicture> {
+    let pictures = pictures(message);
+    let mut known = std::collections::HashSet::new();
+    let mut left = MAX_PICTURE_BYTES;
+    for (id, part) in &pictures {
+        if let Some(data) = carried(part)
+            && known.insert(id.as_str())
+        {
+            left = left.saturating_sub(data.len() / 4 * 3);
+        }
+    }
+    let mut out = Vec::new();
+    for (id, part) in &pictures {
+        let attachment_id = text(&part["body"]["attachmentId"]);
+        let size = number(&part["body"]["size"]).max(0.0) as usize;
+        if known.len() >= MAX_PICTURES {
+            break;
+        }
+        if attachment_id.is_empty() || size > left || !known.insert(id.as_str()) {
+            continue;
+        }
+        left -= size;
+        out.push(MissingPicture {
+            id: id.clone(),
+            attachment_id: attachment_id.into(),
+            size,
+        });
+    }
+    out
+}
+/// Puts a missing picture's encoded bytes into its part.
+pub(crate) fn fill_picture(message: &mut Value, picture: &MissingPicture, data: String) {
+    fn find<'a>(
+        part: &'a mut Value,
+        picture: &MissingPicture,
+        depth: usize,
+    ) -> Option<&'a mut Value> {
+        if depth > 12 {
+            return None;
+        }
+        if part["parts"].as_array().is_some_and(|p| !p.is_empty()) {
+            return part["parts"]
+                .as_array_mut()?
+                .iter_mut()
+                .find_map(|child| find(child, picture, depth + 1));
+        }
+        (part["body"]["attachmentId"] == picture.attachment_id
+            && content_id(&part_header(part, "Content-ID")) == picture.id)
+            .then_some(part)
+    }
+    if let Some(part) = find(&mut message["payload"], picture, 0) {
+        part["body"]["data"] = Value::String(data);
+    }
+}
+/// Fills the missing pictures `cached`, an earlier copy of the same message,
+/// already has. A locator may change between two reads of one message (Gmail's
+/// does), so the Content-ID and the declared size tell the part.
+pub(crate) fn reuse_pictures(message: &mut Value, cached: &Value) {
+    let held = pictures(cached);
+    for picture in missing_pictures(message) {
+        if let Some(data) = held
+            .iter()
+            .filter(|(id, part)| {
+                *id == picture.id && number(&part["body"]["size"]) == picture.size as f64
+            })
+            .find_map(|(_, part)| carried(part))
+        {
+            fill_picture(message, &picture, data.to_owned());
+        }
+    }
 }
 /// Every `cid:` reference in an HTML body, in the form `content_id` gives.
 /// Read from the bytes, so any ASCII-compatible charset will do.
