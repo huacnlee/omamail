@@ -20,10 +20,20 @@ import { replyFields } from "../../mail/compose/recipients";
 import { preferredSendAs } from "../../mail/compose/senders";
 import type { ProposalEnvelope } from "../../mail/agent/agent";
 import * as Events from "../../mail/agent/events";
-import { messageTime } from "../../mail/unified";
+import { messageTime, sourceIdOf } from "../../mail/unified";
 import { reader } from "./store";
 
 // ------------------------------------------------------------------ the host
+
+/** The summary as its own mailbox names it. In All mailboxes the row's id and
+ * its conversation's member ids carry the account; the backend, already told
+ * the account, refuses those as `agent_context_invalid`. */
+function sourceSummary(summary: any, messageId: string): MessageSummary {
+  const thread = summary.thread && Array.isArray(summary.thread.memberIds)
+    ? { ...summary.thread, memberIds: summary.thread.memberIds.map((id: string) => sourceIdOf(id) || id) }
+    : summary.thread;
+  return { ...summary, id: messageId, thread };
+}
 
 /** The open message, when it is the one asked about. */
 function openMessage(accountId: string, messageId: string) {
@@ -35,10 +45,10 @@ function openMessage(accountId: string, messageId: string) {
 
 function summaryFor(accountId: string, messageId: string): MessageSummary | null {
   const open = openMessage(accountId, messageId);
-  if (open) return open as MessageSummary;
+  if (open) return sourceSummary(open, messageId);
   for (const row of untracked(() => listStore.messages())) {
     const owner = listStore.ownerOf(row.id);
-    if (owner.accountId === accountId && owner.sourceId === messageId) return { ...row, id: messageId } as MessageSummary;
+    if (owner.accountId === accountId && owner.sourceId === messageId) return sourceSummary(row, messageId);
   }
   return null;
 }
@@ -125,7 +135,7 @@ function consider(): boolean {
   if (Events.tooOldForEvents(messageTime(summary), Date.now())) return false;
   const key = at.accountId + " " + at.sourceId;
   if (started.includes(key) || lookedAt(at.accountId, at.sourceId)) return false;
-  return tryStart({ key, accountId: at.accountId, id: at.sourceId, summary: { ...summary, id: at.sourceId }, folder: untracked(() => app.mailbox()) });
+  return tryStart({ key, accountId: at.accountId, id: at.sourceId, summary: sourceSummary(summary, at.sourceId), folder: untracked(() => app.mailbox()) });
 }
 
 function tryStart(look: Look): boolean {
