@@ -1621,9 +1621,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-core"
-version = "0.11.0"
+version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b98c4d93718f23d64b8c4a3908b897fb934ea8ed2e8dc61f51c6f325888b0e0a"
+checksum = "e4d67e37929a39f877afe51cf99d043e509ae82d3b77518abf923c895255fdac"
 dependencies = [
  "cap-std",
  "crc32fast",
@@ -1651,9 +1651,9 @@ dependencies = [
 
 [[package]]
 name = "nsh-macros"
-version = "0.11.0"
+version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "99bdc0b86122c4fdbed6ccf294fe56adbd49051c89b998c1e1c34ce6ad6dacef"
+checksum = "5623fef8f1d49ccb10a542ea2746dea491f16c9c280d4cff0f893d98a59e385a"
 dependencies = [
  "imagesize",
  "proc-macro2",
@@ -2187,13 +2187,16 @@ dependencies = [
 
 [[package]]
 name = "read-fonts"
-version = "0.41.0"
+version = "0.47.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709"
+checksum = "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897"
 dependencies = [
  "bytemuck",
+ "foldhash",
  "font-types",
  "once_cell",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
@@ -2672,12 +2675,15 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skrifa"
-version = "0.44.0"
+version = "0.50.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "819ab7d62b1d3e72d9d9dea5650bac30424f9111364bb94928dbf5ecad1baa68"
+checksum = "e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe"
 dependencies = [
  "bytemuck",
+ "once_cell",
  "read-fonts",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
