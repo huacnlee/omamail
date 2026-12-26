@@ -68,7 +68,11 @@ fn host(s: &str) -> String {
     let Some(s) = s.strip_prefix("//") else {
         return String::new();
     };
-    let s = s.split(['/', '?', '#']).next().unwrap_or("");
+    let s = s.split(['/', '?', '#', '\\']).next().unwrap_or("");
+    // A reference `decode` does not know (`&bsol;`) may end the authority early.
+    if s.contains('&') {
+        return String::new();
+    }
     let s = s.rsplit('@').next().unwrap_or("");
     if s.starts_with('[') {
         return s.split(']').next().unwrap_or("").to_owned() + "]";
@@ -136,9 +140,11 @@ pub fn safe_href(s: &str) -> bool {
     re!(r"(?i)^\s*(https?:|mailto:)").is_match(s)
 }
 pub fn declarations(s: &str) -> Vec<(String, String)> {
-    let mut value = decode(&decode(s));
+    let mut value = s.to_owned();
+    let mut settled = false;
     for _ in 0..8 {
         let old = value.clone();
+        value = decode(&value);
         value = re!(r"(?s)/\*.*?(?:\*/|$)")
             .replace_all(&value, "")
             .into_owned();
@@ -157,8 +163,13 @@ pub fn declarations(s: &str) -> Vec<(String, String)> {
             })
             .into_owned();
         if old == value {
+            settled = true;
             break;
         }
+    }
+    // Still changing: what it finally says is unknown, so it says nothing.
+    if !settled {
+        return vec![];
     }
     let mut parts = vec![];
     let mut start = 0;
@@ -199,7 +210,9 @@ pub fn set_style(n: &mut Node, styles: &[(String, String)]) {
     if value.is_empty() {
         n.remove("style")
     } else {
-        n.set("style", &value)
+        // The values are decoded: written bare, an `&` left in one would be
+        // decoded again by the reader into text the policy never checked.
+        n.set("style", &value.replace('&', "&amp;"))
     }
 }
 pub fn hidden(styles: &[(String, String)]) -> bool {
