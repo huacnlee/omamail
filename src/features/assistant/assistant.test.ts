@@ -2,7 +2,7 @@
 // runner's start gates, and the send boundary (a proposal reaches the outbox
 // only as the app routed it, for the job's own account, on the owner's press).
 import { expect, test } from "nsh/test";
-import { clampDock, dockWidths } from "./AssistantDock";
+import { clampDock, dockHeaderRoom, dockWidths } from "./AssistantDock";
 import { DEFAULT_BASE_SIZE, setOmarchyFont, uiScale } from "../../ui/font";
 import { registerAssistantHost } from "./host";
 import { AgentRunner } from "./runner";
@@ -32,6 +32,18 @@ test("the dock's widths follow the window as App.qml set them", () => {
   expect(dockWidths(1600, big)).toEqual({ min: 320, max: 1040, preferred: 480 });
   expect(dockWidths(800, big).max).toBe(434.5);
   setOmarchyFont({ family: null, baseSize: DEFAULT_BASE_SIZE });
+});
+
+test("the dock's header keeps clear of the window buttons at its corner", () => {
+  const base = (n: number) => n;
+  // Beside them while its title and its own buttons still fit.
+  expect(dockHeaderRoom(420, { height: 36, right: 138 }, base)).toEqual({ end: 138, above: 0 });
+  // Below them in a narrow dock (a 640 wide window's).
+  expect(dockHeaderRoom(288, { height: 36, right: 138 }, base)).toEqual({ end: 0, above: 44 });
+  // A small base size shrinks the header, not the buttons.
+  expect(dockHeaderRoom(200, { height: 46, right: 138 }, (n) => n * 0.75)).toEqual({ end: 0, above: 46 });
+  // No buttons at the right (macOS, Omarchy, a phone).
+  expect(dockHeaderRoom(288, { height: 36, right: 0 }, base)).toEqual({ end: 0, above: 0 });
 });
 
 test("stored AI settings are read defensively", () => {

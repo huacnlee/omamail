@@ -601,16 +601,21 @@ history changed and refuses to send until the owner edits it.
 
 In Visual language v2 the dock is a sidebar: it sits on `muted`, and the
 `SplitHandle`'s hairline (`line="end"`) is its inner edge. Its header is 44
-tall with the pane title at 16. Transcript rows are padded 16 across and 8
-apart; replies, the owner's messages and the proposed body are message text
-(15 on 24), and the owner's own messages sit on `surface-raised`. Code spans
-and blocks are mono, spans on `surface-raised`, blocks framed by a hairline.
-A proposal is a `Titled` panel ("Proposed reply"), padded 16, with "Include
-quoted history" as a checkbox and its actions trailing: "Edit draft..."
-(default, bordered) and "Send email" (primary, filled). Times are mono: the
-working timer and each history row's start time, beside its request in sans.
-The input's keys are key caps under it (`KeyHints`: enter send, / commands,
-esc close or interrupt), one keymap with the commands the dock registers.
+tall with the pane title at 16. While a draft is open the app's header is
+hidden and the dock reaches the window's top: its header then drags the
+window and keeps clear of the window buttons where they are at the right
+(Linux), beside them, or below them in a dock too narrow for both;
+the draft's own bar leaves no room for them meanwhile. Transcript rows are
+padded 16 across and 8 apart; replies, the owner's messages and the proposed
+body are message text (15 on 24), and the owner's own messages sit on
+`surface-raised`. Code spans and blocks are mono, spans on `surface-raised`,
+blocks framed by a hairline. A proposal is a `Titled` panel ("Proposed
+reply"), padded 16, with "Include quoted history" as a checkbox and its
+actions trailing: "Edit draft..." (default, bordered) and "Send email"
+(primary, filled). Times are mono: the working timer and each history row's
+start time, beside its request in sans. The input's keys are key caps under
+it (`KeyHints`: enter send, / commands, esc close or interrupt), one keymap
+with the commands the dock registers.
 
 ### Motion inventory
 
