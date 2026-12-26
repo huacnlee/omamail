@@ -52,7 +52,8 @@ export interface BodyProps {
   /** A link was pressed (an `omarchy-image:N` link is a picture: a plain
    * text marker, or a picture of the body pressed). */
   onLink: (url: string) => void;
-  onSelection?: (text: string) => void;
+  onSelection: (text: string) => void;
+  onReply?: (mode: "reply" | "replyAll") => void;
   textRef?: (ref: TextViewRef) => void;
 }
 
@@ -123,7 +124,6 @@ interface BodyText {
   /** The alignment around: what a picture of its own line follows. */
   align?: "left" | "center" | "right";
   onLink: (url: string) => void;
-  onSelection?: (text: string) => void;
 }
 
 function points(value: string | undefined): number[] {
@@ -190,9 +190,6 @@ function BodyBox(props: { node: TextViewCustomNode; text: BodyText }) {
     get onLink() {
       return props.text.onLink;
     },
-    get onSelection() {
-      return props.text.onSelection;
-    },
   };
   return (
     <View
@@ -239,7 +236,6 @@ function BodyTextView(props: {
         const at = reader.shownImages().indexOf(e.image.src);
         if (at >= 0) props.text.onLink(Html.imageLink(at + 1));
       }}
-      onSelectionChange={(e) => props.text.onSelection?.(e.text)}
       ref={(ref) => props.textRef?.(ref)}
     />
   );
@@ -327,6 +323,12 @@ export function Body(props: BodyProps) {
   return (
     <View
       testID="message-body"
+      selectable
+      onSelectionChange={(e) => props.onSelection(e.text)}
+      selectionMenu={props.onReply ? [
+        { label: "Reply", onSelect: () => props.onReply?.("reply") },
+        { label: "Reply All", onSelect: () => props.onReply?.("replyAll") },
+      ] : undefined}
       style={{ marginLeft: offset(), width: measure(), direction: direction() === "rtl" ? "rtl" : "ltr" }}
     >
       <If
@@ -335,7 +337,7 @@ export function Body(props: BodyProps) {
           <BodyTextView
             testID="message-body-text"
             html={html()}
-            text={{ classes: classes(), styles: styles(), column: measure(), onLink: props.onLink, onSelection: props.onSelection }}
+            text={{ classes: classes(), styles: styles(), column: measure(), onLink: props.onLink }}
             textRef={props.textRef}
           />
         }
@@ -348,7 +350,6 @@ export function Body(props: BodyProps) {
           classes={classes()}
           styles={styles()}
           onLinkPress={(e) => props.onLink(e.url)}
-          onSelectionChange={(e) => props.onSelection?.(e.text)}
           ref={(ref) => props.textRef?.(ref)}
         />
       </If>

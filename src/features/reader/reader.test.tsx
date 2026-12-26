@@ -135,6 +135,54 @@ test("the mode picker switches the body and remembers the choice", async () => {
   await app.waitUntil(() => windowFile().includes('"bodyMode":"plain"'));
 });
 
+/** Drags back over the message's first line, as a mouse does: "Reading body",
+ * where the whole message's text is "Plain body". */
+async function selectPassage(app: Awaited<ReturnType<typeof openReader>>["app"]) {
+  await app.waitFor("text:Reading body");
+  const width = (await app.layout("text:Reading body"))?.width ?? 0;
+  await app.drag("text:Reading body", { x: -width, y: 0 });
+}
+
+for (const [key, name] of [["r", "Reply"], ["a", "Reply all"]]) {
+  test(name + " quotes only the selected passage", async () => {
+    const { app, log } = await openReader();
+    await selectPassage(app);
+    await app.keyboard.press(key);
+    const request = () => log.find((entry) => entry.method === "message.composeText");
+    await app.waitUntil(() => request() !== undefined);
+    expect(request()?.params.body).toBe("Reading body");
+    expect(request()?.params.summary.subject).toBe("Quarterly report");
+  });
+}
+
+test("a reply without a selection, and a forward with one, quote the whole message", async () => {
+  const plain = await openReader();
+  await plain.app.waitFor("text:Reading body");
+  await plain.app.keyboard.press("r");
+  const replied = () => plain.log.find((entry) => entry.method === "message.composeText");
+  await plain.app.waitUntil(() => replied() !== undefined);
+  expect(replied()?.params.body).toBe("Plain body");
+
+  const { app, log } = await openReader();
+  await selectPassage(app);
+  await app.keyboard.press("f");
+  const forwarded = () => log.find((entry) => entry.method === "message.composeText");
+  await app.waitUntil(() => forwarded() !== undefined);
+  expect(forwarded()?.params.body).toBe("Plain body");
+});
+
+test("a passage selected in one message is not quoted in the next", async () => {
+  const { app, log } = await openReader({ "harness.next": "message" });
+  await selectPassage(app);
+  await app.press("label:Open next message");
+  await app.waitUntil(() => log.some((entry) => entry.method === "reader.open" && entry.params.id === "m2"));
+  await app.waitFor("text:Reading body");
+  await app.keyboard.press("r");
+  const request = () => log.find((entry) => entry.method === "message.composeText");
+  await app.waitUntil(() => request() !== undefined);
+  expect(request()?.params.body).toBe("Plain body");
+});
+
 test("embedded pictures over the size limit do not offer remote-image approval", async () => {
   const nativeRender = { ...render(false), remoteImages: 0, remoteImageSources: [] };
   const { app, log } = await openReader({}, { ...RESOURCE, nativeRender });

@@ -5,11 +5,12 @@
 // harness asks its mailbox check once, as accounts does at sign-in.
 // `harness.compact` stands the reader alone, as the shell's one-column
 // layout does: Back clears the selection. The window's status line is drawn
-// under the reader, as text only.
+// under the reader, as text only. The shortcuts work as in the app.
 import { batch, mount, signal, Storage, Text } from "nsh";
 import { Window } from "nsh/desktop";
 import { app } from "../../../app/store";
 import { Button, Omarchy } from "../../../ui";
+import { useKeyRouter } from "../../../keys/router";
 import { MovePicker } from "../../mailbox";
 import { verifyM365Account } from "../../../mail/providers/m365-check";
 import { runner } from "../../assistant/service";
@@ -18,6 +19,7 @@ import { reader } from "../store";
 
 mount(() => {
   Omarchy.followSystem();
+  useKeyRouter();
   const compact = signal(false);
   const next = signal("");
   void Storage.getItem("harness.next").then((value) => next.set(value ?? ""));
