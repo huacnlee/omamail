@@ -5,9 +5,10 @@
 // harness asks its mailbox check once, as accounts does at sign-in.
 // `harness.compact` stands the reader alone, as the shell's one-column
 // layout does: Back clears the selection.
-import { batch, mount, signal, Storage } from "nsh";
+import { batch, mount, signal, Storage, Text } from "nsh";
 import { Window } from "nsh/desktop";
 import { app } from "../../../app/store";
+import { presentInbox } from "../../../shell/dropDown";
 import { Button, Omarchy } from "../../../ui";
 import { MovePicker } from "../../mailbox";
 import { verifyM365Account } from "../../../mail/providers/m365-check";
@@ -34,7 +35,8 @@ mount(() => {
     });
   }
   void Storage.getItem("harness.compact").then((v) => compact.set(v === "1"));
-  void Storage.getItem("harness.provider").then((provider) => {
+  void Storage.getItem("harness.provider").then(async (provider) => {
+    if (await Storage.getItem("harness.dropDown") === "1") await presentInbox("Drop-down");
     app.setAccounts([{ id: "jane@example.com", email: "jane@example.com", provider: provider || "gmail", label: "Jane" }]);
     app.openAccount("jane@example.com");
     app.select("m1");
@@ -50,6 +52,7 @@ mount(() => {
           {next() ? <Button label="Open next message" onPress={nextMessage} /> : null}
           <Reader onBack={compact() ? () => app.select("") : undefined} />
           <MovePicker />
+          <If when={app.notice() !== ""}><Text>{app.notice()}</Text></If>
         </>
       )}
     </Window>

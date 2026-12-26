@@ -22,4 +22,9 @@ function LaunchFixture() {
   );
 }
 
-mount(() => <Window id="main">{() => <LaunchFixture />}</Window>);
+// Headless NSH exposes the close button but no minimize button.
+mount(() => (
+  <Window id="main" closeOnPress={false} onClosePress={() => Window.get("main")?.minimize()}>
+    {() => <LaunchFixture />}
+  </Window>
+));

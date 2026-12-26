@@ -1794,6 +1794,7 @@ dependencies = [
  "nsh-core",
  "omamail",
  "serde_json",
+ "socket2",
  "tokio",
 ]
 

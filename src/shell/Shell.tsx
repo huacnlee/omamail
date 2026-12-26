@@ -6,6 +6,9 @@
 // to a navigation bar and a toolbar (MobileNav.tsx).
 import { AnimatedValue, Animated, cleanup, Easing, effect, platform, reduceMotion, signal, untracked, verticalSizeClass, View, windowSize, type KeyEvent } from "nsh";
 import { currentWindow } from "nsh/desktop";
+import { dismissInbox, presentInbox } from "./dropDown";
+import { openingMode } from "./launchSource";
+import { shortcutReady } from "../features/settings/sections";
 import { loadAccounts } from "../app/bootstrap";
 import { rememberMailboxChoice } from "../features/mailbox/remember";
 import { persistPrefs, prefs } from "../app/prefs";
@@ -21,7 +24,7 @@ import { SettingsPage, settings } from "../features/settings";
 import { keyReport, registerCommand } from "../keys/commands";
 import { keyContext, mouseBack, useKeyRouter } from "../keys/router";
 import { isApple } from "../keys/labels";
-import { ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, touchUI, uiScale } from "../ui";
+import { ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, toast, Toaster, touchUI, uiScale } from "../ui";
 import { Header } from "./Header";
 import { EdgeSwipeBack, MobileNavBar, MobileToolbar } from "./MobileNav";
 import { migrateLegacyMailClient, startLaunchLinks } from "./launch";
@@ -55,7 +58,13 @@ export function Shell(props: ShellProps) {
   startAccounts();
   // A second launch with a mailto: link (Linux, Windows) opens a draft here.
   if (props.launchLinks !== false) {
-    const stopLinks = startLaunchLinks((request) => openCompose(request));
+    const stopLinks = startLaunchLinks((request) => openCompose(request), async (source) => {
+      await settings.load();
+      return presentInbox(
+        openingMode(source, settings.all(), source === "shortcut" && shortcutReady()),
+        source !== null,
+      );
+    });
     cleanup(stopLinks);
     // A Qt-era plugin user's SUPER+SHIFT+E and mailto: default still point
     // at the old plugin; this app takes them over once (Linux only).
@@ -135,7 +144,13 @@ export function Shell(props: ShellProps) {
   // on macOS it hides it, as the close button does (the app stays in the Dock).
   const window = currentWindow();
   effect(() => {
-    if (app.closeRequests() > 0) untracked(() => (hidesOnClose() ? window.hide() : window.close()));
+    if (app.closeRequests() > 0) untracked(() => void dismissInbox().then((result) => {
+      if (result === "window") {
+        if (hidesOnClose()) window.hide();
+        else window.close();
+      }
+      if (result === "failed") toast({ title: "Could not hide the drop-down", kind: "error" });
+    }));
   });
 
   // Holding the mailbox digits' modifier (Ctrl; Command on Apple platforms,

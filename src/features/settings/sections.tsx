@@ -2,6 +2,7 @@
 // notifications, writing's undo window, AI, keyboard and the Google client.
 // Port of components/SettingsPage.qml, BackendSetup.qml and AiSettings.qml.
 import { appInfo, cleanup, signal, Text, View } from "nsh";
+import { currentWindow } from "nsh/desktop";
 import { MailClient } from "omamail-native";
 import { app } from "../../app/store";
 import { AGENTS } from "../../mail/agent/options";
@@ -12,7 +13,7 @@ import { googleClient } from "../accounts/flows";
 import { checkForUpdates } from "../../shell/updates";
 import { accountsStore } from "../../mail/accounts-store";
 import * as Model from "./model";
-import { settings } from "./store";
+import { prepareEmailShortcut, settings, shortcutFailed } from "./store";
 
 // ---------------------------------------------------------------- general
 
@@ -265,37 +266,105 @@ const MAIL_CLIENT_ERRORS: Record<string, string> = {
   bindings_too_large: "The Hyprland bindings file is too large to change",
 };
 
-/**
- * Whether mailto: links and SUPER+SHIFT+E open Omamail (SettingsPage.qml's
- * default mail client row). Asked when the section opens, because either
- * half can change behind the window's back.
- */
-export function MailClientSection() {
-  const state = signal("");
-  const busy = signal(false);
-  const error = signal("");
-  function refresh() {
-    try {
-      state.set(MailClient.status());
-    } catch {
-      state.set("not-default");
+function isDefaultMailClient(): boolean {
+  try {
+    return MailClient.status() === "default";
+  } catch {
+    return false;
+  }
+}
+
+export function shortcutReady(isDefault = isDefaultMailClient()): boolean {
+  return isDefault && !shortcutFailed();
+}
+
+// Both Settings rows follow the same desktop status. Either the mailto
+// handler or the managed binding can change while the window is in the background.
+const isDefault = signal(false);
+
+function refreshMailClient() {
+  isDefault.set(isDefaultMailClient());
+}
+
+export function OpeningBehaviorSection() {
+  const options = Model.OPENING_MODES.map((value) => ({ value, label: value }));
+  const changingShortcut = signal(false);
+  // The select ignores a choice equal to its current value. After a
+  // failure, Window is the fallback until the user explicitly saves it.
+  function shortcutValue() {
+    if (shortcutReady(isDefault())) return settings.openOnShortcut();
+    return isDefault() ? null : "Window";
+  }
+  async function saveShortcut(mode: (typeof Model.OPENING_MODES)[number]) {
+    if (!isDefault() || changingShortcut()) return;
+    if (mode === "Drop-down") {
+      changingShortcut.set(true);
+      try {
+        if (!(await prepareEmailShortcut())) {
+          refreshMailClient();
+          return;
+        }
+      } finally {
+        changingShortcut.set(false);
+      }
+    }
+    if (isDefault()) {
+      if (mode === "Window") shortcutFailed.set(false);
+      settings.set("openOnShortcut", mode);
     }
   }
-  refresh();
-  const isDefault = () => state() === "default";
+  return (
+    <View class="gap-2">
+      <SettingRow title="Clicking the bar icon opens">
+        <Select
+          testID="settings-open-on-click"
+          accessibilityLabel="Clicking the bar icon opens"
+          items={options}
+          value={settings.openOnClick()}
+          onChange={({ value }) => settings.set("openOnClick", value === "Drop-down" ? "Drop-down" : "Window")}
+        />
+      </SettingRow>
+      <SettingRow
+        title="Super+Shift+E opens"
+        description={!isDefault()
+          ? "Set Omamail as the default mail client to change its shortcut opening mode."
+          : shortcutFailed() ? "Drop-down is inactive. Check bindings.lua and select Drop-down to retry." : undefined}
+      >
+        <Select
+          testID="settings-open-on-shortcut"
+          accessibilityLabel="Super+Shift+E opens"
+          items={options}
+          value={shortcutValue()}
+          placeholder="Window"
+          disabled={!isDefault() || changingShortcut()}
+          onChange={({ value }) => void saveShortcut(value === "Drop-down" ? "Drop-down" : "Window")}
+        />
+      </SettingRow>
+    </View>
+  );
+}
+
+export function MailClientSection() {
+  const busy = signal(false);
+  const error = signal("");
+  refreshMailClient();
+  currentWindow().on("focusChange", ({ focused }) => {
+    if (focused) refreshMailClient();
+  });
   function toggle() {
-    if (busy() || state() === "") return;
+    if (busy()) return;
     busy.set(true);
     error.set("");
     try {
       const said = MailClient.setDefault(!isDefault());
+      shortcutFailed.set(false);
       toast({ title: said, kind: "success" });
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : String(failure);
       error.set(MAIL_CLIENT_ERRORS[code] ?? "Could not change the default mail client");
     }
     busy.set(false);
-    refresh();
+    refreshMailClient();
   }
   return (
     <View class="gap-2">
@@ -314,7 +383,7 @@ export function MailClientSection() {
               : "Make Omamail open mailto: links and SUPER+SHIFT+E"
           }
           loading={busy()}
-          disabled={busy() || state() === ""}
+          disabled={busy()}
           onPress={toggle}
         />
       </SettingRow>

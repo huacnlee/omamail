@@ -249,15 +249,54 @@ test("a one-click POST that fails says why and offers the list's page next", asy
   });
   await app.press("text:Unsubscribe");
   await app.waitUntil(() => log.some((r) => r.method === "public.unsubscribe"));
-  // The reason goes to the window's status line, which this harness does not
-  // draw (its sentence is covered in unsubscribe.test.ts). The same header's
-  // URL is now a page to open, and the notice says so.
+  // The same header's URL is now a page to open, and the notice says so.
   await app.waitFor("text:Unsubscribing opens this sender's page in a browser");
   app.onDialog((dialog) => (dialog.buttons.includes("Open link") ? "Open link" : null));
   await app.press("text:Unsubscribe...");
   await app.waitUntil(() => app.openedUrls().length > 0);
   expect(app.openedUrls()).toEqual(["https://lists.example.com/u?x=1"]);
   await app.waitFor("text:The unsubscribe page is open in your browser");
+});
+
+test("the drop-down opens a confirmed unsubscribe page and never retries an unconfirmed delivery", async () => {
+  const links: string[] = [];
+  const resource = {
+    ...RESOURCE,
+    payload: { headers: [{ name: "List-Unsubscribe", value: "<https://lists.example.com/leave>" }] },
+  };
+  const app = await open("./testing/ReaderHarness.tsx", {
+    platform: "linux", storage: { "harness.dropDown": "1" },
+    modules: {
+      "omamail-native": {
+        ...backend([], resource)["omamail-native"],
+        "InboxWorkspace.supported": true,
+        "InboxWorkspace.present": () => "shown",
+        "InboxWorkspace.openLink": (url: string) => {
+          links.push(url);
+          if (links.length === 1) throw new Error("workspace_delivery_unconfirmed");
+          return true;
+        },
+      },
+    },
+  });
+  await app.waitFor("text:Unsubscribe...");
+  app.onDialog((dialog) => dialog.buttons.find((b) => b !== "Open link") ?? null);
+  await app.press("text:Unsubscribe...");
+  await app.waitUntil(() => app.dialogs().length === 1);
+  expect(app.dialogs()[0].message).toBe("https://lists.example.com/leave");
+  expect(links).toEqual([]);
+  app.onDialog(() => "Open link");
+  await app.press("text:Unsubscribe...");
+  await app.waitFor("text:The browser did not confirm opening the link");
+  expect(app.shows("text:The unsubscribe page is open in your browser")).toBe(false);
+  expect(links).toEqual(["https://lists.example.com/leave"]);
+  expect(app.openedUrls()).toEqual([]);
+
+  // Only another explicit confirmation can launch it again.
+  await app.press("text:Unsubscribe...");
+  await app.waitFor("text:The unsubscribe page is open in your browser");
+  expect(links).toEqual(["https://lists.example.com/leave", "https://lists.example.com/leave"]);
+  expect(app.openedUrls()).toEqual([]);
 });
 
 test("attachments fold under their count", async () => {

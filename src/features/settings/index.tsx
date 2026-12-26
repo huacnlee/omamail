@@ -17,6 +17,7 @@ import {
   GeneralSection,
   GoogleClientSection,
   openGoogleClientSetup,
+  OpeningBehaviorSection,
   KeyboardSection,
   MailClientSection,
   mailClientSupported,
@@ -25,6 +26,7 @@ import {
   UndoSendRow,
 } from "./sections";
 import { settings } from "./store";
+import { dropDownSupported } from "../../shell/dropDown";
 import { AnalyticsSetting } from "../analytics";
 import { CalendarSettings } from "../calendar";
 import { ContactsSettings } from "./ContactsSettings";
@@ -33,6 +35,7 @@ export { settings } from "./store";
 
 const SECTIONS = [
   { id: "general", title: "General" },
+  { id: "opening", title: "Opening behavior" },
   { id: "mailClient", title: "Default mail client" },
   { id: "appearance", title: "Appearance" },
   { id: "reading", title: "Reading" },
@@ -56,6 +59,7 @@ export function SettingsPage() {
   const current = signal<SectionId>("general");
   // Linux only: elsewhere the desktop owns the default mail app (docs/NSH-PORT.md).
   const hasMailClient = mailClientSupported();
+  const hasDropDown = dropDownSupported();
   const wide = signal(true);
   // A phone-width page (under 560pt, scaled): the column keeps 16pt sides instead of 24.
   const narrow = signal(false);
@@ -68,7 +72,7 @@ export function SettingsPage() {
     refs[id]?.reveal({ vertical: "start" });
   }
 
-  const railSections = SECTIONS.filter((s) => s.id !== "mailClient" || hasMailClient);
+  const railSections = SECTIONS.filter((s) => (s.id !== "mailClient" || hasMailClient) && (s.id !== "opening" || hasDropDown));
   // The rail is one Tab stop: Up / Down, Home / End move to a section and scroll to it.
   const rail = useRovingFocus({
     targets: () => railSections.map((s) => ({ key: s.id, opens: true, depth: 0, folds: false, expanded: false })),
@@ -124,6 +128,11 @@ export function SettingsPage() {
           <SettingSection testID="settings-section-general" title="General" viewRef={ref("general")}>
             <GeneralSection />
           </SettingSection>
+          <If when={hasDropDown}>
+            <SettingSection testID="settings-section-opening" title="Opening behavior" viewRef={ref("opening")}>
+              <OpeningBehaviorSection />
+            </SettingSection>
+          </If>
           <If when={hasMailClient}>
             <SettingSection testID="settings-section-mailClient" title="Default mail client" viewRef={ref("mailClient")}>
               <MailClientSection />

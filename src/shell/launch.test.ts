@@ -3,7 +3,24 @@
 import { expect, test } from "nsh/test";
 import { parse } from "../mail/compose/mailto";
 import { openGuarded } from "../testing/previewGuard";
-import { acceptMailto, mailtoFromArgs, MAX_MAILTO_LENGTH } from "./launch";
+import { acceptMailto, mailtoFromArgs, MAX_MAILTO_LENGTH, standaloneReopens } from "./launch";
+
+test("the reopen paired with a shortcut launch cannot undo a dismissal", async () => {
+  let reveals = 0;
+  const activation = standaloneReopens(() => { reveals++; });
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  activation.note("secondInstance");
+  activation.note("reopen");
+  await flush();
+  expect(reveals).toBe(0);
+  activation.note("reopen");
+  activation.note("secondInstance");
+  await flush();
+  expect(reveals).toBe(0);
+  activation.note("reopen");
+  await flush();
+  expect(reveals).toBe(1);
+});
 
 test("a launch's first mailto argument is taken; flags and other schemes are not", () => {
   expect(mailtoFromArgs(["--new-window", "mailto:jane@example.com?subject=Hi"])).toBe("mailto:jane@example.com?subject=Hi");

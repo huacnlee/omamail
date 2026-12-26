@@ -7,7 +7,8 @@
 // Nothing here fetches a sender's resource itself. Remote pictures go through
 // `public.image` (the backend's public-host worker) only after the person
 // chooses to load them. The body receives data prepared by the backend.
-import { batch, cleanup, computed, effect, openUrl, signal, untracked } from "nsh";
+import { batch, cleanup, computed, effect, signal, untracked } from "nsh";
+import { openInboxLink } from "../../shell/dropDown";
 import { Backend } from "omamail-native";
 import { app } from "../../app/store";
 import { call } from "../../backend/client";
@@ -802,14 +803,26 @@ async function openLink(url: string, confirm: (target: string) => Promise<boolea
     if (parseMailto(target)) openDraft({ accountId: owner().accountId, mailto: target });
     return;
   }
-  const web = Html.externallyOpenableHttpUrl(target);
-  if (web === "") return;
-  if (!(await confirm(web))) return;
+  await openWebLink(target, confirm);
+}
+
+async function openWebLink(url: string, confirm: (target: string) => Promise<boolean>): Promise<boolean> {
+  const mine = serial;
+  const web = Html.externallyOpenableHttpUrl(url);
+  if (web === "" || !(await confirm(web)) || mine !== serial) return false;
   try {
-    const result = await openUrl(web);
+    const result = await openInboxLink(web);
+    if (mine !== serial || !result) return false;
     if (!result.opened) note("No app could open that link");
-  } catch {
-    note("That link could not be opened");
+    return result.opened;
+  } catch (problem) {
+    if (mine === serial) {
+      const code = String((problem as Error)?.message ?? problem);
+      if (code === "workspace_delivery_unconfirmed") note("The browser did not confirm opening the link");
+      else if (code === "workspace_placement_failed") note("The browser received the link, but Omamail could not place the window");
+      else note("That link could not be opened");
+    }
+    return false;
   }
 }
 
@@ -891,13 +904,13 @@ async function runUnsubscribe(confirm: (target: string) => Promise<boolean>) {
   const how = Unsub.plan(info, untracked(() => canSend()));
   if (how === "") return;
   if (how === "browser") {
-    const web = Html.externallyOpenableHttpUrl(info.url);
-    if (web === "" || !(await confirm(web))) return;
+    const mine = serial;
+    unsubscribing.set(true);
     try {
-      await openUrl(web);
-      unsubscribeDone.set("The unsubscribe page is open in your browser");
-    } catch {
-      note("That link could not be opened");
+      const opened = await openWebLink(info.url, confirm);
+      if (opened && mine === serial) unsubscribeDone.set("The unsubscribe page is open in your browser");
+    } finally {
+      if (mine === serial) unsubscribing.set(false);
     }
     return;
   }

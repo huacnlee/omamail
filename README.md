@@ -57,6 +57,20 @@ Omarchy opens HEY's web app on `SUPER+SHIFT+E`. On Omarchy (Linux), choose **Set
 
 The key bindings go in a clearly marked block in `~/.config/hypr/bindings.lua`; Omarchy's own files are never changed. **Undo** removes the block and leaves the file as it was. Setting Omamail as the default mail client is Linux-only for now.
 
+## Open the inbox as a drop-down
+
+With a Lua-based Hyprland configuration, **Settings → Opening behavior** offers independent **Window** and **Drop-down** choices for the Omarchy envelope and `SUPER+SHIFT+E`. The shortcut's setting is available when Omamail is the default mail client. The drop-down follows your Hyprland layout. Press the opening control again to hide the inbox and any companion browser windows without closing them.
+
+With the standard Brave, Chromium or Google Chrome launcher as your default, each confirmed web link in a message opens in a new window next to the inbox using the browser's last-used profile. This includes unsubscribe pages. The windows stay with the inbox until it returns to a normal workspace. Omamail uses the system opener for other browsers and unknown defaults. It also does this for custom launchers, private browsing flags, profile overrides and unrecognized browser options. If Omamail cannot start or connect to a supported browser, the system opener can also handle the unsent link. In these cases the launcher controls the profile and window placement. Omamail never resends a link when delivery is uncertain.
+
+To use another key, add a binding such as this to `~/.config/hypr/bindings.lua`:
+
+```lua
+o.bind("SUPER + SHIFT + G", "Omamail", "omamail-app omamail://inbox/bar")
+```
+
+Press `?` in Omamail for the shortcut sheet, or see the [keyboard guide](docs/KEYS.md).
+
 ## Text size
 
 On Omarchy, Omamail follows the Omarchy font settings, so the whole window (text, icons and spacing) scales with `base-size` in `~/.config/omarchy/shell.toml`:
