@@ -11,6 +11,7 @@
 // that fades in; a sheet at an edge with a header (24 by 16), a scrolling
 // body and a footer over a hairline.
 import { Scroll, Text, View, platform, signal, type JSX, type ViewRef } from "nsh";
+import { titleBar } from "nsh/desktop";
 import { escapeMayClose, imeSafe, useEscapeToClose } from "./overlays-stack";
 import { Dialog as BaseDialog, Sheet as BaseSheet } from "nsh/base";
 import { ToolButton } from "./ActionBar";
@@ -212,11 +213,37 @@ export interface SheetProps {
 const FILL_SAFE_AREA =
   "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]";
 
+/**
+ * The room a sheet at `side` leaves at the window's top for the window
+ * buttons, given the window's title bar (`titleBar()`): the app's header
+ * where a top corner the sheet reaches has them (the right one on Linux and
+ * Windows, the left one on macOS), so they never cover its title or close
+ * button; else 0, as on a phone and on a desktop without window buttons
+ * (Omarchy).
+ */
+export function windowButtonsRoom(
+  side: "top" | "bottom" | "left" | "right",
+  fill: boolean,
+  bar: { height: number; left: number; right: number },
+): number {
+  if (side === "bottom" && !fill) return 0;
+  const buttons = (fill || side !== "right" ? bar.left : 0) + (fill || side !== "left" ? bar.right : 0);
+  // The app's header is 44 tall, more than the title bar the window reports.
+  return buttons > 0 ? Math.max(bar.height, scaled(44)) : 0;
+}
+
 /** A panel at an edge of the window, 360pt across (scaled), or the whole window with `fill`. */
 export function Sheet(props: SheetProps) {
   const side = () => props.placement ?? "right";
-  const across = () => props.fill ? { width: "100%" as const, height: "100%" as const }
-    : side() === "left" || side() === "right" ? { width: scaled(360) } : { height: scaled(360) };
+  const place = () => {
+    const room = windowButtonsRoom(side(), !!props.fill, titleBar());
+    // Across the window's top the panel's own surface goes behind the buttons.
+    if (props.fill) return { width: "100%" as const, height: "100%" as const, ...(room > 0 ? { paddingTop: room } : {}) };
+    if (side() === "top") return { height: scaled(360) + room, paddingTop: room };
+    if (side() === "bottom") return { height: scaled(360) };
+    // Beside the page it starts below the header.
+    return { width: scaled(360), top: room };
+  };
   const edge = () =>
     ({ right: "border-l", left: "border-r", top: "border-b", bottom: "border-t" })[side()] + " border-border";
   // The close button holds no tooltip under the keyboard focus: the first
@@ -233,7 +260,7 @@ export function Sheet(props: SheetProps) {
       onOpenChange={imeSafe((e) => props.onOpenChange?.({ open: e.open }))}
       backdropClass={SCRIM}
       popupClass={cx("bg-popover shadow-lg", edge(), TEXT.body, props.fill && touchUI() ? FILL_SAFE_AREA : "")}
-      popupStyle={across()}
+      popupStyle={place()}
     >
       <View class={cx("flex-row items-start gap-2 px-6 py-4")}>
         <View class={cx("flex-1 min-w-0 gap-1.5")}>
