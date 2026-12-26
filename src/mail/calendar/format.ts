@@ -24,11 +24,12 @@ function pad(value: number): string {
   return value < 10 ? "0" + value : String(value);
 }
 
-/** "9:05 AM" on a 12-hour clock, "09:05" on a 24-hour one. */
-export function formatTime(date: Date, cycle?: HourCycle | string): string {
+/** "9:05 AM" on a 12-hour clock, "09:05" on a 24-hour one. `utc` reads
+ * an unresolved invitation's wall clock without converting its time zone. */
+export function formatTime(date: Date, cycle?: HourCycle | string, utc = false): string {
   if (!isFinite(date.getTime())) return "";
-  const hours = date.getHours();
-  const minutes = pad(date.getMinutes());
+  const hours = utc ? date.getUTCHours() : date.getHours();
+  const minutes = pad(utc ? date.getUTCMinutes() : date.getMinutes());
   const chosen = cycle === "h11" || cycle === "h12" || cycle === "h23" || cycle === "h24" ? cycle : defaultCycle;
   if (chosen === "h12" || chosen === "h11") {
     let hour = hours % 12;

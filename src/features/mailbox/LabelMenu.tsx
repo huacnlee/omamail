@@ -149,6 +149,7 @@ export function NamePromptDialog() {
         value={text()}
         autoFocus
         accessibilityLabel="Label name"
+        autoCorrect={false}
         onChange={(e) => text.set(e.value)}
         onSubmit={submit}
       />

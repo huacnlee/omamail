@@ -4,8 +4,9 @@
 // finished events look for it, as the runner would list it. A Microsoft 365
 // harness asks its mailbox check once, as accounts does at sign-in.
 // `harness.compact` stands the reader alone, as the shell's one-column
-// layout does: Back clears the selection. The shortcuts work as in the app.
-import { batch, mount, signal, Storage } from "nsh";
+// layout does: Back clears the selection. The window's status line is drawn
+// under the reader, as text only. The shortcuts work as in the app.
+import { batch, mount, signal, Storage, Text } from "nsh";
 import { Window } from "nsh/desktop";
 import { app } from "../../../app/store";
 import { Button, Omarchy } from "../../../ui";
@@ -14,6 +15,7 @@ import { MovePicker } from "../../mailbox";
 import { verifyM365Account } from "../../../mail/providers/m365-check";
 import { runner } from "../../assistant/service";
 import { Reader } from "../index";
+import { reader } from "../store";
 
 mount(() => {
   Omarchy.followSystem();
@@ -35,6 +37,12 @@ mount(() => {
       app.select("m1");
     });
   }
+  // A notification pressed while the question is up opens its own message; the
+  // question is then accepted. A test cannot press anything behind a dialog.
+  async function acceptAfterSwitch() {
+    nextMessage();
+    return true;
+  }
   void Storage.getItem("harness.compact").then((v) => compact.set(v === "1"));
   void Storage.getItem("harness.provider").then((provider) => {
     app.setAccounts([{ id: "jane@example.com", email: "jane@example.com", provider: provider || "gmail", label: "Jane" }]);
@@ -50,8 +58,15 @@ mount(() => {
       {() => (
         <>
           {next() ? <Button label="Open next message" onPress={nextMessage} /> : null}
+          {next() === "asking" ? (
+            <>
+              <Button label="Follow link, switching" onPress={() => void reader.openLink("https://example.com/report", acceptAfterSwitch)} />
+              <Button label="Unsubscribe, switching" onPress={() => void reader.runUnsubscribe(acceptAfterSwitch)} />
+            </>
+          ) : null}
           <Reader onBack={compact() ? () => app.select("") : undefined} />
           <MovePicker />
+          {app.notice() ? <Text>{app.notice()}</Text> : null}
         </>
       )}
     </Window>

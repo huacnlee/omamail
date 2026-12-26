@@ -18,6 +18,7 @@ import { ProposalCard } from "./ProposalCard";
 import { agentCapable, contextError, diagnose, runner, startAgent } from "./service";
 import { aiSettings, persistAiSettings } from "./settings";
 import { assistant, pending } from "./store";
+import { localeHourCycle } from "../calendar/time";
 
 /** The dock's widths for a window `width` wide, as App.qml set them. */
 /** The dock's widths for a window `width` wide. Its floor, its default and
@@ -303,12 +304,12 @@ export function AssistantDock() {
                 {(job) => (
                   <ListItem
                     selected={String(job().id) === String(assistant.job()?.id ?? "")}
-                    accessibilityLabel={historyLabel(job())}
+                    accessibilityLabel={historyLabel(job(), localeHourCycle())}
                     onPress={() => assistant.selectHistory(String(job().id))}
                   >
                     <View class="flex-row items-center gap-3">
-                      <Text class={cx(TEXT.body, "line-clamp-1 flex-1")}>{historyParts(job()).title}</Text>
-                      <Text class={cx(TEXT.caption, TEXT.mono)}>{historyParts(job()).time}</Text>
+                      <Text class={cx(TEXT.body, "line-clamp-1 flex-1")}>{historyParts(job(), localeHourCycle()).title}</Text>
+                      <Text class={cx(TEXT.caption, TEXT.mono)}>{historyParts(job(), localeHourCycle()).time}</Text>
                     </View>
                   </ListItem>
                 )}

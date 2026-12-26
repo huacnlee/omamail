@@ -3,6 +3,7 @@
 import { test } from "nsh/test";
 import { assert, deepEqual } from "./testing";
 import * as calendar from "./calendar";
+import { defaultHourCycle, setDefaultHourCycle } from "../calendar/format";
 
 test('calendar: the ported cases', () => {
 
@@ -747,4 +748,60 @@ test('calendar: the ported cases', () => {
   assert.strictEqual(feedEvents[0].summary, "Morning review")
   assert.strictEqual(feedEvents[1].uid, "second")
   assert.strictEqual(feedEvents[1].start.allDay, true)
+});
+
+test("invitation clocks follow the requested hour cycle without changing their source", () => {
+  for (const [hour, twelve, twentyFour] of [[0, "12:05 AM", "00:05"], [12, "12:05 PM", "12:05"], [15, "3:05 PM", "15:05"]]) {
+    const invite = {
+      start: { ms: new Date(2026, 9, 22, hour, 5).getTime(), resolved: true, tzid: "UTC" },
+      end: null,
+      source: { dtstart: "DTSTART:20261022T150500Z" },
+      description: "The message says 15:05.",
+    };
+    const before = JSON.stringify(invite);
+    assert.strictEqual(calendar.formatWhen(invite, "h12"), "Thu, Oct 22, 2026 · " + twelve);
+    assert.strictEqual(calendar.formatWhen(invite, "h23"), "Thu, Oct 22, 2026 · " + twentyFour);
+    assert.strictEqual(JSON.stringify(invite), before);
+  }
+  const overnight = {
+    start: { ms: new Date(2026, 9, 22, 23, 30).getTime(), resolved: true, tzid: "" },
+    end: { ms: new Date(2026, 9, 23, 0, 15).getTime() },
+  };
+  assert.strictEqual(calendar.formatWhen(overnight, "h12"), "Thu, Oct 22, 2026 · 11:30 PM – Fri, Oct 23, 2026 12:15 AM");
+  assert.strictEqual(calendar.formatWhen(overnight, "h23"), "Thu, Oct 22, 2026 · 23:30 – Fri, Oct 23, 2026 00:15");
+});
+
+test("an unresolved invitation keeps its named-zone wall clock and raw ICS", () => {
+  const source = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:clock@example.test",
+    "DTSTART;TZID=Example/Clock:20261022T233000", "DTEND;TZID=Example/Clock:20261023T001500",
+    "SUMMARY:Late meeting", "END:VEVENT", "END:VCALENDAR",
+  ].join("\r\n");
+  const invite = calendar.invitationFrom(source, "REQUEST");
+  assert.strictEqual(invite.start.resolved, false);
+  assert.strictEqual(invite.start.ms, Date.UTC(2026, 9, 22, 23, 30));
+  assert.strictEqual(invite.source.dtstart, "DTSTART;TZID=Example/Clock:20261022T233000");
+  const before = JSON.stringify(invite);
+  assert.strictEqual(calendar.formatWhen(invite, "h12"), "Thu, Oct 22, 2026 · 11:30 PM – Fri, Oct 23, 2026 12:15 AM (Example/Clock)");
+  assert.strictEqual(calendar.formatWhen(invite, "h23"), "Thu, Oct 22, 2026 · 23:30 – Fri, Oct 23, 2026 00:15 (Example/Clock)");
+  assert.strictEqual(JSON.stringify(invite), before);
+});
+
+test("invitation all-day exclusive ends and no-cycle labels keep their existing meaning", () => {
+  const invite = {
+    start: { ms: new Date(2026, 9, 22).getTime(), resolved: true, tzid: "", allDay: true },
+    end: { ms: new Date(2026, 9, 23).getTime() },
+  };
+  for (const cycle of ["h12", "h23"]) {
+    assert.strictEqual(calendar.formatWhen(invite, cycle), "Thu, Oct 22, 2026 · all day");
+    assert.strictEqual(calendar.formatWhen({ ...invite, end: { ms: new Date(2026, 9, 24).getTime() } }, cycle), "Thu, Oct 22, 2026 – Fri, Oct 23, 2026");
+  }
+  const previous = defaultHourCycle();
+  try {
+    setDefaultHourCycle("h12");
+    assert.strictEqual(calendar.clockOf(new Date(2026, 9, 22, 15, 5).getTime()), "15:05");
+    assert.strictEqual(calendar.formatWhen({ start: { ms: new Date(2026, 9, 22, 15, 5).getTime(), resolved: true, tzid: "" } }), "Thu, Oct 22, 2026 · 15:05");
+  } finally {
+    setDefaultHourCycle(previous);
+  }
 });

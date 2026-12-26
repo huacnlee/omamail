@@ -281,6 +281,16 @@ function open(id: string, target = listStore.ownerOf(id)) {
     call("reader.cancel", { accountId: at.accountId, requestId }).catch(() => {});
   };
   const current = () => !aborted && mine === serial;
+  // Gmail and JMAP send a message's own `cid:` pictures apart from it. The text
+  // is up by now; one that cannot be had leaves the message as it is.
+  const readPictures = () => {
+    const options = readerOptions();
+    call<any>("reader.open", {
+      accountId: at.accountId, id: at.sourceId, requestId, cacheOnly: false, pictures: true, now: Date.now(), options,
+    }).then((resource) => {
+      if (current() && resource?.nativeRender) applyPictures(resource, options.allowRemoteImages);
+    }, () => {});
+  };
   const read = (cached: boolean) => {
     if (!current()) return;
     const options = readerOptions();
@@ -290,8 +300,9 @@ function open(id: string, target = listStore.ownerOf(id)) {
       if (!current()) return;
       if (resource && resource.nativeContent) apply(resource, cached, options.allowRemoteImages, mine);
       else if (!cached) failed(mine);
-      if (cached) read(false);
-      else loading.set(false);
+      if (cached) return read(false);
+      loading.set(false);
+      if (resource?.picturesPending === true) readPictures();
     }, () => {
       if (!current()) return;
       if (cached) read(false);
@@ -337,6 +348,16 @@ function apply(resource: any, cached: boolean, allowedAtRead: boolean, mine: num
   else if (!untracked(() => invite())) loadInvite(Calendar.pendingPart(resource.payload), mine);
   // A message opened before its row was listed goes read once the row is known.
   markOpenRead();
+}
+
+/** The message as `apply` painted it, now with its own pictures. */
+function applyPictures(resource: any, allowedAtRead: boolean) {
+  const ready = rendered(resource.nativeRender);
+  batch(() => {
+    readerKey.set(String(resource.readerKey ?? ""));
+    adopt(ready, allowedAtRead);
+    if (ready.plainText) body.set({ text: ready.plainText.text, source: "html", bodyDirection: ready.plainText.bodyDirection });
+  });
 }
 
 /** Opening is reading: the open row goes read at once, on the click rather than
@@ -784,14 +805,29 @@ async function openLink(url: string, confirm: (target: string) => Promise<boolea
     if (parseMailto(target)) openDraft({ accountId: owner().accountId, mailto: target });
     return;
   }
-  const web = Html.externallyOpenableHttpUrl(target);
-  if (web === "") return;
-  if (!(await confirm(web))) return;
+  await openWebLink(target, confirm);
+}
+
+/** Opens a public http(s) address of the open message once the person agreed,
+ * and answers whether an app took it. A notification can open another message
+ * while the question is up; the answer is then for a message no longer read,
+ * and nothing opens. */
+async function openWebLink(url: string, confirm: (target: string) => Promise<boolean>): Promise<boolean> {
+  const web = Html.externallyOpenableHttpUrl(url);
+  if (web === "") return false;
+  const mine = serial;
+  if (!(await confirm(web))) return false;
+  if (mine !== serial) {
+    note("That message is no longer open, so its link was not opened");
+    return false;
+  }
   try {
-    const result = await openUrl(web);
-    if (!result.opened) note("No app could open that link");
+    const { opened } = await openUrl(web);
+    if (!opened) note("No app could open that link");
+    return opened;
   } catch {
     note("That link could not be opened");
+    return false;
   }
 }
 
@@ -873,14 +909,9 @@ async function runUnsubscribe(confirm: (target: string) => Promise<boolean>) {
   const how = Unsub.plan(info, untracked(() => canSend()));
   if (how === "") return;
   if (how === "browser") {
-    const web = Html.externallyOpenableHttpUrl(info.url);
-    if (web === "" || !(await confirm(web))) return;
-    try {
-      await openUrl(web);
-      unsubscribeDone.set("The unsubscribe page is open in your browser");
-    } catch {
-      note("That link could not be opened");
-    }
+    const mine = serial;
+    const opened = await openWebLink(info.url, confirm);
+    if (opened && mine === serial) unsubscribeDone.set("The unsubscribe page is open in your browser");
     return;
   }
   if (how === "mail") {

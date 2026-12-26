@@ -153,6 +153,8 @@ test("diagnostics keep known identifiers only, never server text", () => {
   expect(prompt.includes("read-only investigation")).toBe(true);
 });
 
+// Always with stand-ins: the default outlets open a real terminal where
+// omarchy-agent is installed. settings/diagnose.test.tsx covers their wiring.
 test("when the system agent refuses or fails, Diagnose copies the report instead", async () => {
   for (const failure of ["report_invalid", "storage_unavailable", "agent_failed"]) {
     const copied: string[] = [];
@@ -183,11 +185,6 @@ test("when the system agent refuses or fails, Diagnose copies the report instead
   expect(
     await diagnose({ openAgent: () => Promise.reject(new Error("agent_failed")), copy: () => Promise.reject(new Error("x")) }),
   ).toBe("Could not copy the diagnosis. Try again.");
-});
-
-test("without omarchy-agent, Diagnose falls back to the clipboard", async () => {
-  const notice = await diagnose();
-  expect(["Diagnosis copied. Paste it into your AI agent.", "Could not copy the diagnosis. Try again."].includes(notice)).toBe(true);
 });
 
 test("AI settings save themselves, with no dock mounted", async () => {

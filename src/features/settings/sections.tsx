@@ -227,6 +227,7 @@ export function AiSection() {
           placeholder="Agent default"
           accessibilityLabel="Model"
           invalid={error() !== ""}
+          autoCorrect={false}
           onChange={(e) => model.set(e.value)}
           onSubmit={() => saveModel()}
         />

@@ -56,9 +56,12 @@ function backend(log: { method: string; params: any }[], resource: Record<string
   };
 }
 
-async function openReader(storage: Record<string, string> = {}, resource: Record<string, unknown> = RESOURCE, answers: Answers = {}, windowJson?: string) {
+async function openReader(storage: Record<string, string> = {}, resource: Record<string, unknown> = RESOURCE, answers: Answers = {}, windowJson?: string, hourCycle: "h12" | "h23" = "h23") {
   const log: { method: string; params: any }[] = [];
-  const app = await open("./testing/ReaderHarness.tsx", { modules: backend(log, resource, answers, windowJson), width: 900, height: 760, platform: "linux", storage });
+  const app = await open("./testing/ReaderHarness.tsx", {
+    modules: backend(log, resource, answers, windowJson), width: 900, height: 760, platform: "linux", storage,
+    localeSettings: { hourCycle },
+  });
   await app.waitFor("text:Quarterly report");
   return { app, log };
 }
@@ -76,6 +79,29 @@ test("a message opens on its reading, header first, with remote pictures blocked
   expect(opened[1].params.options.allowRemoteImages).toBe(false);
   expect(log.some((r) => r.method === "public.image")).toBe(false);
   await app.waitFor("id:notice-blocked-images");
+});
+
+test("the header, an invitation and a found event read on the system's clock, and follow a change", async () => {
+  const at = (hour: number, minute: number) => new Date(2026, 10, 27, hour, minute);
+  const invite = Calendar.invitationFrom(ICS.replace("20261201T100000Z", "20261127T233000").replace("20261201T110000Z", "20261128T001500"), "REQUEST");
+  const look = {
+    id: "job1", kind: "events", state: "done", accountId: "jane@example.com", messageId: "m1",
+    events: [{ title: "Design review", startMs: at(12, 0).getTime(), endMs: at(15, 5).getTime(), notes: "Starts 12:00" }],
+  };
+  // The backend's shape: the date as text beside its own 24-hour label.
+  const summary = { ...RESOURCE.nativeSummary, date: at(16, 2).toISOString(), fullTime: "Nov 27, 2026 16:02" };
+  const { app } = await openReader({ "harness.look": JSON.stringify(look) }, { ...RESOURCE, nativeSummary: summary, cachedInvite: invite }, {}, undefined, "h12");
+  await app.press("text:The agent found an event in this message");
+  await app.waitFor("text:Design review");
+  const shown = (text: string) => app.texts().some((line) => line.includes(text));
+  expect(shown("Nov 27, 2026 4:02 PM")).toBe(true);
+  expect(shown("Fri, Nov 27, 2026 · 11:30 PM – Sat, Nov 28, 2026 12:15 AM")).toBe(true);
+  expect(shown("12:00 PM–3:05 PM")).toBe(true);
+  expect(shown("Starts 12:00")).toBe(true);
+  await app.setLocaleSettings({ hourCycle: "h23" });
+  expect(shown("Nov 27, 2026 16:02")).toBe(true);
+  expect(shown("Fri, Nov 27, 2026 · 23:30 – Sat, Nov 28, 2026 00:15")).toBe(true);
+  expect(shown("12:00–15:05")).toBe(true);
 });
 
 test("the recipients fold into one line until asked, and the choice is remembered", async () => {
@@ -271,9 +297,9 @@ test("a one-click POST that fails says why and offers the list's page next", asy
   });
   await app.press("text:Unsubscribe");
   await app.waitUntil(() => log.some((r) => r.method === "public.unsubscribe"));
-  // The reason goes to the window's status line, which this harness does not
-  // draw (its sentence is covered in unsubscribe.test.ts). The same header's
-  // URL is now a page to open, and the notice says so.
+  // The reason goes to the window's status line (its sentence is covered in
+  // unsubscribe.test.ts). The same header's URL is now a page to open, and the
+  // notice says so.
   await app.waitFor("text:Unsubscribing opens this sender's page in a browser");
   app.onDialog((dialog) => (dialog.buttons.includes("Open link") ? "Open link" : null));
   await app.press("text:Unsubscribe...");
@@ -287,6 +313,40 @@ test("attachments fold under their count", async () => {
   await app.press("text:1 attachment · Show");
   await app.waitFor("text:report.pdf");
   expect(app.shows("text:2.0 KB")).toBe(true);
+});
+
+/** A list that is left only on its own page. */
+const PAGE_ONLY = {
+  ...RESOURCE,
+  payload: { headers: [{ name: "List-Unsubscribe", value: "<https://lists.example.com/leave>" }] },
+};
+
+test("an unsubscribe page no app could open is not reported open, and can be tried again", async () => {
+  const { app } = await openReader({}, PAGE_ONLY);
+  await app.failOpenUrls("https://lists.example.com/*");
+  app.onDialog((dialog) => (dialog.buttons.includes("Open link") ? "Open link" : null));
+  await app.press("text:Unsubscribe...");
+  await app.waitUntil(() => app.openedUrls().length > 0);
+  await app.waitFor("text:No app could open that link");
+  expect(app.shows("text:The unsubscribe page is open in your browser")).toBe(false);
+  expect(app.shows("text:Unsubscribe...")).toBe(true);
+});
+
+test("a link accepted after its message was left does not open", async () => {
+  const { app, log } = await openReader({ "harness.next": "asking" });
+  await app.press("label:Follow link, switching");
+  await app.waitUntil(() => log.some((r) => r.method === "reader.open" && r.params.id === "m2"));
+  expect(app.openedUrls()).toEqual([]);
+  await app.waitFor("text:That message is no longer open, so its link was not opened");
+});
+
+test("an unsubscribe accepted after its message was left neither opens nor marks the next message", async () => {
+  const { app, log } = await openReader({ "harness.next": "asking" }, PAGE_ONLY);
+  await app.press("label:Unsubscribe, switching");
+  await app.waitUntil(() => log.some((r) => r.method === "reader.open" && r.params.id === "m2" && !r.params.cacheOnly));
+  expect(app.openedUrls()).toEqual([]);
+  expect(app.shows("text:The unsubscribe page is open in your browser")).toBe(false);
+  await app.waitFor("text:Unsubscribe...");
 });
 
 test("Move to... opens the picker for the open message", async () => {
@@ -462,6 +522,34 @@ test("a Gmail message shows its thread's saved draft and opens it to continue", 
   expect(asked[0].params).toEqual({ accountId: "jane@example.com", threadId: "t1" });
   await app.press("text:Continue editing");
   await app.waitUntil(() => log.some((r) => r.method === "gmail.read" && r.params?.id === "d1"));
+});
+
+// Gmail and JMAP send a message's own pictures apart from it. The text paints
+// without them, and one more read brings them.
+test("a message's own pictures are asked for once, after its text, and drawn", async () => {
+  const text = { ...RESOURCE, picturesPending: true, nativeRender: { ...render(false), remoteImageSources: [] } };
+  const pictured = { ...text, readerKey: "k2", nativeRender: { ...render(true), remoteImageSources: [] } };
+  const answer = (params: any) => (params.pictures === true ? pictured : params.cacheOnly ? null : text);
+  const { app, log } = await openReader({}, RESOURCE, { "reader.open": answer });
+  await app.waitFor("label:Chart");
+  expect(app.shows("text:Reading body")).toBe(true);
+  const opened = log.filter((r) => r.method === "reader.open").map((r) => [r.params.cacheOnly, r.params.pictures === true]);
+  expect(opened).toEqual([[true, false], [false, false], [false, true]]);
+  expect(log.some((r) => r.method === "reader.render" || r.method === "public.image")).toBe(false);
+});
+
+test("a message stays as it is when its own pictures cannot be had", async () => {
+  const { app, log } = await openReader({}, RESOURCE, {
+    "reader.open": (params) => {
+      if (params.pictures === true) throw { code: -32000, message: "reader_timeout" };
+      return { ...RESOURCE, picturesPending: true };
+    },
+  });
+  await app.waitUntil(() => log.some((r) => r.method === "reader.open" && r.params.pictures === true));
+  await app.wait(50);
+  expect(app.shows("text:Reading body")).toBe(true);
+  expect(app.shows("text:Could not open that message")).toBe(false);
+  expect(log.filter((r) => r.method === "reader.open").length).toBe(3);
 });
 
 test("a thread without drafts shows no draft card", async () => {
