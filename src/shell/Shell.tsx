@@ -224,7 +224,8 @@ export function Shell(props: ShellProps) {
           </If>
         </View>
         <View testID="assistant-slot" class="h-full">
-          <AssistantDock />
+          {/* Composing hides the header, so the dock then reaches the window's top. */}
+          <AssistantDock atWindowTop={app.composing()} />
         </View>
       </View>
       <If when={phone()} else={<StatusBar mode={mode()} sidebarToggle={sidebarVisible(state())} />}>
