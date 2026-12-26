@@ -802,14 +802,29 @@ async function openLink(url: string, confirm: (target: string) => Promise<boolea
     if (parseMailto(target)) openDraft({ accountId: owner().accountId, mailto: target });
     return;
   }
-  const web = Html.externallyOpenableHttpUrl(target);
-  if (web === "") return;
-  if (!(await confirm(web))) return;
+  await openWebLink(target, confirm);
+}
+
+/** Opens a public http(s) address of the open message once the person agreed,
+ * and answers whether an app took it. A notification can open another message
+ * while the question is up; the answer is then for a message no longer read,
+ * and nothing opens. */
+async function openWebLink(url: string, confirm: (target: string) => Promise<boolean>): Promise<boolean> {
+  const web = Html.externallyOpenableHttpUrl(url);
+  if (web === "") return false;
+  const mine = serial;
+  if (!(await confirm(web))) return false;
+  if (mine !== serial) {
+    note("That message is no longer open, so its link was not opened");
+    return false;
+  }
   try {
-    const result = await openUrl(web);
-    if (!result.opened) note("No app could open that link");
+    const { opened } = await openUrl(web);
+    if (!opened) note("No app could open that link");
+    return opened;
   } catch {
     note("That link could not be opened");
+    return false;
   }
 }
 
@@ -891,14 +906,9 @@ async function runUnsubscribe(confirm: (target: string) => Promise<boolean>) {
   const how = Unsub.plan(info, untracked(() => canSend()));
   if (how === "") return;
   if (how === "browser") {
-    const web = Html.externallyOpenableHttpUrl(info.url);
-    if (web === "" || !(await confirm(web))) return;
-    try {
-      await openUrl(web);
-      unsubscribeDone.set("The unsubscribe page is open in your browser");
-    } catch {
-      note("That link could not be opened");
-    }
+    const mine = serial;
+    const opened = await openWebLink(info.url, confirm);
+    if (opened && mine === serial) unsubscribeDone.set("The unsubscribe page is open in your browser");
     return;
   }
   if (how === "mail") {
