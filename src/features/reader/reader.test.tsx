@@ -249,9 +249,9 @@ test("a one-click POST that fails says why and offers the list's page next", asy
   });
   await app.press("text:Unsubscribe");
   await app.waitUntil(() => log.some((r) => r.method === "public.unsubscribe"));
-  // The reason goes to the window's status line, which this harness does not
-  // draw (its sentence is covered in unsubscribe.test.ts). The same header's
-  // URL is now a page to open, and the notice says so.
+  // The reason goes to the window's status line (its sentence is covered in
+  // unsubscribe.test.ts). The same header's URL is now a page to open, and the
+  // notice says so.
   await app.waitFor("text:Unsubscribing opens this sender's page in a browser");
   app.onDialog((dialog) => (dialog.buttons.includes("Open link") ? "Open link" : null));
   await app.press("text:Unsubscribe...");
@@ -265,6 +265,40 @@ test("attachments fold under their count", async () => {
   await app.press("text:1 attachment · Show");
   await app.waitFor("text:report.pdf");
   expect(app.shows("text:2.0 KB")).toBe(true);
+});
+
+/** A list that is left only on its own page. */
+const PAGE_ONLY = {
+  ...RESOURCE,
+  payload: { headers: [{ name: "List-Unsubscribe", value: "<https://lists.example.com/leave>" }] },
+};
+
+test("an unsubscribe page no app could open is not reported open, and can be tried again", async () => {
+  const { app } = await openReader({}, PAGE_ONLY);
+  await app.failOpenUrls("https://lists.example.com/*");
+  app.onDialog((dialog) => (dialog.buttons.includes("Open link") ? "Open link" : null));
+  await app.press("text:Unsubscribe...");
+  await app.waitUntil(() => app.openedUrls().length > 0);
+  await app.waitFor("text:No app could open that link");
+  expect(app.shows("text:The unsubscribe page is open in your browser")).toBe(false);
+  expect(app.shows("text:Unsubscribe...")).toBe(true);
+});
+
+test("a link accepted after its message was left does not open", async () => {
+  const { app, log } = await openReader({ "harness.next": "asking" });
+  await app.press("label:Follow link, switching");
+  await app.waitUntil(() => log.some((r) => r.method === "reader.open" && r.params.id === "m2"));
+  expect(app.openedUrls()).toEqual([]);
+  await app.waitFor("text:That message is no longer open, so its link was not opened");
+});
+
+test("an unsubscribe accepted after its message was left neither opens nor marks the next message", async () => {
+  const { app, log } = await openReader({ "harness.next": "asking" }, PAGE_ONLY);
+  await app.press("label:Unsubscribe, switching");
+  await app.waitUntil(() => log.some((r) => r.method === "reader.open" && r.params.id === "m2" && !r.params.cacheOnly));
+  expect(app.openedUrls()).toEqual([]);
+  expect(app.shows("text:The unsubscribe page is open in your browser")).toBe(false);
+  await app.waitFor("text:Unsubscribe...");
 });
 
 test("Move to... opens the picker for the open message", async () => {
