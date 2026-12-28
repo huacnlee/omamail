@@ -4,6 +4,8 @@
 // an entry is drawn from bytes already here, prepared by the backend, or the
 // one remote address the person pressed, through the public-host worker.
 import { computed, effect, Image, signal, Text, untracked, View } from "nsh";
+import { pushKeyLayer } from "../../keys/commands";
+import { composeWindowFocused } from "../../keys/router";
 import { Dialog, LoadingRow, ToolButton, ActionBar, ActionBarGroup, ActionBarSpacer, FILL, TEXT, cx, scaled, sizedBox } from "../../ui";
 import * as Images from "../../mail/message/images";
 import { reader } from "./store";
@@ -127,6 +129,21 @@ export function ImageViewer() {
     zoom.set(Images.zoomBy(from, steps));
   }
 
+  // A key layer, as the focus is not in the viewer when it opens and its
+  // buttons take the arrows. A draft's own window keeps the keys typed there.
+  const takesKeys = computed(() => viewing() !== null && !composeWindowFocused());
+  effect(() => {
+    if (!takesKeys()) return;
+    return untracked(() => pushKeyLayer({
+      left: () => go(-1),
+      right: () => go(1),
+      plus: () => zoomBy(1),
+      "shift+plus": () => zoomBy(1),
+      minus: () => zoomBy(-1),
+      0: () => fitted.set(true),
+    }));
+  });
+
   async function openElsewhere() {
     const e = untracked(() => entry());
     if (!e) return;
@@ -150,19 +167,7 @@ export function ImageViewer() {
         if (!e.open) closeViewer();
       }}
     >
-      <View
-        class="gap-2"
-        style={{ width: scaled(720), maxWidth: "100%" }}
-        onKeyDown={(e) => {
-          const plain = !e.modifiers.control && !e.modifiers.platform && !e.modifiers.alt;
-          if (!plain) return;
-          if (e.key === "ArrowLeft") go(-1);
-          else if (e.key === "ArrowRight") go(1);
-          else if (e.key === "+" || e.key === "=") zoomBy(1);
-          else if (e.key === "-") zoomBy(-1);
-          else if (e.key === "0") fitted.set(true);
-        }}
-      >
+      <View class="gap-2" style={{ width: scaled(720), maxWidth: "100%" }}>
         <View
           class={cx(sizedBox("h-[480px]", "h", 480), "items-center justify-center overflow-hidden", FILL.inset)}
           onLayout={(e) => box.set({ width: e.bounds.size.width, height: e.bounds.size.height })}

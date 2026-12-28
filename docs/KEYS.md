@@ -218,7 +218,7 @@ is on. A bare `j` or `k` is a letter there now, as it has to be for "jack" to
 find a mailbox.
 `src/features/mailbox/Sidebar.test.tsx` exercises this on the production popup, and `wrappedIndex` in `src/mail/labels.ts` holds the only decision in it — the cursor wraps, where the message list clamps.
 
-The image viewer is a popup too, a ui `Dialog` (`src/features/reader/ImageViewer.tsx`). While it is open its own key handler takes the plain keys: `Left` and `Right` page through the message's pictures (wrapping at either end), `+` and `-` zoom, `0` fits the picture to the window again, and `Escape` closes it.
+The image viewer is a popup too, a ui `Dialog` (`src/features/reader/ImageViewer.tsx`). While it is open a key layer takes the plain keys, wherever in it the focus is: `Left` and `Right` page through the message's pictures (wrapping at either end), `+` and `-` zoom, `0` fits the picture to the window again, and `Escape` closes it.
 
 ## The cursor
 
