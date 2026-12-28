@@ -5,7 +5,7 @@ use std::{future::Future, pin::Pin};
 
 #[cfg(test)]
 #[path = "mail_action_tests.rs"]
-mod action_tests;
+pub(super) mod action_tests;
 
 // The send-as list of a mailbox whose identities live in its account entry
 // rather than on a server: the mailbox's own address first, under the sender

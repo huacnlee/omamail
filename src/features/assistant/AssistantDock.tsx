@@ -5,6 +5,7 @@
 import {
   LayoutAnimation, List, Text, View, cleanup, createMotion, effect, reduceMotion, signal, windowSize,
 } from "nsh";
+import { titleBar } from "nsh/desktop";
 import { COMMAND_LABELS, commandMatches, historyLabel, historyParts, isActive, progressText, stateLabel, workingParts, detailText, type ChatRow } from "../../mail/agent";
 import { app } from "../../app/store";
 import { registerCommand, registerEscape, reportKeyState } from "../../keys/commands";
@@ -18,6 +19,7 @@ import { ProposalCard } from "./ProposalCard";
 import { agentCapable, contextError, diagnose, runner, startAgent } from "./service";
 import { aiSettings, persistAiSettings } from "./settings";
 import { assistant, pending } from "./store";
+import { localeHourCycle } from "../calendar/time";
 
 /** The dock's widths for a window `width` wide, as App.qml set them. */
 /** The dock's widths for a window `width` wide. Its floor, its default and
@@ -34,6 +36,25 @@ export function clampDock(stored: number, width: number): number {
   const { min, max, preferred } = dockWidths(width);
   const wanted = stored > 0 ? stored : preferred;
   return Math.round(Math.max(min, Math.min(max, wanted)));
+}
+
+/**
+ * How the dock's header keeps clear of the window buttons at its corner when
+ * the dock (`width`) reaches the window's top, given the window's title bar
+ * (`titleBar()`): the room at the header's end, or, where that leaves too
+ * little for its title and its own buttons, a band above it. Both 0 where no
+ * buttons are at the right (macOS, Omarchy, a phone).
+ */
+export function dockHeaderRoom(
+  width: number,
+  bar: { height: number; right: number },
+  points: (base: number) => number = scaled,
+): { end: number; above: number } {
+  if (bar.right <= 0) return { end: 0, above: 0 };
+  if (width - bar.right >= points(220)) return { end: bar.right, above: 0 };
+  // As tall as the draft's bar beside it, and never less than the buttons,
+  // which do not grow and shrink with the base size.
+  return { end: 0, above: Math.max(points(44), bar.height) };
 }
 
 function glide() {
@@ -90,7 +111,13 @@ function Row(props: { row: ChatRow; jobId: string }) {
   );
 }
 
-export function AssistantDock() {
+export interface AssistantDockProps {
+  /** Nothing is above the dock, so its header is part of the window's title
+   * bar: it keeps clear of the window buttons and drags the window. */
+  atWindowTop?: boolean;
+}
+
+export function AssistantDock(props: AssistantDockProps) {
   persistAiSettings();
   startAgent();
   const stopPolls = runner.run();
@@ -124,6 +151,7 @@ export function AssistantDock() {
   effect(() => assistant.watchJob());
 
   const width = () => clampDock(aiSettings.dockWidth(), windowSize().width);
+  const headerRoom = () => props.atWindowTop ? dockHeaderRoom(width(), titleBar()) : { end: 0, above: 0 };
   let field: TextareaRef | null = null;
   effect(() => {
     assistant.focusTick();
@@ -259,7 +287,15 @@ export function AssistantDock() {
           }
         >
           {/* Header */}
-          <View style={headerMotion.style} class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-2 px-4 border-b", LINE.divider)}>
+          <If when={headerRoom().above > 0}>
+            <View desktop={{ windowDrag: true }} style={{ height: headerRoom().above }} />
+          </If>
+          <View
+            testID="assistant-header"
+            desktop={{ windowDrag: !!props.atWindowTop }}
+            style={[headerMotion.style, headerRoom().end > 0 ? { paddingRight: headerRoom().end + 12 } : undefined]}
+            class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-2 px-4 border-b", LINE.divider)}
+          >
             <If when={assistant.historyMode()}>
               <ToolButton testID="agent-history-back" icon="back" label="Chat" onPress={() => assistant.leaveHistory()} />
             </If>
@@ -303,12 +339,12 @@ export function AssistantDock() {
                 {(job) => (
                   <ListItem
                     selected={String(job().id) === String(assistant.job()?.id ?? "")}
-                    accessibilityLabel={historyLabel(job())}
+                    accessibilityLabel={historyLabel(job(), localeHourCycle())}
                     onPress={() => assistant.selectHistory(String(job().id))}
                   >
                     <View class="flex-row items-center gap-3">
-                      <Text class={cx(TEXT.body, "line-clamp-1 flex-1")}>{historyParts(job()).title}</Text>
-                      <Text class={cx(TEXT.caption, TEXT.mono)}>{historyParts(job()).time}</Text>
+                      <Text class={cx(TEXT.body, "line-clamp-1 flex-1")}>{historyParts(job(), localeHourCycle()).title}</Text>
+                      <Text class={cx(TEXT.caption, TEXT.mono)}>{historyParts(job(), localeHourCycle()).time}</Text>
                     </View>
                   </ListItem>
                 )}

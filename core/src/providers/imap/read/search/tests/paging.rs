@@ -54,8 +54,7 @@ impl Server {
         Self {
             state,
             task,
-            params: json!({"settings":{"imapHost":"127.0.0.1","imapPort":port,
-            "username":"synthetic","insecure":true,"testPlaintext":true},
+            params: json!({"settings":super::super::super::super::tests::settings(port),
             "credential":"synthetic:secret","query":"search:ALL","limit":2,"requestToken":"paging"}),
         }
     }

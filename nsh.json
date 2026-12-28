@@ -4,13 +4,13 @@
   "version": "0.15.3",
   "build": 9,
   "icon": "assets/icon.png",
-  "nsh": ">=0.10",
+  "nsh": ">=0.11",
   "theme": "theme.json",
   "dependencies": {
     "omamail-native": {
       "path": "ext/omamail-native"
     },
-    "nsh-omarchy": "0.5",
+    "nsh-omarchy": "0.6",
     "nsh-icon-lucide": "^0.2.3",
     "nsh-icon": "^0.2.3",
     "nsmetry": "^0.1.1"

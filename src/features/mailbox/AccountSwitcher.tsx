@@ -104,6 +104,7 @@ export function AccountSwitcher(props: AccountSwitcherProps) {
             size="small"
             autoFocus
             accessibilityLabel="Find a mailbox"
+            autoCorrect={false}
             onChange={(e) => query.set(e.value)}
             onSubmit={() => choose(cursor())}
           />

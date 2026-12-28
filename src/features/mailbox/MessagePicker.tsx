@@ -132,6 +132,7 @@ function PickerDialog(props: {
             placeholder="Type a folder or label"
             autoFocus
             accessibilityLabel="Filter folders or labels"
+            autoCorrect={false}
             onChange={(e) =>
               batch(() => {
                 query.set(e.value);

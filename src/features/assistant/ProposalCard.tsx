@@ -114,14 +114,14 @@ export function ProposalCard(props: { proposal: Proposal; jobId: string }) {
           <View class="flex-row items-center gap-2">
             <Text class={cx(TEXT.caption, sizedBox("w-6", "w", 24))}>To</Text>
             <View class="flex-1">
-              <Input size="small" accessibilityLabel="To" placeholder="recipient@example.com" value={toValue()}
+              <Input size="small" accessibilityLabel="To" autoCorrect={false} placeholder="recipient@example.com" value={toValue()}
                 onChange={(e) => assistant.editProposal(props.proposal.id, "to", e.value)} />
             </View>
           </View>
           <View class="flex-row items-center gap-2">
             <Text class={cx(TEXT.caption, sizedBox("w-6", "w", 24))}>Cc</Text>
             <View class="flex-1">
-              <Input size="small" accessibilityLabel="Cc" placeholder="recipient@example.com" value={ccValue()}
+              <Input size="small" accessibilityLabel="Cc" autoCorrect={false} placeholder="recipient@example.com" value={ccValue()}
                 onChange={(e) => assistant.editProposal(props.proposal.id, "cc", e.value)} />
             </View>
           </View>

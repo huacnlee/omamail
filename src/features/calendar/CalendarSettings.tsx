@@ -374,9 +374,9 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
         </If>
         <If when={adding()}>
           <View testID="calendar-caldav-form" class="gap-1.5">
-            <Input placeholder="Calendar name" accessibilityLabel="Calendar name" value={draft.name()} onChange={(e) => draft.name.set(e.value)} />
-            <Input placeholder="CalDAV URL" accessibilityLabel="CalDAV URL" value={draft.url()} onChange={(e) => draft.url.set(e.value)} />
-            <Input placeholder="Username" accessibilityLabel="Username" value={draft.username()} onChange={(e) => draft.username.set(e.value)} />
+            <Input placeholder="Calendar name" autoCorrect={false} accessibilityLabel="Calendar name" value={draft.name()} onChange={(e) => draft.name.set(e.value)} />
+            <Input placeholder="CalDAV URL" autoCorrect={false} accessibilityLabel="CalDAV URL" value={draft.url()} onChange={(e) => draft.url.set(e.value)} />
+            <Input placeholder="Username" autoCorrect={false} accessibilityLabel="Username" value={draft.username()} onChange={(e) => draft.username.set(e.value)} />
             <Input masked placeholder="Password or app password" accessibilityLabel="Password"
               value={draft.password()} onChange={(e) => draft.password.set(e.value)} onSubmit={addCalendar} />
             <View class="flex-row gap-1.5">

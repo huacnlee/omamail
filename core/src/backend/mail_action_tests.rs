@@ -4,16 +4,16 @@ use crate::mail::tests::{account_fixture, fixture_tree, isolated};
 use serde_json::{Value, json};
 use std::{fs, sync::Arc};
 
-const ACCOUNT: &str = "jmap:user@example.test";
+pub(in crate::backend) const ACCOUNT: &str = "jmap:user@example.test";
 
-struct Peer {
+pub(in crate::backend) struct Peer {
     _server: crate::test_support::jmap::JmapPeer,
     client: reqwest::Client,
     endpoint: String,
 }
 
 impl Peer {
-    async fn start(scenario: &str, learns_junk: bool) -> (Self, Session) {
+    pub(in crate::backend) async fn start(scenario: &str, learns_junk: bool) -> (Self, Session) {
         let server = crate::test_support::jmap::JmapPeer::start(scenario).await;
         let cert = crate::test_support::tls::ca_pem();
         let endpoint = format!("https://localhost:{}", server.port);
@@ -78,7 +78,7 @@ impl Peer {
         )
     }
 
-    async fn report(&self) -> Value {
+    pub(in crate::backend) async fn report(&self) -> Value {
         let bytes = self
             .client
             .get(format!("{}/report", self.endpoint))

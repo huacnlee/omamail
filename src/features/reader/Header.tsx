@@ -9,6 +9,8 @@ import { ContextMenuArea, MenuItem, ToolButton, FILL, TEXT, cx } from "../../ui"
 import { readerPrefs } from "./prefs";
 import * as Mime from "../../mail/message/mime";
 import * as Direction from "../../mail/message/direction";
+import { fullTime } from "../../mail/listModel";
+import { localeHourCycle } from "../calendar/time";
 import type { ReaderSummary } from "./store";
 
 const KINDS = ["to", "cc", "bcc"] as const;
@@ -101,7 +103,8 @@ export function Header(props: HeaderProps) {
   const from = computed(() => Mime.fullAddress(props.summary.from as Mime.Address));
   const details = computed(() => readerPrefs.headerDetails());
   const summaryLine = computed(() => recipientsSummary(props.summary as any));
-  const time = computed(() => String(props.summary.fullTime || ""));
+  // The backend's own label is 24-hour; it stands only for a message with no date.
+  const time = computed(() => fullTime(props.summary.date, localeHourCycle()) || String(props.summary.fullTime || ""));
   const hasRecipients = computed(() => KINDS.some((kind) => (((props.summary as any)[kind] ?? []) as Mime.Address[]).length > 0));
   return (
     <View testID="reader-header" class="gap-1" selectable>

@@ -115,6 +115,7 @@ export function IdentityFields() {
             value={name()}
             placeholder={selected()?.email ?? ""}
             accessibilityLabel="Mailbox name"
+            autoCorrect={false}
             onChange={(e) => {
               name.set(e.value);
               labels.queue(id(), e.value);
@@ -133,6 +134,7 @@ export function IdentityFields() {
               value={sender()}
               placeholder="Your name"
               accessibilityLabel="Your name"
+              autoCorrect={false}
               onChange={(e) => {
                 sender.set(e.value);
                 senders.queue(id(), e.value);

@@ -601,16 +601,21 @@ history changed and refuses to send until the owner edits it.
 
 In Visual language v2 the dock is a sidebar: it sits on `muted`, and the
 `SplitHandle`'s hairline (`line="end"`) is its inner edge. Its header is 44
-tall with the pane title at 16. Transcript rows are padded 16 across and 8
-apart; replies, the owner's messages and the proposed body are message text
-(15 on 24), and the owner's own messages sit on `surface-raised`. Code spans
-and blocks are mono, spans on `surface-raised`, blocks framed by a hairline.
-A proposal is a `Titled` panel ("Proposed reply"), padded 16, with "Include
-quoted history" as a checkbox and its actions trailing: "Edit draft..."
-(default, bordered) and "Send email" (primary, filled). Times are mono: the
-working timer and each history row's start time, beside its request in sans.
-The input's keys are key caps under it (`KeyHints`: enter send, / commands,
-esc close or interrupt), one keymap with the commands the dock registers.
+tall with the pane title at 16. While a draft is open the app's header is
+hidden and the dock reaches the window's top: its header then drags the
+window and keeps clear of the window buttons where they are at the right
+(Linux), beside them, or below them in a dock too narrow for both;
+the draft's own bar leaves no room for them meanwhile. Transcript rows are
+padded 16 across and 8 apart; replies, the owner's messages and the proposed
+body are message text (15 on 24), and the owner's own messages sit on
+`surface-raised`. Code spans and blocks are mono, spans on `surface-raised`,
+blocks framed by a hairline. A proposal is a `Titled` panel ("Proposed
+reply"), padded 16, with "Include quoted history" as a checkbox and its
+actions trailing: "Edit draft..." (default, bordered) and "Send email"
+(primary, filled). Times are mono: the working timer and each history row's
+start time, beside its request in sans. The input's keys are key caps under
+it (`KeyHints`: enter send, / commands, esc close or interrupt), one keymap
+with the commands the dock registers.
 
 ### Motion inventory
 
@@ -689,7 +694,7 @@ esc close or interrupt), one keymap with the commands the dock registers.
 | `Menu`, `ContextMenu`, `MenuItem`, `MenuLabel`, `MenuSeparator`, `KeyCaps` | nsh/base `Menu`, `ContextMenu`, `MenuItem`, `MenuSeparator` (`Menu.tsx`) | Popover surface, one hairline, shadow, 4pt padding, at least 200 wide, fade and 4pt rise; 30pt rows at 13pt, the cursor `surface-raised`, pressed `selection`, dimmed disabled, danger text, the shortcut as key caps at the end; section labels in `TEXT.section` |
 | `Field` | `View` + `FieldLabel` context (`Field.tsx`) | Label 11pt medium secondary, danger asterisk when required, the description or the error (danger) below; names the control inside |
 | `Select` | nsh/base `Select` (`Select.tsx`) | The trigger as a field (30 tall, primary border while open or focused), placeholder muted, chevron; popup on the popover surface with a hairline and shadow, 30pt rows with the cursor `surface-raised`, the chosen row `selection` with a check, group headings, search field |
-| `Dialog`, `AlertDialog`, `Sheet` | nsh/base `Dialog`, `Sheet` (`Dialog.tsx`) | 420pt card on the popover surface with a hairline and shadow, padded 24 with 16 between title (16pt semibold bright), description (muted) and the right-aligned actions, over a scrim that takes the window 70% toward `muted` (darker than the card on Ink and Paper, so the card reads raised); `variant="finder"` drops the title block: the card is a `Titled` frame on `popover` with the title on its top hairline, padded 12, for finder pickers (Move to, Label as) built from `FinderPanel`s, which inherit its surface; a 360pt edge sheet with header, Close (no tooltip under the keyboard focus, so one Escape closes), scrolling body and footer over a hairline; AlertDialog starts on Cancel. Escape (`overlays-stack.ts`): every ui overlay (Popover, Menu, ContextMenu, Select, Dialog, Sheet, OverlayPanel) is on one stack, and Escape closes only the topmost, even from a focused field (`useEscapeToClose`), so a popover or select in a dialog closes first and the dialog on the next Escape; no overlay closes on an Escape an input method takes mid-composition (`closeOnEscape={escapeMayClose()}`, `imeSafe`). Menus, tooltips and the date picker hold no ui field; a select's built-in search is nsh/base's own field (`overlays.test.tsx`) |
+| `Dialog`, `AlertDialog`, `Sheet` | nsh/base `Dialog`, `Sheet` (`Dialog.tsx`) | 420pt card on the popover surface with a hairline and shadow, padded 24 with 16 between title (16pt semibold bright), description (muted) and the right-aligned actions, over a scrim that takes the window 70% toward `muted` (darker than the card on Ink and Paper, so the card reads raised); `variant="finder"` drops the title block: the card is a `Titled` frame on `popover` with the title on its top hairline, padded 12, for finder pickers (Move to, Label as) built from `FinderPanel`s, which inherit its surface; a 360pt edge sheet with header, Close (no tooltip under the keyboard focus, so one Escape closes), scrolling body and footer over a hairline, clear of the window buttons where they are in its corner (at the right on Linux and Windows): it starts below the app's header, and one that fills a narrow window keeps the header's height free at its top; AlertDialog starts on Cancel. Escape (`overlays-stack.ts`): every ui overlay (Popover, Menu, ContextMenu, Select, Dialog, Sheet, OverlayPanel) is on one stack, and Escape closes only the topmost, even from a focused field (`useEscapeToClose`), so a popover or select in a dialog closes first and the dialog on the next Escape; no overlay closes on an Escape an input method takes mid-composition (`closeOnEscape={escapeMayClose()}`, `imeSafe`). Menus, tooltips and the date picker hold no ui field; a select's built-in search is nsh/base's own field (`overlays.test.tsx`) |
 | `Popover` | nsh/base `Popover` | The popover surface, a hairline, shadow, 12pt padding (`title` sits on the border, as a `Titled` frame), fade and 4pt rise, plus `width` (scaled) and `padded={false}` for lists; 200 to 320 wide when no width is given |
 | `ScrollBox` | `Scroll` | As tall as its content up to `maxHeight` (scaled), then it scrolls: a picker with one match is one row |
 | `SettingSection`, `SettingRow`, `Hint`, `Disclosure` | `SectionHeading`, View (focusable `button`, `expanded`) | Settings and setup pages (from settings and accounts): a headed section, a row of words beside or above its control, a hint under it (danger / warning tone with words), a chevron disclosure that shows or hides more |

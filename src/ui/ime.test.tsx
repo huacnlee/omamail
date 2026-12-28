@@ -14,10 +14,11 @@ test("Return while composing does not submit an Input", async () => {
   await app.waitFor("Composing: yes");
   await app.waitFor("Active: yes");
   await app.waitFor("Events: 1");
+  // Return commits what is composed, as on the platforms, and submits nothing.
   await app.keyboard.press("enter");
-  await app.waitFor("Submitted: none");
-  await app.compose("id:query", "");
   await app.waitFor("Composing: no");
+  await app.waitFor("Submitted: none");
+  await app.clear("id:query");
   await app.type("id:query", "你好");
   await app.keyboard.press("enter");
   await app.waitFor("Submitted: 你好");

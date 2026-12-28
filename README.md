@@ -57,6 +57,12 @@ Omarchy opens HEY's web app on `SUPER+SHIFT+E`. On Omarchy (Linux), choose **Set
 
 The key bindings go in a clearly marked block in `~/.config/hypr/bindings.lua`; Omarchy's own files are never changed. **Undo** removes the block and leaves the file as it was. Setting Omamail as the default mail client is Linux-only for now.
 
+## Show and hide the inbox with one key
+
+On Omarchy, use the scratchpad to bring up your inbox over what you are doing and put it away again. Focus the Omamail window and press `SUPER+ALT+S` to move it to the scratchpad, then press `SUPER+S` to show or hide it. To keep a browser window beside your mail, move it there the same way.
+
+These are Omarchy's own shortcuts, so Omamail needs no setting. If you close a window and open it again, move it to the scratchpad again.
+
 ## Text size
 
 On Omarchy, Omamail follows the Omarchy font settings, so the whole window (text, icons and spacing) scales with `base-size` in `~/.config/omarchy/shell.toml`:

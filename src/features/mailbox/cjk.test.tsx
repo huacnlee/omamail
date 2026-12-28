@@ -1,8 +1,8 @@
 // Chinese input in the mailbox feature's fields: the label name prompt, the
 // Move to / Label as filters and the account switcher's filter. An input
 // method composes pinyin marked at the caret; nothing may act on it until a
-// character is chosen: Return picks the candidate (no create, no choice),
-// Escape cancels the composition (the dialog stays). Headless and on
+// character is chosen: Return commits the composition (no create, no choice),
+// Escape stays with the input method (the dialog stays). Headless and on
 // macOS (cjk-macos.test.tsx) alike, neither reaches the field's submit or the
 // escape layers while composing. Names the server stores
 // come back as plain text and elide in the sidebar's name lane. Synthetic
@@ -80,17 +80,21 @@ test("a label named in Chinese is created only once the composition commits", as
   await app.waitFor("id:label-name-field");
 
   await app.compose("id:label-name-field", "ke'hu");
-  // Marked text is not the value: Create stays off, and Return picks the candidate.
+  // Marked text is not the value: Create stays off.
   expect(app.value("id:label-name-field")).toBe("");
   expect(app.enabled("text:Create")).toBe(false);
-  await app.keyboard.press("enter");
-  // Escape cancels the composition only: the prompt stays open.
+  // Escape goes to the input method: the prompt stays open.
   await app.keyboard.press("escape");
   await app.wait(100);
   expect(app.shows("id:label-name-field")).toBe(true);
+  // Return commits what is composed and creates nothing.
+  await app.keyboard.press("enter");
+  await app.wait(100);
+  expect(app.value("id:label-name-field")).toBe("ke'hu");
+  expect(app.shows("id:label-name-field")).toBe(true);
   expect(calls.some((c) => c.method === "gmail.createLabel")).toBe(false);
 
-  await app.compose("id:label-name-field", "");
+  await app.clear("id:label-name-field");
   await app.type("id:label-name-field", "客户");
   expect(app.value("id:label-name-field")).toBe("客户");
   await app.keyboard.press("enter");
@@ -124,17 +128,17 @@ test("an IMAP folder shows its decoded Chinese name; a rename sends the encoded 
 test("Return and Escape during a composition stay with the input method in the pickers and the rename prompt", async () => {
   const { app, calls } = await start(TWO);
 
-  // Move to: Return picks the candidate (no choice), Escape cancels the composition (the dialog stays).
+  // Move to: Escape stays with the input method (the dialog stays), Return commits the composition (no choice).
   await app.press("id:open-move-picker");
   await app.waitFor("id:move-picker-field");
   await app.compose("id:move-picker-field", "fa'piao");
-  await app.keyboard.press("enter");
   await app.keyboard.press("escape");
+  await app.keyboard.press("enter");
   await app.wait(150);
   expect(app.shows("id:move-picker-field")).toBe(true);
   expect(app.texts().some((t) => t.startsWith("Label_"))).toBe(false);
   // Committed, Escape closes it as usual.
-  await app.compose("id:move-picker-field", "");
+  await app.clear("id:move-picker-field");
   await app.keyboard.press("escape");
   await app.waitFor("id:move-picker-field", { state: "gone" });
 
@@ -142,12 +146,12 @@ test("Return and Escape during a composition stay with the input method in the p
   await app.press("id:open-label-picker");
   await app.waitFor("id:label-picker-field");
   await app.compose("id:label-picker-field", "gong'zuo");
-  await app.keyboard.press("enter");
   await app.keyboard.press("escape");
+  await app.keyboard.press("enter");
   await app.wait(150);
   expect(app.shows("id:label-picker-field")).toBe(true);
   expect(app.texts().some((t) => t.startsWith("Label_"))).toBe(false);
-  await app.compose("id:label-picker-field", "");
+  await app.clear("id:label-picker-field");
   await app.keyboard.press("escape");
   await app.waitFor("id:label-picker-field", { state: "gone" });
 
@@ -155,13 +159,13 @@ test("Return and Escape during a composition stay with the input method in the p
   await app.press("id:account-footer");
   await app.waitFor("id:account-switcher-field");
   await app.compose("id:account-switcher-field", "han");
-  await app.keyboard.press("enter");
-  await app.wait(150);
-  expect(app.shows("id:account-switcher-field")).toBe(true);
   await app.keyboard.press("escape");
   await app.wait(150);
   expect(app.shows("id:account-switcher-field")).toBe(true);
-  await app.compose("id:account-switcher-field", "");
+  await app.keyboard.press("enter");
+  await app.wait(150);
+  expect(app.shows("id:account-switcher-field")).toBe(true);
+  await app.clear("id:account-switcher-field");
   await app.keyboard.press("escape");
   await app.waitFor("id:account-switcher-field", { state: "gone" });
 
@@ -172,12 +176,12 @@ test("Return and Escape during a composition stay with the input method in the p
   await app.press("text:Rename...");
   await app.waitFor("id:label-name-field");
   await app.compose("id:label-name-field", "lv'xing");
-  await app.keyboard.press("enter");
   await app.keyboard.press("escape");
+  await app.keyboard.press("enter");
   await app.wait(150);
   expect(app.shows("id:label-name-field")).toBe(true);
   expect(calls.some((c) => c.method === "gmail.renameLabel")).toBe(false);
-  await app.compose("id:label-name-field", "");
+  await app.clear("id:label-name-field");
   await app.keyboard.press("escape");
   await app.waitFor("id:label-name-field", { state: "gone" });
   expect(calls.some((c) => c.method === "gmail.renameLabel")).toBe(false);

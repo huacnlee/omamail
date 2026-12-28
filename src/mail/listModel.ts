@@ -3,6 +3,7 @@
 // and ranges, which verb a key asks for, what survives an action, the notes an
 // action leaves, new-mail arrivals and reload depth. Nothing here touches the
 // backend or the screen, so every rule is tested on its own (listModel.test.ts).
+import { formatTime, type HourCycle } from "./calendar/format";
 
 export interface Address {
   name?: string;
@@ -637,10 +638,9 @@ export function arrivalNotice(arrivals: readonly Summary[]): { title: string; bo
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const pad = (n: number) => (n < 10 ? "0" : "") + n;
 
 /** A row's short time (Message.relativeTime): now, 5m, 14:02, Tue, Mar 4, Mar 4, 2024. */
-export function relativeTime(date: Date | null, now: Date): string {
+export function relativeTime(date: Date | null, now: Date, cycle: HourCycle = "h23"): string {
   if (!date || !isFinite(date.getTime())) return "";
   const elapsed = Math.max(0, now.getTime() - date.getTime());
   const minutes = Math.floor(elapsed / 60000);
@@ -648,17 +648,23 @@ export function relativeTime(date: Date | null, now: Date): string {
   if (minutes < 60) return minutes + "m";
   const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth()
     && date.getDate() === now.getDate();
-  if (sameDay) return pad(date.getHours()) + ":" + pad(date.getMinutes());
+  if (sameDay) return formatTime(date, cycle);
   const days = Math.floor(elapsed / 86400000);
   if (days < 3) return WEEKDAYS[date.getDay()];
   if (days < 365) return MONTHS[date.getMonth()] + " " + date.getDate();
   return MONTHS[date.getMonth()] + " " + date.getDate() + ", " + date.getFullYear();
 }
 
-export function fullTime(date: Date | null): string {
+export function fullTime(date: Date | null, cycle: HourCycle = "h23"): string {
   if (!date || !isFinite(date.getTime())) return "";
   return MONTHS[date.getMonth()] + " " + date.getDate() + ", " + date.getFullYear()
-    + " " + pad(date.getHours()) + ":" + pad(date.getMinutes());
+    + " " + formatTime(date, cycle);
+}
+
+/** A row's time on the reader's clock. The summary keeps "16:02", which is
+ * what the cache and quoted replies hold; 5m, Tue and Mar 4 have no clock. */
+export function rowTime(row: Summary, cycle: HourCycle): string {
+  return row.date && /^\d\d:\d\d$/.test(row.time) ? formatTime(row.date, cycle) : row.time;
 }
 
 /** A summary from the backend, with its date made a Date and its time read. */

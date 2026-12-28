@@ -100,13 +100,11 @@ fn get_request() -> Request {
     prepare_get(&["messages", "abc"], &[], "synthetic-token").unwrap()
 }
 
-#[tokio::test]
-async fn mail_send_preview_reads_google_identity_without_mutation_or_local_writes() {
-    use crate::mail::tests::{account_fixture, fixture_tree, isolated};
+/// One registered Gmail account, signed in with synthetic credentials for as
+/// long as both guards live. Call it only under `isolated()`.
+fn signed_in_account() -> (crate::mail::tests::AccountFixture, impl Sized) {
+    use crate::mail::tests::account_fixture;
     use serde_json::json;
-    if isolated() {
-        return;
-    }
     let fixture = account_fixture(json!({"version":1,"activeId":"audit@example.org",
         "accounts":[{"provider":"gmail","email":"audit@example.org"}]}));
     let credentials = crate::platform::private_fs::directories(
@@ -126,7 +124,7 @@ async fn mail_send_preview_reads_google_identity_without_mutation_or_local_write
         .as_bytes(),
     )
     .unwrap();
-    let _credential =
+    let credential =
         crate::credentials::tests::isolated_store(crate::credentials::tests::SingleCredential {
             key: crate::credentials::CredentialKey {
                 provider: "gmail".into(),
@@ -137,6 +135,17 @@ async fn mail_send_preview_reads_google_identity_without_mutation_or_local_write
             },
             secret: crate::credentials::Secret::new(b"synthetic-refresh-token".to_vec()).unwrap(),
         });
+    (fixture, credential)
+}
+
+#[tokio::test]
+async fn mail_send_preview_reads_google_identity_without_mutation_or_local_writes() {
+    use crate::mail::tests::{fixture_tree, isolated};
+    use serde_json::json;
+    if isolated() {
+        return;
+    }
+    let (fixture, _credential) = signed_in_account();
     for root in [&fixture.cache, &fixture.state] {
         let directory = root.join("omamail");
         std::fs::create_dir_all(&directory).unwrap();
@@ -858,4 +867,70 @@ async fn gmail_bodyless_trash_posts_exact_id_with_explicit_empty_length() {
                 .contains("\r\ncontent-length: 0\r\n")
         );
     }
+}
+
+// Gmail names a message's larger parts and serves their bytes one by one, so a
+// `cid:` picture is missing until the reader asks for it.
+#[tokio::test]
+async fn a_message_draws_the_picture_gmail_serves_apart_from_it() {
+    use crate::{mail::tests::isolated, test_support::jmap::PICTURE};
+    use base64::{Engine, engine::general_purpose};
+    use serde_json::json;
+    if isolated() {
+        return;
+    }
+    let _account = signed_in_account();
+    let encode = |bytes: &[u8]| general_purpose::URL_SAFE.encode(bytes);
+    let html = "<p>Hello</p><img src=\"cid:ii_logo\" alt=\"logo\">";
+    let answer = |body: Value| {
+        let body = body.to_string();
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .into_bytes()
+    };
+    let peer = server_sequence(
+        vec![
+            answer(json!({"access_token":"synthetic-access-token","expires_in":3600})),
+            answer(json!({"id":"m1","payload":{"mimeType":"multipart/related","headers":[],"parts":[
+                {"mimeType":"text/html","headers":[],"body":{"size":html.len(),"data":encode(html.as_bytes())}},
+                {"mimeType":"image/png","filename":"logo.png","headers":[
+                    {"name":"Content-ID","value":"<ii_logo>"},
+                    {"name":"Content-Disposition","value":"inline; filename=\"logo.png\""}],
+                    "body":{"size":PICTURE.len(),"attachmentId":"logo-part"}}]}})),
+            answer(json!({"size":PICTURE.len(),"data":encode(PICTURE)})),
+        ],
+        Duration::ZERO,
+    )
+    .await;
+    let transport = client_builder().https_only(false).build().unwrap();
+    let origin = peer.url.strip_suffix("/messages/abc").unwrap().to_owned();
+    let session = crate::backend::Session::default();
+    let opened = with_test_transport(
+        transport,
+        origin,
+        session.dispatch(
+            "reader.open",
+            &json!({"accountId":"audit@example.org","id":"m1","requestId":"r","now":0,
+            "cacheOnly":false,"pictures":true,"options":{}}),
+        ),
+    )
+    .await
+    .unwrap();
+    let picture = format!(
+        "data:image/png;base64,{}",
+        general_purpose::STANDARD.encode(PICTURE)
+    );
+    let rendered = &opened["nativeRender"];
+    for document in [&rendered["document"], &rendered["reader"]["document"]] {
+        let text = document.to_string();
+        assert!(text.contains(&picture) && !text.contains("cid:"), "{text}");
+    }
+    let requests = peer.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3, "sign-in, message, picture");
+    assert!(
+        requests[2]
+            .starts_with("GET /gmail/v1/users/me/messages/m1/attachments/logo-part HTTP/1.1\r\n")
+    );
 }

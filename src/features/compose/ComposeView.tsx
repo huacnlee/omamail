@@ -12,7 +12,7 @@ import {
   textInputActive,
   touchUI,
 } from "../../ui";
-import { hasCommand, runCommand } from "../../keys/commands";
+import { hasCommand, keyReport, runCommand } from "../../keys/commands";
 import { byId } from "../../keys/keymap";
 import { shortcutLabel } from "../../keys/labels";
 import * as Draft from "../../mail/compose/draft";
@@ -106,6 +106,9 @@ export function ComposeView(props: ComposeViewProps) {
 
   const win = platform.desktop && !props.windowed ? currentWindow() : null;
   const titleArea = () => win?.titleBar() ?? { height: 0, left: 0, right: 0 };
+  // The AI panel, while open, is the window's last column: the buttons at the
+  // right are over it, and only what is wider than it reaches this bar.
+  const endRoom = () => Math.max(0, titleArea().right - (keyReport().assistantWidth ?? 0));
   // STOPGAP: each header control in a View that releases the field when the
   // pointer enters it (releaseFieldFocus), as the main header's ReleasesSearch.
   const Releases = (p: { children: JSX.Element }) => (
@@ -201,7 +204,7 @@ export function ComposeView(props: ComposeViewProps) {
           background. It does not hide the system's bar itself (a window that
           shows one keeps it). */}
       <If when={!mobile} else={mobileBar()}>
-        <View desktop={{ windowDrag: true }} style={{ paddingLeft: titleArea().left, paddingRight: titleArea().right }} class="bg-background border-b border-border">
+        <View desktop={{ windowDrag: true }} style={{ paddingLeft: titleArea().left, paddingRight: endRoom() }} class="bg-background border-b border-border">
           <ActionBar label="Compose" edge="none" inTitleBar={titleArea().height > 0}>{bar()}</ActionBar>
         </View>
       </If>

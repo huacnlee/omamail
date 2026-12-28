@@ -6,6 +6,10 @@ use std::sync::{Arc, Mutex};
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
 
+/// A 1 x 1 PNG fixed here, not produced by the code under test: what
+/// `/blob/logo` serves.
+pub(crate) const PICTURE: &[u8] = b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x04\x00\x00\x00\xb5\x1c\x0c\x02\x00\x00\x00\x0bIDATx\xdac\xfc\xff\x1f\x00\x03\x03\x02\x00\xef\x9a-\xad\x00\x00\x00\x00IEND\xaeB`\x82";
+
 /// How long the peer waits for a client that never finishes its handshake.
 const HANDSHAKE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -94,6 +98,10 @@ async fn get<S: tokio::io::AsyncWrite + Unpin>(
         let payload =
             b"event: state\r\ndata: {\"changed\":{\"account\":{\"Email\":\"e2\",\"Mailbox\":\"m2\"}}}\r\n\r\n";
         let _ = http::respond(stream, 200, Some("text/event-stream"), payload).await;
+    } else if request.path == "/blob/logo" {
+        let _ = http::respond(stream, 200, Some("image/png"), PICTURE).await;
+    } else if request.path == "/blob/gone" {
+        let _ = http::respond(stream, 401, None, b"{}").await;
     } else if request.path.starts_with("/blob/") {
         let _ = http::respond(stream, 200, None, b"complete body").await;
     } else {
@@ -450,6 +458,38 @@ fn email(scenario: &str, id: &str) -> Value {
         "bodyStructure": {"partId": "1", "blobId": "tail", "type": "text/plain", "charset": "utf-8", "size": 13},
         "bodyValues": {"1": {"value": "short", "isTruncated": true}},
     });
+    if scenario == "pictures" {
+        // JMAP names each picture part by its blob and never sends the bytes.
+        let picture = |part: &str, cid: &str, blob: &str, size: usize| {
+            json!({"partId": part, "blobId": blob, "type": "image/png", "name": "logo.png",
+                "size": size, "cid": cid, "disposition": "inline", "headers": [
+                    {"name": "Content-ID", "value": format!(" <{cid}>")},
+                    {"name": "Content-Disposition", "value": " inline"}]})
+        };
+        let logo = picture("2", "logo@example.test", "logo", PICTURE.len());
+        let (html, parts) = match id {
+            "unnamed" => ("<p>Hello</p>", vec![logo]),
+            "partial" => (
+                "<p>Hello</p><img src=\"cid:gone@example.test\" alt=\"gone\">\
+                 <img src=\"cid:huge@example.test\" alt=\"huge\">\
+                 <img src=\"cid:logo@example.test\" alt=\"logo\">",
+                vec![
+                    picture("3", "gone@example.test", "gone", 64),
+                    picture("4", "huge@example.test", "huge", 20 * 1024 * 1024),
+                    logo,
+                ],
+            ),
+            _ => (
+                "<p>Hello</p><img src=\"cid:logo@example.test\" alt=\"logo\">",
+                vec![logo],
+            ),
+        };
+        let mut children = vec![json!({"partId": "1", "blobId": "html", "type": "text/html",
+            "charset": "utf-8", "size": html.len()})];
+        children.extend(parts);
+        result["bodyStructure"] = json!({"type": "multipart/related", "subParts": children});
+        result["bodyValues"] = json!({"1": {"value": html, "isTruncated": false}});
+    }
     if (scenario == "occurrences" || scenario == "member-bytes") && id == "e2" {
         result["threadId"] = json!("t2");
     }

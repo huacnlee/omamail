@@ -88,6 +88,7 @@ export function SearchBar(props: SearchBarProps = {}) {
       value={draft()}
       placeholder={props.phone ? PHONE_SEARCH_PLACEHOLDER : SEARCH_PLACEHOLDER}
       accessibilityLabel="Search mail"
+      autoCorrect={false}
       onChange={(e) => draft.set(e.value)}
       onSubmit={(e) => app.search(e.value.trim())}
     />

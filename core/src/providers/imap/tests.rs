@@ -102,8 +102,16 @@ async fn bridge_tls_refuses_buffered_plaintext_before_writing() {
     peer.read_to_end(&mut received).await.unwrap();
     assert!(received.is_empty());
 }
+/// Connection settings for one test server. The system may hand the port of a
+/// finished test to the next one, and folders and connections are cached by
+/// settings, so `testServer` keeps each server apart from earlier ones.
+pub(super) fn settings(port: u16) -> Value {
+    static SERVER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let server = SERVER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    json!({"imapHost":"127.0.0.1","imapPort":port,"username":"synthetic","insecure":true,"testPlaintext":true,"testServer":server})
+}
 pub(super) fn params(port: u16) -> Value {
-    json!({"settings":{"imapHost":"127.0.0.1","imapPort":port,"username":"synthetic","insecure":true,"testPlaintext":true},"credential":"synthetic:password","folder":"INBOX","uidValidity":1,"commands":["UID FETCH 1 (UID BODY.PEEK[])"]})
+    json!({"settings":settings(port),"credential":"synthetic:password","folder":"INBOX","uidValidity":1,"commands":["UID FETCH 1 (UID BODY.PEEK[])"]})
 }
 #[tokio::test]
 async fn literal_bytes_cannot_forge_tagged_completion() {

@@ -1,6 +1,10 @@
 //! Native reader pipeline. Raw resources and sender HTML never form UI requests.
 use super::Session;
-use crate::{cache, message};
+use crate::{
+    cache,
+    message::{self, content::MissingPicture},
+};
+use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -86,6 +90,46 @@ async fn inline_image_data(resource: Arc<Value>) -> Value {
         out.insert(id, Value::String(uri));
     }
     Value::Object(out)
+}
+/// Whether a provider answers a message with the locators of its larger parts
+/// instead of their bytes, so that its `cid:` pictures take a second request.
+fn sends_pictures_apart(provider: &str) -> bool {
+    matches!(provider, "gmail" | "jmap")
+}
+/// Downloads pictures two at a time, which leaves the mailbox request slots for
+/// what the user does meanwhile, and returns those that arrived in time.
+/// One that fails, comes empty or runs past the message's budget is left out.
+async fn download_pictures<F, Fut>(
+    missing: Vec<MissingPicture>,
+    fetch: F,
+) -> Vec<(MissingPicture, String)>
+where
+    F: Fn(String) -> Fut,
+    Fut: Future<Output = Result<Value, &'static str>>,
+{
+    // Shorter than every allowance of `reader.open`, so a server that stalls
+    // costs its own pictures and not the ones already here.
+    const TIME: Duration = Duration::from_secs(15);
+    let deadline = tokio::time::Instant::now() + TIME;
+    let mut answers = stream::iter(missing)
+        .map(|picture| {
+            let answer = fetch(picture.attachment_id.clone());
+            async move { (picture, answer.await) }
+        })
+        .buffer_unordered(2);
+    let mut out = Vec::new();
+    let mut left = message::content::MAX_PICTURE_DATA;
+    while let Ok(Some((picture, answer))) = tokio::time::timeout_at(deadline, answers.next()).await
+    {
+        if let Ok(Value::String(data)) = answer
+            && !data.is_empty()
+            && data.len() <= left
+        {
+            left -= data.len();
+            out.push((picture, data));
+        }
+    }
+    out
 }
 #[derive(Clone)]
 struct Job {
@@ -183,6 +227,16 @@ async fn registered(account: &str) -> Result<String, &'static str> {
         .map(str::to_owned)
         .ok_or("reader_account_unknown")
 }
+/// The pictures a resource names but does not carry, found off the runtime: it
+/// decodes the message's HTML.
+async fn missing_pictures(resource: Value) -> Result<(Value, Vec<MissingPicture>), &'static str> {
+    tokio::task::spawn_blocking(move || {
+        let missing = message::content::missing_pictures(&resource);
+        (resource, missing)
+    })
+    .await
+    .map_err(|_| "worker_failed")
+}
 impl Session {
     /// Internal full-resource read shared with AI context; never an IPC result.
     pub(crate) async fn fetch_resource(
@@ -242,6 +296,64 @@ impl Session {
             return Err("reader_message_mismatch");
         }
         Ok(value)
+    }
+    /// Gives a freshly read resource the pictures its cached copy already has,
+    /// so opening a message again downloads none of them twice.
+    async fn reuse_cached_pictures(
+        &self,
+        account: &str,
+        id: &str,
+        resource: Value,
+    ) -> Result<Value, &'static str> {
+        let (resource, missing) = missing_pictures(resource).await?;
+        if missing.is_empty() {
+            return Ok(resource);
+        }
+        let Ok(Some(cached)) = cache::resource::read(account, id).await else {
+            return Ok(resource);
+        };
+        tokio::task::spawn_blocking(move || {
+            let mut resource = resource;
+            message::content::reuse_pictures(&mut resource, &cached);
+            resource
+        })
+        .await
+        .map_err(|_| "worker_failed")
+    }
+    /// Downloads the pictures a resource lacks into it. Says whether it got any.
+    async fn add_missing_pictures(
+        &self,
+        provider: &str,
+        account: &str,
+        id: &str,
+        resource: Value,
+    ) -> Result<(Value, bool), &'static str> {
+        let (mut resource, missing) = missing_pictures(resource).await?;
+        let arrived = download_pictures(missing, |attachment| async move {
+            let mut answer = if provider == "jmap" {
+                self.jmap
+                    .picture(
+                        account,
+                        &attachment,
+                        message::content::MAX_PICTURE_DATA / 4 * 3,
+                    )
+                    .await?
+            } else {
+                self.gmail
+                    .call(
+                        "gmail.attachment",
+                        &json!({"accountId":account,"messageId":id,"attachmentId":attachment}),
+                    )
+                    .await?
+            };
+            Ok(answer["data"].take())
+        })
+        .await;
+        let any = !arrived.is_empty();
+        for (picture, data) in arrived {
+            message::content::fill_picture(&mut resource, &picture, data);
+        }
+        Ok((resource, any))
     }
     pub(super) async fn reader_call(
         &self,
@@ -314,6 +426,14 @@ impl Session {
             .get("cacheOnly")
             .and_then(Value::as_bool)
             .ok_or("invalid_params")?;
+        // The second step of a live open. The first answers with the text and
+        // `picturesPending`; this one takes the message from the cache the first
+        // left it in and downloads the pictures.
+        let with_pictures = match params.get("pictures") {
+            None => false,
+            Some(Value::Bool(pictures)) => *pictures && !cache_only,
+            _ => return Err("invalid_params"),
+        };
         let job = Job {
             live: Arc::new(Mutex::new(true)),
             cancelled: Arc::new(Notify::new()),
@@ -345,22 +465,48 @@ impl Session {
             Duration::from_secs(25)
         };
         let operation = async {
-            registered(&account).await?;
+            let provider = registered(&account).await?;
+            let apart = sends_pictures_apart(&provider);
             job.current()?;
-            let resource = if cache_only {
+            let mut resource = if cache_only {
                 cache::resource::read(&account, &id).await?
+            } else if with_pictures && apart {
+                // An unreadable cache is a miss: the message is read again.
+                cache::resource::read(&account, &id).await.unwrap_or(None)
             } else {
-                Some(self.fetch_resource(&account, &id).await?)
+                None
             };
-            job.current()?;
-            let Some(resource) = resource else {
-                return Ok(Value::Null);
-            };
-            if !cache_only {
+            if resource.is_none() && !cache_only {
+                let mut live = self.fetch_resource(&account, &id).await?;
+                if apart {
+                    live = self.reuse_cached_pictures(&account, &id, live).await?;
+                }
+                job.current()?;
                 // Persistence failure does not discard a valid live read. Guarded
                 // writes cannot land after an explicit reader cancellation.
-                let _ =
-                    cache::resource::put_guarded(&account, &id, &resource, job.live.clone()).await;
+                let _ = cache::resource::put_guarded(&account, &id, &live, job.live.clone()).await;
+                resource = Some(live);
+            }
+            job.current()?;
+            let Some(mut resource) = resource else {
+                return Ok(Value::Null);
+            };
+            let mut pending = false;
+            if with_pictures && apart {
+                let (filled, any) = self
+                    .add_missing_pictures(&provider, &account, &id, resource)
+                    .await?;
+                resource = filled;
+                job.current()?;
+                if any {
+                    let _ =
+                        cache::resource::put_guarded(&account, &id, &resource, job.live.clone())
+                            .await;
+                }
+            } else if apart {
+                let missing;
+                (resource, missing) = missing_pictures(resource).await?;
+                pending = !missing.is_empty();
             }
             let renders = self.renders.clone();
             let store = self.reader.clone();
@@ -403,6 +549,9 @@ impl Session {
                     && body["invite"].is_object()
                 {
                     result["cachedInvite"] = body["invite"].clone();
+                }
+                if pending {
+                    result["picturesPending"] = json!(true);
                 }
                 job.current()?;
                 Ok(result)
@@ -666,6 +815,10 @@ pub(super) fn projection(
 }
 
 #[cfg(test)]
+#[path = "reader_picture_tests.rs"]
+mod picture_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use base64::Engine;
@@ -681,6 +834,30 @@ mod tests {
             missing_reason(&json!("not_an_error_id")),
             "reader_message_missing"
         );
+    }
+
+    // One stalled download must not take the message, or the pictures that
+    // arrived, down with it.
+    #[tokio::test(start_paused = true)]
+    async fn a_stalled_picture_leaves_the_others_and_ends_before_the_open_does() {
+        let missing = ["stalls", "fails", "empty", "arrives"].map(|name| MissingPicture {
+            id: name.into(),
+            attachment_id: name.into(),
+            size: 1,
+        });
+        let started = tokio::time::Instant::now();
+        let arrived = download_pictures(missing.into(), |name| async move {
+            match name.as_str() {
+                "stalls" => std::future::pending().await,
+                "fails" => Err("jmap_network_failed"),
+                "empty" => Ok(json!("")),
+                _ => Ok(json!("aGk")),
+            }
+        })
+        .await;
+        assert_eq!(arrived.len(), 1);
+        assert_eq!(arrived[0].0.id, "arrives");
+        assert!(started.elapsed() < Duration::from_secs(20));
     }
 
     fn fixture() -> Value {

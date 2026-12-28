@@ -386,6 +386,10 @@ pub(super) fn production(
                     continue;
                 };
                 current(&live)?;
+                // Opened meanwhile: the reader's copy may hold pictures this lacks.
+                if crate::cache::resource::read(&account, &id).await?.is_some() {
+                    continue;
+                }
                 match crate::cache::resource::put_guarded(&account, &id, &resource, live.clone())
                     .await
                 {

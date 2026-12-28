@@ -198,6 +198,7 @@ export function NameField(props: { value: string; onChange: (value: string) => v
       value={props.value}
       placeholder="Mailbox name (optional) — how it is listed in Omamail, e.g. Work"
       accessibilityLabel="Mailbox name"
+      autoCorrect={false}
       onChange={(e) => props.onChange(e.value)}
     />
   );
@@ -224,6 +225,7 @@ export function TextField(props: {
       masked={props.masked}
       invalid={props.invalid}
       disabled={props.disabled}
+      autoCorrect={false}
       onChange={(e) => props.onChange(e.value)}
       onSubmit={() => props.onSubmit?.()}
     />

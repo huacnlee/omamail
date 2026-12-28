@@ -2,7 +2,7 @@
 // runner's start gates, and the send boundary (a proposal reaches the outbox
 // only as the app routed it, for the job's own account, on the owner's press).
 import { expect, test } from "nsh/test";
-import { clampDock, dockWidths } from "./AssistantDock";
+import { clampDock, dockHeaderRoom, dockWidths } from "./AssistantDock";
 import { DEFAULT_BASE_SIZE, setOmarchyFont, uiScale } from "../../ui/font";
 import { registerAssistantHost } from "./host";
 import { AgentRunner } from "./runner";
@@ -32,6 +32,18 @@ test("the dock's widths follow the window as App.qml set them", () => {
   expect(dockWidths(1600, big)).toEqual({ min: 320, max: 1040, preferred: 480 });
   expect(dockWidths(800, big).max).toBe(434.5);
   setOmarchyFont({ family: null, baseSize: DEFAULT_BASE_SIZE });
+});
+
+test("the dock's header keeps clear of the window buttons at its corner", () => {
+  const base = (n: number) => n;
+  // Beside them while its title and its own buttons still fit.
+  expect(dockHeaderRoom(420, { height: 36, right: 138 }, base)).toEqual({ end: 138, above: 0 });
+  // Below them in a narrow dock (a 640 wide window's).
+  expect(dockHeaderRoom(288, { height: 36, right: 138 }, base)).toEqual({ end: 0, above: 44 });
+  // A small base size shrinks the header, not the buttons.
+  expect(dockHeaderRoom(200, { height: 46, right: 138 }, (n) => n * 0.75)).toEqual({ end: 0, above: 46 });
+  // No buttons at the right (macOS, Omarchy, a phone).
+  expect(dockHeaderRoom(288, { height: 36, right: 0 }, base)).toEqual({ end: 0, above: 0 });
 });
 
 test("stored AI settings are read defensively", () => {
@@ -153,6 +165,8 @@ test("diagnostics keep known identifiers only, never server text", () => {
   expect(prompt.includes("read-only investigation")).toBe(true);
 });
 
+// Always with stand-ins: the default outlets open a real terminal where
+// omarchy-agent is installed. settings/diagnose.test.tsx covers their wiring.
 test("when the system agent refuses or fails, Diagnose copies the report instead", async () => {
   for (const failure of ["report_invalid", "storage_unavailable", "agent_failed"]) {
     const copied: string[] = [];
@@ -183,11 +197,6 @@ test("when the system agent refuses or fails, Diagnose copies the report instead
   expect(
     await diagnose({ openAgent: () => Promise.reject(new Error("agent_failed")), copy: () => Promise.reject(new Error("x")) }),
   ).toBe("Could not copy the diagnosis. Try again.");
-});
-
-test("without omarchy-agent, Diagnose falls back to the clipboard", async () => {
-  const notice = await diagnose();
-  expect(["Diagnosis copied. Paste it into your AI agent.", "Could not copy the diagnosis. Try again."].includes(notice)).toBe(true);
 });
 
 test("AI settings save themselves, with no dock mounted", async () => {
