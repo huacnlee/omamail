@@ -164,3 +164,16 @@ for (const [times, first, last] of [
     expect(lines.filter(line => /^(DTSTART|DTEND|DURATION)[:;]/.test(line))).toEqual(times);
   });
 }
+
+test("the date picker stays open until Escape or its button again", async () => {
+  const { app } = await openCalendar([EVENT], "linux");
+  const picker = "label:Next month";
+  for (const close of [() => app.keyboard.press("escape"), () => app.press("id:calendar-date-picker")]) {
+    await app.press("id:calendar-date-picker");
+    // Past the popover's entrance: one press must not open it and close it again.
+    await app.wait(300);
+    expect(app.shows(picker)).toBe(true);
+    await close();
+    await app.waitFor(picker, { state: "gone" });
+  }
+});

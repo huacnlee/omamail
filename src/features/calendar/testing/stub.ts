@@ -64,7 +64,7 @@ export function backend(log: Call[], events: unknown[], caldav = "") {
   };
 }
 
-export async function openCalendar(events: unknown[] = [EVENT], platform?: "macos") {
+export async function openCalendar(events: unknown[] = [EVENT], platform?: "macos" | "linux") {
   const log: Call[] = [];
   // macOS moves the keyboard focus between views with Tab.
   const app = await open("./testing/CalendarHarness.tsx", { modules: backend(log, events), width: 1100, height: 800, platform });
