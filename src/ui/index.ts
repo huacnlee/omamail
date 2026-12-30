@@ -40,7 +40,7 @@ export { InitialAvatar, initialOf, type InitialAvatarProps, type AvatarSize } fr
 export { Notice, NoticeStack, type NoticeProps, type NoticeAction, type NoticeItem, type NoticeStackProps } from "./Notice";
 export { Skeleton, SkeletonBar, ListSkeleton, ReaderSkeleton, LIST_ROW_WIDTHS, READER_BODY_WIDTHS, type SkeletonProps, type SkeletonBarProps, type ListSkeletonProps } from "./Skeleton";
 export { SplitPane, SplitPanel, isResetPress, SPLIT_HIT, type SplitPaneProps, type SplitPanelProps } from "./SplitPane";
-export { ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, ToolButton, type ActionBarProps, type ToolButtonProps } from "./ActionBar";
+export { ACTION_BAR_HEIGHT, ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, ToolButton, type ActionBarProps, type ToolButtonProps } from "./ActionBar";
 export { Spinner, LoadingRow, type SpinnerProps, type LoadingRowProps } from "./Spinner";
 export { NavRow, NavList, ListRow, listRowHeight, ThreadCount, ROW_INDENT, type NavRowProps, type NavListProps, type NavListStep, type ListRowProps, type ThreadCountProps } from "./Row";
 export { ChipInput, ChipTokenView, entriesOnChange, splitEntries, type ChipInputProps, type ChipToken } from "./ChipInput";

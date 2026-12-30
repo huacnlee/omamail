@@ -21,7 +21,7 @@ import { SettingsPage, settings } from "../features/settings";
 import { keyReport, registerCommand } from "../keys/commands";
 import { keyContext, mouseBack, useKeyRouter } from "../keys/router";
 import { isApple } from "../keys/labels";
-import { ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, touchUI, uiScale } from "../ui";
+import { ACTION_BAR_HEIGHT, ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, touchUI, uiScale } from "../ui";
 import { Header } from "./Header";
 import { EdgeSwipeBack, MobileNavBar, MobileToolbar } from "./MobileNav";
 import { migrateLegacyMailClient, startLaunchLinks } from "./launch";
@@ -29,7 +29,7 @@ import { bodyFor, LIST, listWidthFor, modeFor, SIDEBAR, sidebarVisible, sidebarW
 import { useMenuBar } from "./menuBar";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { hidesOnClose } from "./windowFocus";
-import { StatusBar } from "./StatusBar";
+import { STATUS_BAR_HEIGHT, StatusBar } from "./StatusBar";
 import { checkForUpdatesQuietly } from "./updates";
 
 export interface ShellProps {
@@ -106,6 +106,8 @@ export function Shell(props: ShellProps) {
   });
   const body = () => bodyFor(state());
   const compact = () => mode() === "compact";
+  // The open message's or the draft's buttons, along the bottom above the status line.
+  const bottomActions = () => body() === "compose" || body() === "reader" || (body() === "split" && app.selectedId() !== "");
   // A phone: one column and touch. A tablet or a desktop window this narrow
   // keeps the desktop's chrome; a Linux phone opts in (ui/touch.ts).
   const phone = () => touchUI() && compact();
@@ -234,7 +236,7 @@ export function Shell(props: ShellProps) {
       <ShortcutHelp />
       {/* Reminders, the event composer and delete confirm, on every page. */}
       <CalendarService />
-      <Toaster />
+      <Toaster bottomInset={bottomActions() ? STATUS_BAR_HEIGHT + ACTION_BAR_HEIGHT : 0} />
       {/* Where ui confirm() asks: the main window only, not compose's. */}
       <ConfirmHost />
     </View>

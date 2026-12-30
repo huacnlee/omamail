@@ -15,6 +15,9 @@ import { scaled } from "./font";
 import { Spinner } from "./Spinner";
 import { cx, FILL, HEIGHT, HEIGHT_PT, ICON_SIZE, LINE, PAD_X, RADIUS, SQUARE, TEXT_SIZE, TYPE, sizedBox, type Size } from "./tokens";
 
+/** An `ActionBar`'s height at base size 14. */
+export const ACTION_BAR_HEIGHT = 44;
+
 /** A touch target's least side on mobile (iOS's 44pt). */
 export const TOUCH_TARGET = 44;
 
@@ -56,7 +59,7 @@ export function ActionBar(props: ActionBarProps) {
   const inBand = TitleBandContext();
   const barClass = () =>
     cx(
-      sizedBox("h-11", "h", 44), "flex-row items-center gap-1 px-3 bg-background",
+      sizedBox("h-11", "h", ACTION_BAR_HEIGHT), "flex-row items-center gap-1 px-3 bg-background",
       props.edge === "none" ? "" : props.edge === "top" ? "border-b border-divider" : "border-t border-divider",
     );
   // STOPGAP (NSH issue draft: scratchpad nsh-issue-titlebar-press.md, second

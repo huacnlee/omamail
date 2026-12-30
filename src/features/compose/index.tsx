@@ -8,7 +8,7 @@ import { View } from "nsh";
 import { Window, type WindowRef } from "nsh/desktop";
 import { registerCommand } from "../../keys/commands";
 import { KeyedWindow } from "../../shell/KeyedWindow";
-import { Omarchy, Toaster } from "../../ui";
+import { ACTION_BAR_HEIGHT, Omarchy, Toaster } from "../../ui";
 import { registerComposeAssistant } from "./assistantHost";
 import { ComposeView } from "./ComposeView";
 import { compose, requestLeave, send, setWindowed, setWindowHooks, startCompose } from "./store";
@@ -58,7 +58,7 @@ function ComposeWindow() {
   return (
     <View class="flex-1 bg-background">
       <ComposeView windowed />
-      <Toaster />
+      <Toaster bottomInset={ACTION_BAR_HEIGHT} />
     </View>
   );
 }
