@@ -143,3 +143,15 @@ test("a picture hidden with the reader leaves the arrows to the list", async () 
   await app.waitFor("id:reader-back");
   expect(app.shows("id:image-viewer")).toBe(false);
 });
+
+test("a message's menu stays closed after leaving the reply it opened", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor("text:Grace Hopper");
+  await app.rightClick("text:Grace Hopper");
+  await app.press("role:menu >> text:Reply");
+  await app.waitFor("id:compose-subject");
+  await app.keyboard.press("escape");
+  await app.waitFor("text:Katherine Johnson");
+  await app.wait(300);
+  expect(app.shows("role:menu")).toBe(false);
+});

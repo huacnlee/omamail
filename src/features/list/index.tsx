@@ -2,7 +2,7 @@
 // label, search or the unified view (port of omarchy/ui/components/MessageList*.qml
 // and the list's half of App.qml). Data and actions live in ./store.ts; this
 // file draws them and answers the list's keys.
-import { effect, List, signal, Text, untracked, View, type ListRef } from "nsh";
+import { cleanup, effect, List, signal, Text, untracked, View, type ListRef } from "nsh";
 import { app } from "../../app/store";
 import * as M from "../../mail/listModel";
 import { registerCommand, reportKeyState } from "../../keys/commands";
@@ -51,6 +51,10 @@ export function MessageList() {
       if (Math.abs(target - contentY) > 0.5) ref.scrollToOffset({ offset: target, animated: true });
     });
   });
+
+  // A menu's Reply takes the list away before the menu can say it closed: left
+  // as its target, the message would show it again when the list is back.
+  cleanup(() => listStore.setMenuTarget(""));
 
   // A reload that drops the hovered row forgets it.
   effect(() => {
