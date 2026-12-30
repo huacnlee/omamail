@@ -12,7 +12,7 @@
 // body and a footer over a hairline.
 import { Scroll, Text, View, platform, signal, type JSX, type ViewRef } from "nsh";
 import { titleBar } from "nsh/desktop";
-import { escapeMayClose, imeSafe, useEscapeToClose } from "./overlays-stack";
+import { escapeMayClose, imeSafe, trackDialog, useEscapeToClose } from "./overlays-stack";
 import { Dialog as BaseDialog, Sheet as BaseSheet } from "nsh/base";
 import { ToolButton } from "./ActionBar";
 import { Button } from "./Controls";
@@ -67,6 +67,7 @@ export { useEscapeToClose } from "./overlays-stack";
 
 /** A modal card in the middle of the window. */
 export function Dialog(props: DialogProps) {
+  trackDialog(() => !!props.open);
   useEscapeToClose(
     () => !!props.open && (props.closeOnEscape ?? true),
     () => props.onOpenChange?.({ open: false }),

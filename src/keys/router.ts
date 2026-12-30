@@ -8,7 +8,7 @@ import { chooseMailbox } from "../app/bootstrap";
 import { app } from "../app/store";
 import { hasCommand, keyReport, runCommand, runEscapeLayers, keyLayer } from "./commands";
 import * as Keys from "./keymap";
-import { closeTopOverlay, imeComposing, textInputActive } from "../ui";
+import { closeTopOverlay, dialogWindows, imeComposing, textInputActive } from "../ui";
 
 /** The id compose gives the window a draft moves to (features/compose). */
 const COMPOSE_WINDOW = "compose";
@@ -25,6 +25,9 @@ export const composeWindowFocused = computed(() => {
     return false;
   }
 });
+
+/** A dialog is open in the window that has the keyboard (reactive): the mail's, or a draft's own. */
+const dialogHasKeys = () => dialogWindows().some((id) => (id === COMPOSE_WINDOW) === composeWindowFocused());
 
 /** The window's keyboard context (reactive). */
 export const keyContext = computed<Keys.KeyContext>(() => {
@@ -190,6 +193,9 @@ export const liveBindings = computed(() => {
   // candidate and Escape cancels it, so no shortcut is bound at all, not
   // even a layer's or Escape. They come back when the composition ends.
   if (imeComposing()) return { keys, layer: null, typing: false, fieldActive: false };
+  // A dialog is open: the table waits, or a key would act on the mail or the
+  // draft behind it. A picker's own keys are its layer.
+  if (dialogHasKeys()) return { keys, layer, typing: false, fieldActive: false };
   // A text field has the focus: its letters are being typed, so the plain
   // single-key shortcuts stand aside even where they would be "always".
   const fieldActive = textInputActive();

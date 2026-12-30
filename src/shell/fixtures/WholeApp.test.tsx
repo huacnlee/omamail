@@ -143,3 +143,64 @@ test("a picture hidden with the reader leaves the arrows to the list", async () 
   await app.waitFor("id:reader-back");
   expect(app.shows("id:image-viewer")).toBe(false);
 });
+
+const ADA = "id:message-list >> text:Ada Lovelace";
+
+for (const [what, open, shown] of [
+  ["a question", async (app: GuardedApp) => {
+    await app.keyboard.press("mod+shift+k");
+  }, "id:confirm"],
+  ["a label's name prompt", async (app: GuardedApp) => {
+    await app.rightClick("text:Travel");
+    await app.press("text:Rename...");
+  }, "id:label-name-prompt"],
+  ["Move to", async (app: GuardedApp) => {
+    await app.keyboard.press("v");
+  }, "id:move-picker"],
+] as const) {
+  test(`no shortcut acts on the mail behind ${what}, and they are back when it closes`, async () => {
+    const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+    await app.waitFor(ADA);
+    // The cursor on Ada's message, back on the list.
+    await app.keyboard.press("enter");
+    await app.keyboard.press("escape");
+    await open(app);
+    await app.waitFor(shown);
+    // Off a text field, which would keep the letters.
+    await app.keyboard.press("tab");
+    for (const key of ["e", "d", "mod+backspace"]) await app.keyboard.press(key);
+    expect([app.shows(shown), app.shows(ADA)]).toEqual([true, true]);
+    await app.keyboard.press("escape");
+    await app.waitFor(shown, { state: "gone" });
+    await app.keyboard.press("e");
+    await app.waitFor(ADA, { state: "gone" });
+  });
+}
+
+test("Ctrl+Enter does not send a draft that asks whether to save it", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor(ADA);
+  await app.keyboard.press("c");
+  await app.type("id:compose-subject", "Hello");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:compose-exit-cancel");
+  // An empty draft: a try to send says so.
+  await app.keyboard.press("mod+enter");
+  expect(app.shows("text:Write something before sending")).toBe(false);
+  await app.press("id:compose-exit-cancel");
+  await app.waitFor("id:compose-exit-cancel", { state: "gone" });
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("text:Write something before sending");
+});
+
+test("a question in the mail window leaves a draft's own window its keys", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor(ADA);
+  await app.keyboard.press("c");
+  await app.press("id:compose-detach");
+  await app.waitUntil(() => app.window("compose").state()?.focused === true);
+  await app.keyboard.press("mod+shift+k");
+  await app.waitFor("id:confirm");
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("text:Write something before sending");
+});

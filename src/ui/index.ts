@@ -94,6 +94,6 @@ export { imeComposing, textInputActive, trackTextField } from "./ime";
 export type { CompositionEvent, TextFieldIme } from "./ime";
 export { restingIndex, rovingMove, useRovingFocus } from "./roving";
 export type { RovingFocus, RovingFocusOptions, RovingKey, RovingKeyBinder, RovingMove, RovingTarget } from "./roving";
-export { closeTopOverlay, escapeMayClose, imeSafe, overlayOpen, trackOverlay, useEscapeToClose } from "./overlays-stack";
+export { closeTopOverlay, dialogWindows, escapeMayClose, imeSafe, overlayOpen, trackOverlay, useEscapeToClose } from "./overlays-stack";
 export { quickActionsA11y, slotChord, type RowQuickAction } from "./Row";
 export { StatusButton, type StatusButtonProps } from "./StatusButton";
