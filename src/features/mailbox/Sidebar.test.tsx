@@ -215,3 +215,16 @@ test("All mailboxes lists each account's labels and a press opens that account's
   await app.waitFor("id:label-Bills");
   await app.waitUntil(() => app.accessibility("id:label-Bills")?.selected === true);
 });
+
+for (const [key, what] of [["mod+alt+1", "another account"], ["mod+alt+2", "another folder"]] as const) {
+  test(`${what} opening behind Move to closes it, and Return moves nothing`, async () => {
+    const { app } = await start(TWO);
+    await app.waitFor("id:label-Work");
+    await app.press("id:open-move-picker");
+    await app.waitFor("id:move-picker-field");
+    await app.keyboard.press(key);
+    await app.waitFor("id:move-picker-field", { state: "gone" });
+    await app.keyboard.press("enter");
+    expect(app.texts().filter((t) => t.endsWith(" m1"))).toEqual([]);
+  });
+}
