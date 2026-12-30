@@ -52,6 +52,19 @@ test("the arrows and the zoom keys work as soon as a picture opens, and after a 
   expect(app.shows("id:attachment-toggle")).toBe(true);
 });
 
+// Paging makes the dialog bind Escape again, so these press it without paging first.
+for (const [when, keys] of [["as soon as it opens", []], ["after zooming", ["-", "0", "shift+plus"]]] as const) {
+  test(`Escape closes the picture ${when}, and the message stays`, async () => {
+    const { app } = await openGuarded("../../shell/fixtures/WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+    await app.waitFor("text:Ada Lovelace");
+    await openPicture(app);
+    for (const key of keys) await app.keyboard.press(key);
+    await app.keyboard.press("escape");
+    await app.waitFor("id:image-viewer", { state: "gone" });
+    expect(app.shows("id:attachment-toggle")).toBe(true);
+  });
+}
+
 test("a draft in its own window keeps the keys typed there while a picture is open", async () => {
   const { app } = await openGuarded("../../shell/fixtures/WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
   await app.waitFor("text:Ada Lovelace");
@@ -114,4 +127,29 @@ test("the title, the buttons and the saved note stay in a short window", async (
     expect([height, ...outside]).toEqual([height]);
     guard.assertNoCalls();
   }
+});
+
+test("Escape closes the dialog in the window it is pressed in, not the other window's", async () => {
+  const { app } = await openGuarded("../../shell/fixtures/WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor("text:Ada Lovelace");
+  await app.keyboard.press("c");
+  await app.press("id:compose-detach");
+  const draftFocused = () => app.window("compose").state()?.focused === true;
+  await app.waitUntil(draftFocused);
+  await app.type("id:compose-subject", "Q");
+  // The draft's window: Escape asks about the changed draft, and again cancels the question.
+  await app.keyboard.press("escape");
+  await app.waitFor("text:Save this draft?");
+  await app.keyboard.press("escape");
+  await app.waitFor("text:Save this draft?", { state: "gone" });
+  await app.keyboard.press("escape");
+  await app.waitFor("text:Save this draft?");
+  // The mail window, with the question still open in the other one: neither Escape here is its answer.
+  await openPicture(app);
+  await app.waitUntil(() => !draftFocused());
+  await app.keyboard.press("escape");
+  await app.waitFor("id:image-viewer", { state: "gone" });
+  await app.keyboard.press("escape");
+  await app.wait(300);
+  expect(app.shows("text:Save this draft?")).toBe(true);
 });

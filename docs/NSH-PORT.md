@@ -168,9 +168,11 @@ All keys go through `src/keys/commands.ts`; never bind keys yourself.
   toggleSidebar, calendar, mailView, calendarView, backToList, openReader/open
   (`app.select(cursorId)`), goAccount, switchAccount (`openOverlay("accounts")`),
   compose (`openOverlay("compose")`).
-- Escape order: `registerEscape(() => boolean)` layers newest first (assistant,
-  calendar preview, guest suggestions, compose agent return true when handled)
-  → a popup overlay closes → ticked rows untick → navigation back.
+- Escape order: the open dialog, sheet or panel of the window with the keyboard
+  (after the event editor's guest suggestions, when those are open) →
+  `registerEscape(() => boolean)` layers newest first (assistant, calendar
+  preview, guest suggestions, compose agent return true when handled) → a popup
+  overlay closes → ticked rows untick → navigation back.
 - Leaving compose / eventComposer / calendarDetail: register `"leave:compose"`,
   `"leave:eventComposer"`, `"leave:calendarDetail"` to ask or save, then call
   `app.closeOverlay()` yourself; unregistered, the shell pops it.
