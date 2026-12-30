@@ -211,6 +211,10 @@ export const app = {
       if (!app.calendarVisible()) setNav(Nav.resetTo(navSignal(), "list"));
     });
   },
+  /** A mailbox disappeared from the sidebar. Leave the current page and editor alone. */
+  replaceMailbox(id: string) {
+    mailboxSignal.set(id);
+  },
   openMailbox(id: string) {
     batch(() => {
       mailboxSignal.set(id);

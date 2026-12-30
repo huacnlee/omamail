@@ -2,6 +2,7 @@
 import { expect, test } from "nsh/test";
 import { verbFor, wouldAct } from "./mailboxes-drop";
 import { capabilities, labelsAreFolders, mailboxes, sharedMailboxes } from "./mailboxes";
+import { imapAbsentMailboxes } from "./mailboxes-absent";
 
 const inbox = { mailboxKey: "inbox", searchQuery: "", rawQuery: "", rawLabelId: "", canReportSpam: true };
 const plain = { id: "1", unread: false, starred: false, labelIds: ["INBOX"] };
@@ -32,7 +33,10 @@ test("a provider's mailboxes drop the absent ones and follow the API revision", 
   expect(mailboxes("jmap", ["archive"]).some((b) => b.key === "archive")).toBe(false);
   expect(mailboxes("imap", null, 10).map((b) => b.key)).toContain("all");
   expect(mailboxes("imap", null, 10).map((b) => b.key)).not.toContain("archive");
+  const icloud = imapAbsentMailboxes({ special: { "\\archive": "Archive" } });
+  expect(mailboxes("imap", icloud, 10).map((b) => b.key)).toEqual(["inbox", "unread", "starred", "drafts", "sent", "archive", "spam", "trash"]);
   expect(mailboxes("imap", null, 5).map((b) => b.key)).toContain("archive");
+  expect(mailboxes("imap", null, 5).map((b) => b.key)).not.toContain("all");
   expect(mailboxes("unknown")[0].label).toBe("Inbox");
   expect(mailboxes("hey")[0].label).toBe("Imbox");
 });

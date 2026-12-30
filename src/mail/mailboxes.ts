@@ -57,7 +57,10 @@ export const MAILBOXES: Record<string, readonly MailboxEntry[]> = {
     { key: "starred", label: "Flagged", icon: "star" },
     { key: "drafts", label: "Drafts", icon: "compose" },
     { key: "sent", label: "Sent", icon: "sent" },
-    { key: "archive", label: "Archive", icon: "archive", maximumApiVersion: 5, optional: true },
+    // One of these two: All mail searches across folders, Archive is the
+    // server's Archive folder where it has one and no All Mail
+    // (imapAbsentMailboxes in src/mail/mailboxes-absent.ts).
+    { key: "archive", label: "Archive", icon: "archive", optional: true },
     { key: "all", label: "All mail", icon: "archive", minimumApiVersion: 6, optional: true },
     { key: "spam", label: "Junk", icon: "spam", optional: true },
     { key: "trash", label: "Trash", icon: "trash", optional: true },
@@ -71,6 +74,8 @@ export const DEFAULT_PROVIDER = "gmail";
 export function mailboxes(provider: string, absent?: readonly string[] | null, apiVersion: number = API_VERSION): MailboxEntry[] {
   const table = MAILBOXES[provider] ?? MAILBOXES[DEFAULT_PROVIDER];
   const drop = new Set((Array.isArray(absent) ? absent : []).map(String));
+  // Until an IMAP answer rules out All mail, keep the existing search row.
+  if (provider === "imap" && apiVersion >= 6 && !drop.has("all")) drop.add("archive");
   return table.filter(
     (row) =>
       !drop.has(row.key) &&

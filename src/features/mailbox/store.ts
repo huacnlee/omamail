@@ -18,7 +18,7 @@ import {
   type Label, type LabelMove, type Slot,
 } from "../../mail/labels";
 import * as api from "../../mail/labels-api";
-import { jmapAbsentMailboxes, m365AbsentMailboxes } from "../../mail/mailboxes-absent";
+import { imapAbsentMailboxes, jmapAbsentMailboxes, m365AbsentMailboxes } from "../../mail/mailboxes-absent";
 import { m365Check } from "../../mail/providers/m365-check";
 import { capabilities, DEFAULT_PROVIDER, mailboxes, sharedMailboxes, type MailboxEntry } from "../../mail/mailboxes";
 import { toast } from "../../ui";
@@ -106,11 +106,19 @@ function fail(text: string) {
 /**
  * The optional rows an account lacks: a Microsoft 365 mailbox's from the
  * accounts feature's mailbox check (`m365Check`, the one m365.verify, as
- * M365Client.qml read auth.checked); a JMAP mailbox's from its labels' state.
+ * M365Client.qml read auth.checked); a JMAP or IMAP mailbox's from its labels'
+ * answer, and an IMAP mailbox's All mail until that answer.
  */
 function absentOf(account: AccountRef, known: Record<string, string[]>): string[] | null {
   if (account.provider === "m365") return m365AbsentMailboxes(m365Check(account.id));
-  return known[account.id] ?? null;
+  return known[account.id] ?? (account.provider === "imap" ? imapAbsentMailboxes(null) : null);
+}
+
+/** The optional rows a labels answer says the account lacks (fetchLabels' `onMailboxes`). */
+function absentFrom(provider: string, mailboxes: unknown): string[] | null {
+  if (provider === "imap") return imapAbsentMailboxes(mailboxes);
+  if (provider === "jmap") return jmapAbsentMailboxes(mailboxes);
+  return null;
 }
 
 function accountById(id: string): AccountRef | null {
@@ -175,7 +183,7 @@ async function reloadLabels(accountId: string): Promise<void> {
   let result: Label[] | null = null;
   let error: unknown = null;
   try {
-    result = await api.fetchLabels(account.provider, accountId, (boxes) => mailboxStore.setAbsentMailboxes(accountId, jmapAbsentMailboxes(boxes)));
+    result = await api.fetchLabels(account.provider, accountId, (boxes) => mailboxStore.setAbsentMailboxes(accountId, absentFrom(account.provider, boxes)));
   } catch (e) {
     error = e;
   }
@@ -261,7 +269,9 @@ function canManage(account: AccountRef): boolean {
 const openLabels = computed<Label[]>(() => (app.unified() ? [] : labelsSignal()[app.accountId()] ?? []));
 const openMailboxes = computed<MailboxEntry[]>(() => {
   const absent = (a: AccountRef) => absentOf(a, absentSignal());
-  if (app.unified()) return sharedMailboxes(app.accounts().map((a) => mailboxes(a.provider, absent(a))));
+  // All mail searches across folders on every IMAP account. Keep that
+  // shared row even when one account shows its own Archive instead.
+  if (app.unified()) return sharedMailboxes(app.accounts().map((a) => mailboxes(a.provider, a.provider === "imap" ? null : absent(a))));
   const account = app.account();
   return mailboxes(account ? account.provider : DEFAULT_PROVIDER, account ? absent(account) : null);
 });

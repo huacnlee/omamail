@@ -2,7 +2,8 @@
 // mailbox lacks, as `mailboxes(provider, absent)` takes them. Ports of
 // JmapProtocol.js `resolveRole` / `absentMailboxes` and M365Protocol.js
 // `absentMailboxes`. Both answer null while nothing has been read, which draws
-// every row; an empty list is the positive answer that all three exist.
+// every row; an empty list is the positive answer that all three exist. An
+// IMAP mailbox chooses between Archive and All mail instead.
 // Server text is untrusted: only ids, names and roles are read, as strings.
 
 function trimmed(value: unknown): string {
@@ -68,4 +69,17 @@ export function m365AbsentMailboxes(result: unknown): string[] | null {
   if (!m365Verified(result) || !isObject(result.roles)) return null;
   const roles = result.roles;
   return OPTIONAL_RAIL_ROWS.filter((row) => !isObject(roles[row.role])).map((row) => row.key);
+}
+
+/**
+ * The one of Archive and All mail an IMAP account goes without, from an
+ * `imap.folders` answer's special-use folders. All mail searches across folders
+ * and stays where the server has an All Mail folder (Gmail) or no Archive.
+ * A server with an Archive folder and no All Mail (iCloud) shows Archive,
+ * that folder, as Mail does. Before an answer: All mail.
+ */
+export function imapAbsentMailboxes(folders: unknown): string[] {
+  const special = isObject(folders) && isObject(folders.special) ? folders.special : {};
+  const has = (flag: string) => trimmed(special[flag]) !== "";
+  return has("\\archive") && !has("\\all") ? ["all"] : ["archive"];
 }

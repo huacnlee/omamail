@@ -394,6 +394,18 @@ export function loadMore() {
 // A new view (account, mailbox, label or search) replaces the list.
 let lastViewKey = "";
 effect(() => {
+  // Switching accounts, or a late IMAP folder answer, can replace All
+  // mail with Archive or vice versa. Resolve the visible row before asking
+  // the next account for a folder it may not have.
+  const mailbox = app.mailbox();
+  if ((mailbox === "archive" || mailbox === "all") && !app.query() && viewAccounts().length > 0) {
+    const boxes = mailboxStore.mailboxes();
+    if (!boxes.some((box) => box.key === mailbox)) {
+      const other = mailbox === "archive" ? "all" : "archive";
+      app.replaceMailbox(boxes.some((box) => box.key === other) ? other : "inbox");
+      return;
+    }
+  }
   const key = viewKey();
   if (key === lastViewKey) return;
   lastViewKey = key;

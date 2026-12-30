@@ -19,6 +19,7 @@ function backend(accounts: Acct[], calls: { method: string; params: any }[], fil
       "Backend.request": (method: string, params: any) => {
         calls.push({ method, params });
         if (method === "accounts.read") return { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } };
+        if (method === "gmail.list") return { result: { ids: [], nextPageToken: "", estimate: 0 } };
         if (method === "gmail.labels") return { result: LABELS };
         if (method === "jmap.labels")
           return { result: { data: [], state: { mailboxes: [
@@ -26,6 +27,8 @@ function backend(accounts: Acct[], calls: { method: string; params: any }[], fil
             { id: "t", name: "Trash", parentId: null, role: "trash" },
           ] } } };
         if (method === "m365.verify") return { result: { ok: true, roles: { inbox: {}, sent: {}, drafts: {}, trash: {}, junk: {}, archive: null } } };
+        if (method === "imap.list") return { result: { page: { ids: [], estimate: 0, nextPageToken: "" } } };
+        if (method === "imap.folders") return { result: { labels: [{ id: "Trips", name: "Trips", unread: 0 }], special: FOLDERS[params.accountId] ?? {} } };
         return { result: null };
       },
       "Backend.nextEvent": () => null,
@@ -38,6 +41,12 @@ function backend(accounts: Acct[], calls: { method: string; params: any }[], fil
     },
   };
 }
+
+/** Special-use folders by account, as `imap.folders` answers them. */
+const FOLDERS: Record<string, Record<string, string>> = {
+  "imap:ann@icloud.test": { "\\inbox": "INBOX", "\\archive": "Archive", "\\trash": "Deleted Messages" },
+  "imap:cy@workspace.test": { "\\inbox": "INBOX", "\\all": "[Gmail]/All Mail", "\\archive": "Archive" },
+};
 
 const JANE: Acct[] = [{ email: "jane@example.com", provider: "gmail", label: "Jane" }];
 const TWO: Acct[] = [...JANE, { email: "sam@example.org", provider: "imap", label: "Sam" }];
@@ -184,6 +193,86 @@ test("a JMAP account without Archive or Junk draws neither row", async () => {
   await app.waitFor("id:mailbox-archive", { state: "gone" });
   expect(app.shows("id:mailbox-spam")).toBe(false);
   expect(app.shows("id:mailbox-trash")).toBe(true);
+});
+
+test("an IMAP server with an Archive folder and no All Mail shows Archive in All mail's place", async () => {
+  const { app } = await start([{ email: "ann@icloud.test", provider: "imap", label: "Ann" }]);
+  await app.waitFor("id:mailbox-archive");
+  expect(app.shows("id:mailbox-all")).toBe(false);
+});
+
+test("an IMAP server with All Mail keeps All mail, even beside a folder named Archive", async () => {
+  const { app } = await start([{ email: "cy@workspace.test", provider: "imap", label: "Cy" }]);
+  await app.waitFor("id:label-Trips");
+  expect(app.shows("id:mailbox-all")).toBe(true);
+  expect(app.shows("id:mailbox-archive")).toBe(false);
+});
+
+test("an IMAP account switch keeps a visible mailbox and never asks for an absent Archive", async () => {
+  const calls: { method: string; params: any }[] = [];
+  const accounts = ["ann@icloud.test", "bea@example.org"].map((email) => ({ email, provider: "imap" }));
+  const app = await open("../../../App.tsx", { modules: backend(accounts, calls, { "analytics.json": "false" }), width: 1280, height: 820, platform: "linux" });
+  const selected = (key: string) => app.accessibility("id:mailbox-" + key)?.selected === true;
+  const listed = (accountId: string, query: string) =>
+    calls.some((c) => c.method === "imap.list" && c.params.accountId === accountId && c.params.query === query);
+  const ann = "imap:ann@icloud.test", bea = "imap:bea@example.org";
+  await app.waitFor("id:mailbox-archive");
+  await app.press("id:mailbox-archive");
+  await app.waitUntil(() => listed(ann, "folder:\\Archive"));
+  await app.waitFor("id:reader-blank >> text:Archive");
+  await app.keyboard.press("alt+2");
+  await app.waitUntil(() => selected("all") && listed(bea, "search:ALL"));
+  expect(listed(bea, "folder:\\Archive")).toBe(false);
+  calls.length = 0;
+  await app.keyboard.press("alt+1");
+  await app.waitUntil(() => selected("archive") && listed(ann, "folder:\\Archive"));
+  expect(listed(ann, "search:ALL")).toBe(false);
+  await app.press("id:account-footer");
+  await app.waitFor("id:account-row-unified");
+  await app.press("id:account-row-unified");
+  await app.waitUntil(() => selected("all") && listed(ann, "search:ALL") && listed(bea, "search:ALL"));
+  expect(listed(bea, "folder:\\Archive")).toBe(false);
+});
+
+test("switching from IMAP Archive to Gmail opens its All mail query", async () => {
+  const calls: { method: string; params: any }[] = [];
+  const accounts = [{ email: "ann@icloud.test", provider: "imap" }, ...JANE];
+  const modules = backend(accounts, calls, { "analytics.json": "false" });
+  const app = await open("../../../App.tsx", { modules, width: 1280, height: 820, platform: "linux" });
+  await app.waitFor("id:mailbox-archive");
+  await app.press("id:mailbox-archive");
+  calls.length = 0;
+  await app.keyboard.press("alt+2");
+  await app.waitUntil(() => calls.some((c) => c.method === "gmail.list"));
+  expect(calls.find((c) => c.method === "gmail.list")!.params.query).toBe("in:anywhere -in:spam -in:trash");
+  expect(app.accessibility("id:mailbox-all")?.selected).toBe(true);
+});
+
+test("a late IMAP folder answer changes the mailbox without closing the draft", async () => {
+  const calls: { method: string; params: any }[] = [];
+  const modules = backend([{ email: "ann@icloud.test", provider: "imap" }], calls, { "analytics.json": "false" });
+  const request = modules["omamail-native"]["Backend.request"];
+  let finish!: () => void;
+  const folders = new Promise<void>((resolve) => (finish = resolve));
+  const app = await open("../../../App.tsx", { width: 1280, height: 820, platform: "linux", modules: {
+    "omamail-native": { ...modules["omamail-native"], "Backend.request": async (method: string, params: any) => {
+      if (method === "imap.folders") await folders;
+      return request(method, params);
+    } },
+  } });
+  await app.waitFor("id:mailbox-all");
+  await app.press("id:mailbox-all");
+  await app.waitUntil(() => calls.some((c) => c.method === "imap.list" && c.params.query === "search:ALL"));
+  await app.keyboard.press("c");
+  await app.waitFor("id:compose-subject");
+  await app.type("id:compose-subject", "Work in progress");
+  finish();
+  await app.waitUntil(() => calls.some((c) => c.method === "imap.list" && c.params.query === "folder:\\Archive"));
+  expect(app.value("id:compose-subject")).toBe("Work in progress");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:compose-exit-discard");
+  await app.press("id:compose-exit-discard");
+  await app.waitUntil(() => app.accessibility("id:mailbox-archive")?.selected === true);
 });
 
 test("the accounts' Microsoft 365 check without an Archive folder drops that row, asked once", async () => {
