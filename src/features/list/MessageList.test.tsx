@@ -23,11 +23,12 @@ const DRAFT = {
   bodyText: "Saved body",
 };
 
-type Options = { failModify?: boolean; unread?: number[]; provider?: "imap" | "outlook"; gmail?: "only" | "mixed" };
+type Options = { paged?: boolean; failModify?: boolean; unread?: number[]; provider?: "imap" | "outlook"; gmail?: "only" | "mixed" };
 
 function backend(options: Options = {}) {
   const calls: { method: string; params: any }[] = [];
-  const rows = [1, 2, 3].map((n) => resource(n, options.unread ? { unread: options.unread.includes(n) } : {}));
+  const numbers = options.paged ? Array.from({ length: 50 }, (_, i) => i + 1) : [1, 2, 3];
+  const rows = numbers.map((n) => resource(n, options.unread ? { unread: options.unread.includes(n) } : {}));
   const gmailRow = resource(0, { id: "gmail1", subject: "Recent Gmail message", unread: false });
   const primary = { ...ACCOUNT, provider: options.provider ?? ACCOUNT.provider };
   const accounts = options.gmail === "only" ? [GMAIL] : options.gmail === "mixed" ? [GMAIL, primary] : [primary];
@@ -45,11 +46,16 @@ function backend(options: Options = {}) {
           case "gmail.modify":
             return { result: {} };
           case "imap.list": {
+            if (options.paged) {
+              const start = params.pageToken === "older" ? 50 : 0;
+              const ids = [...rows, resource(51)].slice(start, start + params.limit).map((r) => r.id);
+              return { result: { page: { ids, nextPageToken: start + ids.length < 51 ? "older" : "", estimate: 51 } } };
+            }
             const listed = params.query === "folder:\\Drafts" ? [DRAFT] : rows;
             return { result: { page: { ids: listed.map((r) => r.id), nextPageToken: "", estimate: listed.length } } };
           }
           case "imap.messages":
-            return { result: { messages: [...rows, DRAFT].filter((r) => params.ids.includes(r.id)) } };
+            return { result: { messages: [...rows, resource(51), DRAFT].filter((r) => params.ids.includes(r.id)) } };
           case "message.summaries":
             return { result: { summaries: params.messages } };
           case "message.prepare":
@@ -134,6 +140,35 @@ test("IMAP archive confirms the move without offering Undo for the old UID", asy
   expect(app.shows("text:Subject 1")).toBe(false);
   expect(app.shows("label:Undo")).toBe(false);
   expect(calls.filter((c) => c.method === "imap.modify").length).toBe(1);
+  // The server accepted the move but its next listing still has the old id.
+  const before = calls.length;
+  await app.keyboard.press("F5");
+  await app.waitUntil(() => calls.slice(before).some((c) => c.method === "imap.messages" && c.params.ids.includes("1:INBOX")));
+  expect(app.shows("text:Subject 1")).toBe(false);
+  expect(app.shows("text:Subject 2")).toBe(true);
+});
+
+test("a stale page full of archived messages still lets you reach older mail", async () => {
+  const { app, calls } = await start({ paged: true, unread: [] });
+  await app.keyboard.press("ctrl+a");
+  await app.waitFor("text:50 selected");
+  await app.keyboard.press("e");
+  await app.waitFor("text:50 messages archived");
+  const before = calls.length;
+  await app.keyboard.press("F5");
+  await app.waitUntil(() => calls.slice(before).some((c) => c.method === "imap.messages" && c.params.ids.length === 50));
+  await app.waitFor("label:Load more");
+  expect(app.shows("text:No messages on this page")).toBe(true);
+  await app.press("label:Load more");
+  await app.waitFor("text:Subject 51");
+  expect(calls.filter((c) => c.method === "imap.list" && c.params.pageToken === "older").length).toBe(1);
+  expect(app.texts().filter((t) => /^Subject [0-9]+$/.test(t))).toEqual(["Subject 51"]);
+  // The next refresh still lists all 51 ids, including those just archived.
+  const again = calls.length;
+  await app.keyboard.press("F5");
+  await app.waitUntil(() => calls.slice(again).some((c) => c.method === "imap.messages"));
+  expect(calls.slice(again).find((c) => c.method === "imap.list")!.params.limit).toBe(51);
+  expect(app.texts().filter((t) => /^Subject [0-9]+$/.test(t))).toEqual(["Subject 51"]);
 });
 
 test("Outlook trash confirms the move without offering Undo for the old UID", async () => {
@@ -206,6 +241,12 @@ test("a Gmail-only archive offers Undo for the stable ID", async () => {
   await app.waitFor("text:Recent Gmail message", { state: "gone" });
   await app.waitFor("label:Undo");
   expect(calls.filter((c) => c.method === "gmail.modify").length).toBe(1);
+  await app.press("label:Undo");
+  await app.waitFor("text:Recent Gmail message");
+  const before = calls.length;
+  await app.keyboard.press("F5");
+  await app.waitUntil(() => calls.slice(before).some((c) => c.method === "gmail.read"));
+  expect(app.shows("text:Recent Gmail message")).toBe(true);
 });
 
 test("a mixed archive does not offer a partial Undo when Gmail is first", async () => {
