@@ -108,12 +108,17 @@ function SheetHead(props: { title?: string | null }) {
 /** A dropdown menu on its trigger. */
 export function Menu(props: MenuProps) {
   const shown = signal(false);
-  trackOverlay(() => props.open ?? shown());
+  const isOpen = () => props.open ?? shown();
+  const setOpen = (open: boolean) => {
+    shown.set(open);
+    props.onOpenChange?.({ open });
+  };
+  trackOverlay(isOpen, () => setOpen(false));
   return (
     <BaseMenu
       testID={props.testID}
       class={props.class}
-      open={props.open}
+      open={isOpen()}
       placement={props.placement ?? "bottom"}
       align={props.align ?? "start"}
       offset={scaled(4)}
@@ -123,10 +128,7 @@ export function Menu(props: MenuProps) {
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
       backdropClass={SCRIM}
-      onOpenChange={(e) => {
-        shown.set(e.open);
-        props.onOpenChange?.({ open: e.open });
-      }}
+      onOpenChange={(e) => setOpen(e.open)}
       trigger={props.trigger}
     >
       <If when={menuIsSheet()} else={props.children}>
@@ -157,11 +159,16 @@ export interface ContextMenuProps {
 /** A context menu over its area. */
 export function ContextMenu(props: ContextMenuProps) {
   const shown = signal(false);
-  trackOverlay(() => props.open ?? shown());
+  const isOpen = () => props.open ?? shown();
+  const setOpen = (open: boolean) => {
+    shown.set(open);
+    props.onOpenChange?.({ open });
+  };
+  trackOverlay(isOpen, () => setOpen(false));
   return (
     <BaseContextMenu
       testID={props.testID}
-      open={props.open}
+      open={isOpen()}
       disabled={!!props.disabled}
       offset={scaled(2)}
       margin={scaled(8)}
@@ -170,10 +177,7 @@ export function ContextMenu(props: ContextMenuProps) {
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
       backdropClass={SCRIM}
-      onOpenChange={(e) => {
-        shown.set(e.open);
-        props.onOpenChange?.({ open: e.open });
-      }}
+      onOpenChange={(e) => setOpen(e.open)}
       trigger={<View class={props.class ?? "w-full"}>{props.children}</View>}
     >
       <If when={menuIsSheet()} else={<View>{props.menu}</View>}>

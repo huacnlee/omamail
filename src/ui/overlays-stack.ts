@@ -6,12 +6,15 @@
 //
 // Each window has a stack of its own: a draft's window can ask its question
 // while the mail window shows a picture.
-import { cleanup, effect, keymap, signal, untracked } from "nsh";
+import { cleanup, context, effect, keymap, signal, untracked } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { imeComposing } from "./ime";
 
 const open = signal<Array<{ id: number; window: string }>>([]);
 let next = 1;
+
+/** Whether the pane around the calling component shows (reactive): `SplitPanel` provides it. */
+export const PaneShown = context<() => boolean>(() => true);
 
 /** The window the calling component is in; "main" where there are no desktop windows (a phone, the web). */
 function windowHere(): string {
@@ -22,8 +25,13 @@ function windowHere(): string {
   }
 }
 
-/** Notes the overlay as open while `isOpen()` is; `isTop()` says whether it is the newest open one in its window. */
-export function trackOverlay(isOpen: () => boolean): { isTop: () => boolean; window: string } {
+/**
+ * Notes the overlay as open while `isOpen()` is; `isTop()` says whether it is
+ * the newest open one in its window. `close` runs when the pane around it hides: a hidden
+ * pane keeps its content, so the overlay would hold the keyboard unseen and
+ * come back with the pane.
+ */
+export function trackOverlay(isOpen: () => boolean, close?: () => void): { isTop: () => boolean; window: string } {
   const id = next++;
   const window = windowHere();
   const listed = (list: Array<{ id: number }>) => list.some((x) => x.id === id);
@@ -36,6 +44,10 @@ export function trackOverlay(isOpen: () => boolean): { isTop: () => boolean; win
     untracked(remove);
   });
   cleanup(remove);
+  const shown = PaneShown();
+  effect(() => {
+    if (close && isOpen() && !shown()) untracked(close);
+  });
   return { isTop: () => open().findLast((x) => x.window === window)?.id === id, window };
 }
 
@@ -68,7 +80,7 @@ const closers = new Map<string, () => void>();
  * gets the key, so the router closes the same overlay through `closeTopOverlay`.
  */
 export function useEscapeToClose(isOpen: () => boolean, close: () => void): void {
-  const overlay = trackOverlay(isOpen);
+  const overlay = trackOverlay(isOpen, close);
   effect(() => {
     if (!isOpen() || !overlay.isTop() || imeComposing()) return;
     const run = () => close();

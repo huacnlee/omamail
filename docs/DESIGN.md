@@ -380,7 +380,8 @@ For the list/reader split:
 - the cursor changes across the whole hit target;
 - double-click restores the proportional default;
 - resizing the window may temporarily clamp the rendered width without replacing the stored preference;
-- compact mode ignores the split without destroying it.
+- compact mode ignores the split without destroying it;
+- a menu or dialog open in a pane closes when compact mode hides that pane.
 
 The handle should gain a subtle active treatment while dragged, derived from the theme foreground or accent. It must not introduce a permanent heavy bar.
 
