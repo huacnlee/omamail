@@ -309,10 +309,18 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
           </If>
         </View>
       </View>
+    </View>
+  );
+}
+
+/** The sidebar's dialogs and the message pickers. Mounted beside the panes: a narrow window hides the sidebar with whatever is in it. */
+export function MailboxDialogs() {
+  return (
+    <>
       <NamePromptDialog />
       <LabelMoveDialog />
       <MovePicker />
       <LabelPicker />
-    </View>
+    </>
   );
 }
