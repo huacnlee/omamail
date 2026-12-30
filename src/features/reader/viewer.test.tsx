@@ -1,8 +1,9 @@
 // The image viewer's spinner belongs to the load in flight: paging to a
 // picture that is already here, or closing, while an attachment is still being
 // read must not leave "Loading the image..." up when that read finally lands.
-import { expect, test } from "nsh/test";
-import { openGuarded, type GuardedApp } from "../../testing/previewGuard";
+import { expect, open, test } from "nsh/test";
+import { guardNative, openGuarded, type GuardedApp } from "../../testing/previewGuard";
+import { CHART_PNG } from "./fixtures/sample";
 
 test("paging away from a picture still loading shows the next one, not a spinner", async () => {
   const { app } = await openGuarded("./fixtures/ViewerApp.tsx", { width: 1000, height: 800, platform: "linux" });
@@ -65,4 +66,52 @@ test("a draft in its own window keeps the keys typed there while a picture is op
   for (const key of ["0", "-", "left"]) await app.keyboard.press(key);
   expect(app.value("id:compose-subject")).toBe("Q0-");
   expect(app.shows("text:2 / 2")).toBe(true);
+});
+
+test("Save as... in the viewer asks where, and says nothing when cancelled", async () => {
+  const saved: unknown[] = [];
+  const asked: any[] = [];
+  let chosen: string | null = null;
+  const guard = guardNative({ answers: { "Backend.saveAttachmentAs": (...args) => void saved.push(args) } });
+  const app = await open("./fixtures/PreviewDark.tsx", {
+    width: 1000, height: 900, platform: "linux",
+    modules: { ...guard.modules, "nsh/desktop": { "FileDialog.saveFile": (options: any) => { asked.push(options); return chosen; } } },
+  });
+  await app.press("label:Burn-down chart");
+  await app.waitFor("text:Image 1");
+  await app.press("label:Save as...");
+  await app.waitUntil(() => asked.length === 1);
+  expect(asked[0].fileName).toBe("image-1.png");
+  const buttons = () => app.layout("label:Open in another app...")!.x;
+  const before = buttons();
+  chosen = "/home/jane/Projects/Winter release/Reports for the review/chart.png";
+  await app.press("label:Save as...");
+  await app.waitFor("text:Saved chart.png to /home/jane/Projects/Winter release/Reports for the review");
+  // A long folder does not push the buttons out of the dialog.
+  expect(buttons()).toBe(before);
+  expect(asked.length).toBe(2);
+  expect(saved).toEqual([[chosen, CHART_PNG.split(",")[1]]]);
+  guard.assertNoCalls();
+});
+
+test("the title, the buttons and the saved note stay in a short window", async () => {
+  // 560: a 1280 x 800 screen at 125%. 360: the main window's least height.
+  for (const height of [560, 360]) {
+    const guard = guardNative({ answers: { "Backend.saveAttachmentAs": () => {} } });
+    const chosen = "C:\\Users\\jane\\Projects\\Winter release\\Reports for the review\\The last round\\Charts\\chart.png";
+    const app = await open("./fixtures/PreviewDark.tsx", {
+      width: 1000, height, platform: "windows",
+      modules: { ...guard.modules, "nsh/desktop": { "FileDialog.saveFile": () => chosen } },
+    });
+    await app.press("label:Burn-down chart");
+    await app.waitFor("text:Image 1");
+    await app.press("label:Save as...");
+    await app.waitFor("id:image-viewer-status");
+    const outside = ["text:Image 1", "label:Save as...", "id:image-viewer-status"].filter((selector) => {
+      const at = app.layout(selector)!;
+      return at.y < 0 || at.y + at.height > height;
+    });
+    expect([height, ...outside]).toEqual([height]);
+    guard.assertNoCalls();
+  }
 });
