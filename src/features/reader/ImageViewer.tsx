@@ -3,7 +3,7 @@
 // picture's own and starts fitted. Nothing here fetches a picture on its own:
 // an entry is drawn from bytes already here, prepared by the backend, or the
 // one remote address the person pressed, through the public-host worker.
-import { computed, effect, Image, signal, Text, untracked, View } from "nsh";
+import { computed, effect, Image, platform, signal, Text, untracked, View } from "nsh";
 import { pushKeyLayer } from "../../keys/commands";
 import { composeWindowFocused } from "../../keys/router";
 import { Dialog, LoadingRow, ToolButton, ActionBar, ActionBarGroup, ActionBarSpacer, FILL, TEXT, cx, scaled, sizedBox } from "../../ui";
@@ -157,6 +157,13 @@ export function ImageViewer() {
     status.set(await reader.savePicture({ ...e, source: untracked(() => source()) }));
   }
 
+  async function saveAs() {
+    const e = untracked(() => entry());
+    if (!e) return;
+    const said = await reader.savePictureAs({ ...e, source: untracked(() => source()) });
+    if (said !== "") status.set(said);
+  }
+
   return (
     <Dialog
       testID="image-viewer"
@@ -221,6 +228,15 @@ export function ImageViewer() {
             disabled={!entry() || (entry()?.kind !== "attachment" && source() === "")}
             onPress={() => void save()}
           />
+          <If when={platform.desktop}>
+            <ToolButton
+              label="Save as..."
+              icon="saveAs"
+              iconOnly
+              disabled={!entry() || (entry()?.kind !== "attachment" && source() === "")}
+              onPress={() => void saveAs()}
+            />
+          </If>
           <ToolButton
             label="Open in another app..."
             icon="browser"

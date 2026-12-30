@@ -90,6 +90,24 @@ impl Backend {
         open_download(&path).map_err(str::to_owned)
     }
 
+    /// Writes an attachment (`data`, base64) to `path`, the file chosen in
+    /// the system's save dialog, replacing it. Only that dialog's answer may
+    /// be given: a name from a message is never a path here.
+    pub async fn save_attachment_as(path: String, data: String) -> Result<(), String> {
+        // Up to 20 MiB and an fsync: off the UI thread.
+        let (done, answer) = tokio::sync::oneshot::channel();
+        std::thread::Builder::new()
+            .name("omamail-save".into())
+            .spawn(move || {
+                let _ = done.send(omamail::attachment::save_as(&path, &data));
+            })
+            .map_err(|_| "attachment_write_failed".to_owned())?;
+        answer
+            .await
+            .unwrap_or(Err("attachment_write_failed"))
+            .map_err(str::to_owned)
+    }
+
     /// The Omarchy shell's font settings (`[font]` in
     /// `~/.config/omarchy/shell.toml`): `{ family?, baseSize? }`, each present
     /// only when usable, so `{}` off Omarchy. The UI scales its type from it.

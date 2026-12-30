@@ -1,8 +1,9 @@
 // The image viewer's spinner belongs to the load in flight: paging to a
 // picture that is already here, or closing, while an attachment is still being
 // read must not leave "Loading the image..." up when that read finally lands.
-import { expect, test } from "nsh/test";
-import { openGuarded, type GuardedApp } from "../../testing/previewGuard";
+import { expect, open, test } from "nsh/test";
+import { guardNative, openGuarded, type GuardedApp } from "../../testing/previewGuard";
+import { CHART_PNG } from "./fixtures/sample";
 
 test("paging away from a picture still loading shows the next one, not a spinner", async () => {
   const { app } = await openGuarded("./fixtures/ViewerApp.tsx", { width: 1000, height: 800, platform: "linux" });
@@ -65,4 +66,26 @@ test("a draft in its own window keeps the keys typed there while a picture is op
   for (const key of ["0", "-", "left"]) await app.keyboard.press(key);
   expect(app.value("id:compose-subject")).toBe("Q0-");
   expect(app.shows("text:2 / 2")).toBe(true);
+});
+
+test("Save as... in the viewer asks where, and says nothing when cancelled", async () => {
+  const saved: unknown[] = [];
+  const asked: any[] = [];
+  let chosen: string | null = null;
+  const guard = guardNative({ answers: { "Backend.saveAttachmentAs": (...args) => void saved.push(args) } });
+  const app = await open("./fixtures/PreviewDark.tsx", {
+    width: 1000, height: 900, platform: "linux",
+    modules: { ...guard.modules, "nsh/desktop": { "FileDialog.saveFile": (options: any) => { asked.push(options); return chosen; } } },
+  });
+  await app.press("label:Burn-down chart");
+  await app.waitFor("text:Image 1");
+  await app.press("label:Save as...");
+  await app.waitUntil(() => asked.length === 1);
+  expect(asked[0].fileName).toBe("image-1.png");
+  chosen = "/home/jane/chart.png";
+  await app.press("label:Save as...");
+  await app.waitFor("text:Saved chart.png to /home/jane");
+  expect(asked.length).toBe(2);
+  expect(saved).toEqual([["/home/jane/chart.png", CHART_PNG.split(",")[1]]]);
+  guard.assertNoCalls();
 });

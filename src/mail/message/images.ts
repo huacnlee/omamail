@@ -170,3 +170,28 @@ export function filenameFor(entry: GalleryEntry | null | undefined): string {
   const extension = VIEWABLE_TYPES["image/" + type] || "png";
   return "image-" + Math.max(1, Math.floor(Number(entry.number) || 1)) + "." + extension;
 }
+
+/** The name the save dialog starts with: the sender's, as one file name of at
+ * most 240 bytes (no folders, no control characters), like the backend's
+ * `safe_filename`. On Windows also without what a file name cannot hold there
+ * and without `%`: its dialog expands `%APPDATA%`, so a sender could choose
+ * the folder. */
+export function suggestedFilename(raw: unknown, windows = false): string {
+  let name = String(raw ?? "").split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f-\u009f]/g, "_");
+  if (windows) name = name.replace(/[<>:"|?*%]/g, "_");
+  name = name.trim();
+  if (name === "" || name === "." || name === "..") return "attachment";
+  const bytes = (text: string) => Buffer.byteLength(text, "utf8");
+  if (bytes(name) <= 240) return name;
+  const dot = name.lastIndexOf(".");
+  const suffix = dot > 0 && bytes(name.substring(dot)) <= 32 ? name.substring(dot) : "";
+  const stem = [...name.substring(0, name.length - suffix.length)];
+  let kept = "";
+  let room = 240 - bytes(suffix);
+  for (const letter of stem) {
+    room -= bytes(letter);
+    if (room < 0) break;
+    kept += letter;
+  }
+  return kept + suffix;
+}
