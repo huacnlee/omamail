@@ -62,7 +62,6 @@ function PeriodControls(props: { fill?: boolean }) {
               label={periodTitle(view.viewMode(), view.visibleWeek(), view.visibleMonth(), view.weekDays())}
               icon="calendar"
               selected={pickerOpen()}
-              onPress={() => pickerOpen.set(!pickerOpen())}
             />
           }
         >
