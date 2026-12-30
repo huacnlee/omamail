@@ -247,7 +247,18 @@ impl Session {
         params: &Value,
         phase: &mut SendPhase,
     ) -> Result<Value, &'static str> {
-        let result = self.write_call("gmail.send", params, phase).await;
+        let sent = super::confirm::Sent::before_send(self, params).await;
+        let mut result = self.write_call("gmail.send", params, phase).await;
+        // The request went out and its answer did not come back. Sent can still
+        // show that Gmail accepted it; the message itself is never sent again.
+        if result.is_err()
+            && *phase == SendPhase::AwaitingReply
+            && let Some(sent) = sent
+            && let Some(message) = sent.find(params).await
+        {
+            *phase = SendPhase::Accepted;
+            result = Ok(message);
+        }
         phase.queued_result(result)
     }
 
