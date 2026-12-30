@@ -11,11 +11,24 @@ const windowFile = () => files["window.json"] ?? "";
 
 type Answers = Record<string, (params: any) => unknown>;
 
+/** What the save dialog answers: a path, or null for Cancel. */
+let chosenPath: string | null | (() => Promise<string | null>) = null;
+
 function backend(log: { method: string; params: any }[], resource: Record<string, unknown> = RESOURCE, answers: Answers = {}, windowJson?: string) {
   for (const name of Object.keys(files)) delete files[name];
   if (windowJson !== undefined) files["window.json"] = windowJson;
   return {
+    "nsh/desktop": {
+      "FileDialog.saveFile": (options: any) => {
+        log.push({ method: "FileDialog.saveFile", params: options });
+        return typeof chosenPath === "function" ? chosenPath() : chosenPath;
+      },
+    },
     "omamail-native": {
+      "Backend.saveAttachmentAs": (path: string, data: string) => {
+        log.push({ method: "Backend.saveAttachmentAs", params: { path, data } });
+        if (path.startsWith("/read-only/")) throw new Error("attachment_write_failed");
+      },
       "Backend.request": (method: string, params: any) => {
         log.push({ method, params });
         if (answers[method]) {
@@ -376,6 +389,71 @@ test("an attachment that is not a picture is stored privately for opening, then 
   await app.waitUntil(() => log.some((r) => r.method === "Backend.openDownload"));
   expect(log.find((r) => r.method === "attachment.store")!.params).toMatchObject({ filename: "report.pdf", data: "UERG", open: true });
   expect(log.find((r) => r.method === "Backend.openDownload")!.params).toBe("/run/user/1000/omamail-attachment-4242-0/report.pdf");
+});
+
+const SAVE_AS = "label:Save report.pdf as...";
+const asked = (log: { method: string; params: any }[], method: string) => log.filter((r) => r.method === method).map((r) => r.params);
+
+test("Save as... writes the attachment to the chosen file and starts there the next time", async () => {
+  chosenPath = "/home/jane/Projects/Winter/Q4.pdf";
+  const { app, log } = await openReader();
+  await app.press("text:1 attachment · Show");
+  await app.press(SAVE_AS);
+  await app.waitFor("text:Saved Q4.pdf to /home/jane/Projects/Winter");
+  expect(asked(log, "FileDialog.saveFile")).toEqual([{ fileName: "report.pdf", directory: null }]);
+  expect(asked(log, "Backend.saveAttachmentAs")).toEqual([{ path: "/home/jane/Projects/Winter/Q4.pdf", data: "UERG" }]);
+  // Nothing went to Downloads.
+  expect(asked(log, "attachment.store")).toEqual([]);
+  await app.press(SAVE_AS);
+  await app.waitUntil(() => asked(log, "FileDialog.saveFile").length === 2);
+  expect(asked(log, "FileDialog.saveFile")[1].directory).toBe("/home/jane/Projects/Winter");
+});
+
+test("a cancelled Save as... downloads and writes nothing; plain Save still goes to Downloads", async () => {
+  chosenPath = null;
+  const { app, log } = await openReader();
+  await app.press("text:1 attachment · Show");
+  await app.press(SAVE_AS);
+  await app.waitUntil(() => asked(log, "FileDialog.saveFile").length === 1);
+  await app.press("label:Save to Downloads");
+  await app.waitFor("text:Saved report.pdf to /home/jane/Downloads");
+  expect(asked(log, "gmail.attachment").length).toBe(1);
+  expect(asked(log, "Backend.saveAttachmentAs")).toEqual([]);
+  expect(asked(log, "attachment.store")).toEqual([{ filename: "report.pdf", data: "UERG", open: false }]);
+});
+
+test("Save as... says when the file could not be written or loaded, and can be tried again", async () => {
+  chosenPath = "/read-only/report.pdf";
+  const { app, log } = await openReader();
+  await app.press("text:1 attachment · Show");
+  await app.press(SAVE_AS);
+  await app.waitFor("text:That attachment could not be saved");
+  chosenPath = "/home/jane/report.pdf";
+  await app.press(SAVE_AS);
+  await app.waitFor("text:Saved report.pdf to /home/jane");
+  expect(asked(log, "Backend.saveAttachmentAs").length).toBe(2);
+  const failing = await openReader({}, RESOURCE, { "gmail.attachment": () => ({ data: "" }) });
+  await failing.app.press("text:1 attachment · Show");
+  await failing.app.press(SAVE_AS);
+  await failing.app.waitFor("text:That attachment could not be loaded");
+  expect(asked(failing.log, "Backend.saveAttachmentAs")).toEqual([]);
+});
+
+test("a file named in Save as... is the first message's, though another opened meanwhile", async () => {
+  let choose: (path: string | null) => void = () => {};
+  chosenPath = () => new Promise((resolve) => { choose = resolve; });
+  const { app, log } = await openReader({ "harness.next": "message" });
+  await app.press("text:1 attachment · Show");
+  await app.press(SAVE_AS);
+  await app.waitUntil(() => asked(log, "FileDialog.saveFile").length === 1);
+  // The dialog is up: another press does not ask twice.
+  await app.press(SAVE_AS);
+  await app.press("label:Open next message");
+  await app.waitUntil(() => log.some((r) => r.method === "reader.open" && r.params.id === "m2"));
+  choose("/home/jane/first.pdf");
+  await app.waitFor("text:Saved first.pdf to /home/jane");
+  expect(asked(log, "FileDialog.saveFile").length).toBe(1);
+  expect(asked(log, "gmail.attachment")[0]).toMatchObject({ messageId: "m1", accountId: "jane@example.com" });
 });
 
 test("an invitation on IMAP is answered with an RFC 5546 reply, sent on the press", async () => {

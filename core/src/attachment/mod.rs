@@ -338,6 +338,122 @@ mod tests {
     }
 }
 
+/// Writes a message's attachment (base64) to the file its reader chose in the
+/// system's save dialog, replacing what is there: the dialog asked first. The
+/// bytes land beside it and take its place at the end, so a failed save leaves
+/// the old file whole. The path is the dialog's answer, never a sender's name.
+pub fn save_as(path: &str, data: &str) -> Result<(), &'static str> {
+    let target = Path::new(path);
+    if path.chars().any(char::is_control) || !target.is_absolute() || target.file_name().is_none() {
+        return Err("attachment_path_invalid");
+    }
+    let bytes = decode(data)?;
+    let folder = target.parent().ok_or("attachment_path_invalid")?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    for n in 0..1000 {
+        let part = folder.join(format!(".omamail-save-{}-{n}", std::process::id()));
+        let mut file = match options.open(&part) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return Err("attachment_write_failed"),
+        };
+        let written = file.write_all(&bytes).and_then(|_| file.sync_all());
+        drop(file);
+        // A replaced file stays readable by whoever could read it.
+        #[cfg(unix)]
+        if let Ok(old) = fs::symlink_metadata(target)
+            && old.is_file()
+        {
+            let _ = fs::set_permissions(&part, old.permissions());
+        }
+        return written
+            .and_then(|_| fs::rename(&part, target))
+            .map_err(|_| {
+                let _ = fs::remove_file(&part);
+                "attachment_write_failed"
+            });
+    }
+    Err("attachment_write_failed")
+}
+#[cfg(test)]
+mod save_as_tests {
+    use super::*;
+    fn names(folder: &Path) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(folder)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+    fn scratch(name: &str) -> PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("omamail-save-as-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+    #[test]
+    fn writes_exactly_the_chosen_file_and_replaces_it() {
+        let root = scratch("write");
+        let target = root.join("report.pdf");
+        save_as(target.to_str().unwrap(), "Zm9v").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"foo");
+        // Gmail's bytes are base64url: 0xfb 0xff is "-_8".
+        save_as(target.to_str().unwrap(), "-_8").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"\xfb\xff");
+        assert_eq!(names(&root), ["report.pdf"]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&target), 0o600);
+            fs::set_permissions(&target, fs::Permissions::from_mode(0o644)).unwrap();
+            save_as(target.to_str().unwrap(), "Zm9v").unwrap();
+            assert_eq!(mode(&target), 0o644);
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn a_refused_save_leaves_the_folder_as_it_was() {
+        let root = scratch("refuse");
+        let target = root.join("report.pdf");
+        fs::write(&target, b"keep").unwrap();
+        fs::create_dir_all(root.join("folder/inside")).unwrap();
+        let path = target.to_str().unwrap();
+        assert_eq!(save_as(path, "Zm9v!"), Err("attachment_data_invalid"));
+        for bad in ["report.pdf", "", "../report.pdf", &format!("{path}\n")] {
+            assert_eq!(save_as(bad, "Zm9v"), Err("attachment_path_invalid"));
+        }
+        // A folder is not replaced, and a missing one is not made.
+        for bad in [root.join("folder"), root.join("missing/report.pdf")] {
+            assert_eq!(
+                save_as(bad.to_str().unwrap(), "Zm9v"),
+                Err("attachment_write_failed")
+            );
+        }
+        assert_eq!(fs::read(&target).unwrap(), b"keep");
+        assert_eq!(names(&root), ["folder", "report.pdf"]);
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_link_at_the_chosen_name_is_replaced_not_followed() {
+        let root = scratch("link");
+        let victim = root.join("victim");
+        fs::write(&victim, b"keep").unwrap();
+        let target = root.join("report.pdf");
+        std::os::unix::fs::symlink(&victim, &target).unwrap();
+        save_as(target.to_str().unwrap(), "Zm9v").unwrap();
+        assert_eq!(fs::read(&victim).unwrap(), b"keep");
+        assert_eq!(fs::read(&target).unwrap(), b"foo");
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
 /// Forget only files created by the application's clipboard staging helper.
 /// A recovered draft's `owned` boolean is never authority for a filesystem path.
 pub fn forget(params: &Value) -> Result<Value, &'static str> {

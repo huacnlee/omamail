@@ -67,6 +67,8 @@ for (const palette of ["paper", "ink"] as const) {
     await app.waitFor("label:Open winter-release-plan-final-review-2026-11-27.pdf");
     across(app, "id:attachments", page);
     for (const label of ["Open winter-release-plan-final-review-2026-11-27.pdf", "Open nightly-crash-report.csv"]) across(app, "label:" + label, "id:attachments");
+    // Phones have no save dialog, so they are not offered one.
+    expect(app.shows("label:Save nightly-crash-report.csv as...")).toBe(false);
     assertGuarded(guard);
   });
 }

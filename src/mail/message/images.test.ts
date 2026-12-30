@@ -80,3 +80,21 @@ test("a saved picture keeps its attachment name or takes a numbered one", () => 
   expect(Images.filenameFor({ kind: "attachment", requested: "", source: "", name: "photo.jpg", number: 3, attachment: { filename: "photo.jpg" } })).toBe("photo.jpg");
   expect(Images.filenameFor(null)).toBe("image");
 });
+
+test("the save dialog starts with the sender's name as one plain file name", () => {
+  expect(Images.suggestedFilename("Q4 report.pdf")).toBe("Q4 report.pdf");
+  expect(Images.suggestedFilename("../../.config/autostart/x.desktop")).toBe("x.desktop");
+  expect(Images.suggestedFilename("C:\\Windows\\a.txt")).toBe("a.txt");
+  expect(Images.suggestedFilename("a\r\nb\u0000.pdf")).toBe("a__b_.pdf");
+  for (const name of ["", "..", "docs/", null]) expect(Images.suggestedFilename(name)).toBe("attachment");
+  // As long as a file name may be, with its type kept.
+  const long = Images.suggestedFilename("\u4f60".repeat(200) + ".pdf");
+  expect(Buffer.byteLength(long, "utf8") <= 240).toBe(true);
+  expect(long.endsWith("\u4f60.pdf")).toBe(true);
+});
+
+test("on Windows a sender's name cannot name a folder through a variable", () => {
+  expect(Images.suggestedFilename("%APPDATA%x.exe", true)).toBe("_APPDATA_x.exe");
+  expect(Images.suggestedFilename('Re: "Q4"?.pdf', true)).toBe("Re_ _Q4__.pdf");
+  expect(Images.suggestedFilename("50% off.pdf")).toBe("50% off.pdf");
+});

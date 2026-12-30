@@ -12,7 +12,7 @@ const StarFilled: string = L.Star.replace("fill='none'", "fill='currentColor'");
 
 export const icons = {
   reply: L.Reply, replyAll: L.ReplyAll, forward: L.Forward, archive: L.Archive,
-  download: L.Download, trash: L.Trash2, spam: L.OctagonAlert, unread: L.Mail, read: L.MailOpen,
+  download: L.Download, saveAs: L.FolderDown, trash: L.Trash2, spam: L.OctagonAlert, unread: L.Mail, read: L.MailOpen,
   star: L.Star, browser: L.ExternalLink, refresh: L.RefreshCw, send: L.Send, sent: L.Send,
   undo: L.Undo2, menu: L.Menu, plus: L.Plus, more: L.EllipsisVertical, stop: L.Square,
   copy: L.Copy, close: L.X, back: L.ArrowLeft, chevronLeft: L.ChevronLeft,
