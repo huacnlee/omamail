@@ -201,12 +201,7 @@ where
         if event["extendedProperties"]["private"]["omamailMailbox"] != p["mailbox"] {
             return Ok(json!({"status":"existing"}));
         }
-        if event["extendedProperties"]["private"]["omamailSequence"]
-            .as_str()
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(0)
-            > p["sequence"].as_u64().unwrap()
-        {
+        if p.get("originalStart").is_none() && sequence(event) > p["sequence"].as_u64().unwrap() {
             return Ok(json!({"status":"newer"}));
         }
     }
@@ -241,12 +236,11 @@ where
             return Err("calendar_invitation_not_found");
         }
         check_owner(&matches[0], p)?;
-        if matches[0]["extendedProperties"]["private"]["omamailSequence"]
-            .as_str()
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or(0)
-            > p["sequence"].as_u64().unwrap()
-        {
+        // An occurrence nobody changed carries the series' own properties, so
+        // its sequence counts only when it was saved for the occurrence.
+        let own = matches[0]["extendedProperties"]["private"]["omamailOccurrence"] == "true"
+            || sequence(&matches[0]) != sequence(parent);
+        if own && sequence(&matches[0]) > p["sequence"].as_u64().unwrap() {
             return Ok(json!({"status":"newer"}));
         }
         occurrence = matches.into_iter().next();
@@ -278,6 +272,9 @@ where
         }
     }
     body["extendedProperties"] = json!({"private":{"omamailMailbox":p["mailbox"],"omamailSequence":p["sequence"].to_string()}});
+    if occurrence.is_some() {
+        body["extendedProperties"]["private"]["omamailOccurrence"] = json!("true");
+    }
     if let Some(event) = existing {
         request(json!({"source":source,"operation":"update","eventId":super::text(event,"id")?,"ifMatch":super::text(event,"etag")?,"sendUpdates":"none","body":body.to_string()})).await?;
     } else {
@@ -286,6 +283,13 @@ where
         request(json!({"source":source,"operation":"import","body":body.to_string()})).await?;
     }
     Ok(json!({"status":if remove { "removed" } else { "saved" }}))
+}
+
+fn sequence(event: &Value) -> u64 {
+    event["extendedProperties"]["private"]["omamailSequence"]
+        .as_str()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0)
 }
 
 fn check_owner(event: &Value, p: &Value) -> Result<(), &'static str> {
@@ -473,5 +477,44 @@ mod tests {
             "https://www.googleapis.com/calendar/v3/calendars/work@example.org/events/import"
         );
         assert!(request.url.query().is_none());
+    }
+    #[tokio::test]
+    async fn recurrence_id_update_checks_instance_sequence_not_parent_sequence() {
+        let mut p = params();
+        p["sequence"] = json!(1);
+        p["originalStart"] = json!("2026-04-06T09:00:00Z");
+        let mut parent = existing();
+        parent["extendedProperties"]["private"]["omamailSequence"] = json!("2");
+        let mut instance = existing();
+        instance["id"] = json!("instance");
+        instance["recurringEventId"] = json!("event");
+        instance["originalStartTime"] = json!({"dateTime":"2026-04-06T09:00:00Z"});
+        // Untouched so far, it carries the series' own properties.
+        instance["extendedProperties"] = parent["extendedProperties"].clone();
+        let (result, calls) = run(
+            &p,
+            vec![
+                json!({"items":[parent.clone()]}),
+                json!({"items":[instance.clone()]}),
+                json!({}),
+            ],
+        )
+        .await;
+        assert_eq!(result.unwrap()["status"], "saved");
+        assert_eq!(calls[1]["operation"], "instances");
+        assert_eq!(calls[2]["eventId"], "instance");
+        // Once saved, the occurrence's own sequence refuses an older update,
+        // even where it equals the series'.
+        let body: Value = serde_json::from_str(calls[2]["body"].as_str().unwrap()).unwrap();
+        instance["extendedProperties"] = body["extendedProperties"].clone();
+        parent["extendedProperties"]["private"]["omamailSequence"] = json!("1");
+        p["sequence"] = json!(0);
+        let (result, calls) = run(
+            &p,
+            vec![json!({"items":[parent]}), json!({"items":[instance]})],
+        )
+        .await;
+        assert_eq!(result.unwrap()["status"], "newer");
+        assert_eq!(calls.len(), 2, "no mutation");
     }
 }
