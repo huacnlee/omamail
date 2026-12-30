@@ -8,7 +8,7 @@ import { chooseMailbox } from "../app/bootstrap";
 import { app } from "../app/store";
 import { hasCommand, keyReport, runCommand, runEscapeLayers, keyLayer } from "./commands";
 import * as Keys from "./keymap";
-import { imeComposing, textInputActive } from "../ui";
+import { closeTopOverlay, imeComposing, textInputActive } from "../ui";
 
 /** The id compose gives the window a draft moves to (features/compose). */
 const COMPOSE_WINDOW = "compose";
@@ -49,6 +49,9 @@ export function goBack(): void {
     app.toggleHelp();
     return;
   }
+  // An open dialog closes before anything behind it; only the event editor's
+  // guest suggestions are in front of one. A draft's own window has none.
+  if (!composeWindowFocused() && !keyReport().guestSuggestions && closeTopOverlay()) return;
   // Guest suggestions, a calendar preview, the assistant's commands, history
   // or a running reply, a compose agent: whatever registered a layer.
   if (runEscapeLayers()) return;

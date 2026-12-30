@@ -42,16 +42,33 @@ export function imeSafe<E extends { open: boolean }>(handler: (e: E) => void): (
   };
 }
 
+/** Closes the topmost dialog, sheet or panel; null while Escape is not one's. */
+let closeTop: (() => void) | null = null;
+
 /**
  * Escape closes an open dialog, sheet or panel even from a focused text field
  * (which keeps Escape from the overlay's own native handling): an app
  * binding, made only while the overlay is the topmost ui overlay and no input
- * method composes.
+ * method composes. The key router binds Escape too, and whichever bound last
+ * gets the key, so the router closes the same overlay through `closeTopOverlay`.
  */
 export function useEscapeToClose(isOpen: () => boolean, close: () => void): void {
   const overlay = trackOverlay(isOpen);
   effect(() => {
     if (!isOpen() || !overlay.isTop() || imeComposing()) return;
-    return keymap.bind("escape", () => close(), { when: "always" });
+    const run = () => close();
+    const unbind = keymap.bind("escape", run, { when: "always" });
+    closeTop = run;
+    return () => {
+      unbind();
+      if (closeTop === run) closeTop = null;
+    };
   });
+}
+
+/** Closes the dialog, sheet or panel Escape belongs to now; false when there is none. */
+export function closeTopOverlay(): boolean {
+  if (!closeTop) return false;
+  closeTop();
+  return true;
 }
