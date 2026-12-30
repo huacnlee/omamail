@@ -2,7 +2,7 @@
 // picture that is already here, or closing, while an attachment is still being
 // read must not leave "Loading the image..." up when that read finally lands.
 import { expect, test } from "nsh/test";
-import { openGuarded } from "../../testing/previewGuard";
+import { openGuarded, type GuardedApp } from "../../testing/previewGuard";
 
 test("paging away from a picture still loading shows the next one, not a spinner", async () => {
   const { app } = await openGuarded("./fixtures/ViewerApp.tsx", { width: 1000, height: 800, platform: "linux" });
@@ -15,4 +15,54 @@ test("paging away from a picture still loading shows the next one, not a spinner
   await app.wait(50);
   expect(app.shows("text:Loading the image...")).toBe(false);
   expect(app.shows("id:image-viewer-picture")).toBe(true);
+});
+
+// The whole app: a message's own keys (Left goes back to the list) are live around the viewer.
+async function openPicture(app: GuardedApp) {
+  await app.press("text:Ada Lovelace");
+  await app.keyboard.press("mod+shift+o");
+  await app.press("id:attachment-toggle");
+  await app.press("label:Open burndown.png");
+  await app.waitFor("text:2 / 2");
+}
+
+test("the arrows and the zoom keys work as soon as a picture opens, and after a click on a button", async () => {
+  const { app } = await openGuarded("../../shell/fixtures/WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor("text:Ada Lovelace");
+  await openPicture(app);
+  await app.keyboard.press("left");
+  await app.waitFor("text:1 / 2");
+  await app.waitFor("id:image-viewer-picture");
+  const zoom = () => Number(app.texts().find((t) => /^\d+%$/.test(t))!.slice(0, -1));
+  const fitted = zoom();
+  await app.keyboard.press("-");
+  await app.waitUntil(() => zoom() < fitted);
+  await app.keyboard.press("0");
+  await app.waitUntil(() => zoom() === fitted);
+  await app.keyboard.press("shift+plus");
+  await app.waitUntil(() => zoom() > fitted);
+  // A clicked button leaves the arrows to the pictures.
+  await app.press("label:Next image");
+  await app.waitFor("text:2 / 2");
+  await app.keyboard.press("right");
+  await app.waitFor("text:1 / 2");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:image-viewer", { state: "gone" });
+  expect(app.shows("id:attachment-toggle")).toBe(true);
+});
+
+test("a draft in its own window keeps the keys typed there while a picture is open", async () => {
+  const { app } = await openGuarded("../../shell/fixtures/WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor("text:Ada Lovelace");
+  await app.keyboard.press("c");
+  await app.press("id:compose-detach");
+  await app.waitUntil(() => app.window("compose").state()?.focused === true);
+  await openPicture(app);
+  // A press on one of its controls gives the draft's window the keyboard back.
+  await app.press("id:compose-send");
+  await app.type("id:compose-subject", "Q");
+  await app.waitUntil(() => app.window("compose").state()?.focused === true);
+  for (const key of ["0", "-", "left"]) await app.keyboard.press(key);
+  expect(app.value("id:compose-subject")).toBe("Q0-");
+  expect(app.shows("text:2 / 2")).toBe(true);
 });
