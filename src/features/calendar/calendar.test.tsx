@@ -96,6 +96,19 @@ test("guest suggestions come from contacts and fill the address only", async () 
   expect(writes(log)).toEqual([]);
 });
 
+test("Escape closes the guest suggestions first, then the editor", async () => {
+  const { app } = await openCalendar();
+  await app.press("id:calendar-new-event");
+  await app.waitFor("id:event-composer");
+  await app.type("id:event-guests-field", "an");
+  await app.waitFor("id:event-guest-suggestions");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:event-guest-suggestions", { state: "gone" });
+  expect(app.shows("id:event-composer")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitFor("id:event-composer", { state: "gone" });
+});
+
 test("Escape leaves the detail for the view it came from", async () => {
   const { app } = await openCalendar();
   await app.press("text:Design review");

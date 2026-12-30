@@ -4,7 +4,7 @@
 // drawn, the invitation and the agent's findings, the body, its attachments,
 // and the action bar on the reader's lower edge (MessageReader.qml,
 // ReaderNotice.qml, ReaderBlankSlate.qml, ReaderSkeleton.qml).
-import { cleanup, computed, effect, reduceMotion, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
+import { cleanup, computed, effect, platform, reduceMotion, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
 import {
   ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, Button, Tooltip, confirmAction, EmptyPane, Icon, Kbd,
   MenuButton, MenuItem, MenuLabel, MenuSeparator,
@@ -184,6 +184,17 @@ function Attachments(props: { onOpen: (attachment: Images.Attachment) => void })
                       loading={reader.saving(String(file().attachmentId || ""))}
                       onPress={() => void reader.saveAttachment(file())}
                     />
+                    {/* The system's save dialog is the desktops' only. */}
+                    <If when={platform.desktop}>
+                      <ToolButton
+                        label="Save as..."
+                        accessibilityLabel={"Save " + String(file().filename || "attachment") + " as..."}
+                        icon="saveAs"
+                        iconOnly
+                        disabled={reader.saving(String(file().attachmentId || ""))}
+                        onPress={() => void reader.saveAttachmentAs(file())}
+                      />
+                    </If>
                   </View>
                 )}
               </Each>

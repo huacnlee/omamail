@@ -3,7 +3,7 @@
 // picture's own and starts fitted. Nothing here fetches a picture on its own:
 // an entry is drawn from bytes already here, prepared by the backend, or the
 // one remote address the person pressed, through the public-host worker.
-import { computed, effect, Image, signal, Text, untracked, View } from "nsh";
+import { computed, effect, Image, platform, signal, Text, untracked, View, windowSize } from "nsh";
 import { pushKeyLayer } from "../../keys/commands";
 import { composeWindowFocused } from "../../keys/router";
 import { Dialog, LoadingRow, ToolButton, ActionBar, ActionBarGroup, ActionBarSpacer, FILL, TEXT, cx, scaled, sizedBox } from "../../ui";
@@ -41,6 +41,13 @@ export function closeViewer() {
 
 export function viewerOpen(): boolean {
   return viewing() !== null;
+}
+
+/** The picture's area: 480, less in a window too short for that, so the title,
+ * the buttons and a two-line note under them stay in it. The note's room is
+ * kept while there is none: the picture does not jump when it comes. */
+function pictureHeight(): number {
+  return Math.min(scaled(480), Math.max(scaled(64), windowSize().height - 110 - scaled(152)));
 }
 
 export function ImageViewer() {
@@ -157,6 +164,13 @@ export function ImageViewer() {
     status.set(await reader.savePicture({ ...e, source: untracked(() => source()) }));
   }
 
+  async function saveAs() {
+    const e = untracked(() => entry());
+    if (!e) return;
+    const said = await reader.savePictureAs({ ...e, source: untracked(() => source()) });
+    if (said !== "") status.set(said);
+  }
+
   return (
     <Dialog
       testID="image-viewer"
@@ -169,7 +183,8 @@ export function ImageViewer() {
     >
       <View class="gap-2" style={{ width: scaled(720), maxWidth: "100%" }}>
         <View
-          class={cx(sizedBox("h-[480px]", "h", 480), "items-center justify-center overflow-hidden", FILL.inset)}
+          class={cx("items-center justify-center overflow-hidden", FILL.inset)}
+          style={{ height: pictureHeight() }}
           onLayout={(e) => box.set({ width: e.bounds.size.width, height: e.bounds.size.height })}
         >
           <If when={busy()}>
@@ -213,7 +228,6 @@ export function ImageViewer() {
             <ToolButton label="Fit to window" icon="fit" iconOnly shortcut="0" selected={fitted()} disabled={source() === ""} onPress={() => fitted.set(true)} />
           </ActionBarGroup>
           <ActionBarSpacer />
-          <Text class={TEXT.caption} style={{ numberOfLines: 1 }}>{status()}</Text>
           <ToolButton
             label="Save to Downloads"
             icon="download"
@@ -221,6 +235,15 @@ export function ImageViewer() {
             disabled={!entry() || (entry()?.kind !== "attachment" && source() === "")}
             onPress={() => void save()}
           />
+          <If when={platform.desktop}>
+            <ToolButton
+              label="Save as..."
+              icon="saveAs"
+              iconOnly
+              disabled={!entry() || (entry()?.kind !== "attachment" && source() === "")}
+              onPress={() => void saveAs()}
+            />
+          </If>
           <ToolButton
             label="Open in another app..."
             icon="browser"
@@ -229,6 +252,10 @@ export function ImageViewer() {
             onPress={() => void openElsewhere()}
           />
         </ActionBar>
+        {/* Its own line: a folder's path is longer than what the bar has left. */}
+        <If when={status() !== ""}>
+          <Text testID="image-viewer-status" class={TEXT.caption} style={{ numberOfLines: 2 }}>{status()}</Text>
+        </If>
       </View>
     </Dialog>
   );

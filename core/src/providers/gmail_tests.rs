@@ -446,7 +446,16 @@ async fn queued_send_distinguishes_google_refusals_from_unconfirmed_responses() 
             (200, "incomplete", "outbox_delivery_unknown"),
             (401, "{}", "outbox_send_refused"),
         ] {
+            let read_sent = || async {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let request = http::read_request(&mut socket).await.unwrap().unwrap();
+                assert_eq!(request.method, "GET");
+                http::respond(&mut socket, 200, Some("application/json"), b"{}")
+                    .await
+                    .unwrap();
+            };
             let peer = async {
+                read_sent().await;
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let request = http::read_request(&mut socket).await.unwrap().unwrap();
                 assert_eq!(request.path, "/gmail/v1/users/me/messages/send");
@@ -459,6 +468,11 @@ async fn queued_send_distinguishes_google_refusals_from_unconfirmed_responses() 
                 )
                 .await
                 .unwrap();
+                if expected == "outbox_delivery_unknown" {
+                    // Sent has no such message, so the outcome stays unknown.
+                    read_sent().await;
+                    read_sent().await;
+                }
             };
             let mut phase = crate::providers::SendPhase::default();
             let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
@@ -470,6 +484,224 @@ async fn queued_send_distinguishes_google_refusals_from_unconfirmed_responses() 
         }
     })
     .await;
+}
+
+/// Gmail may accept a message and lose the connection before answering. Only
+/// its own copy in Sent settles the send; a wrong match would delete the draft
+/// of a message nobody received.
+#[tokio::test]
+async fn lost_send_answer_is_settled_only_by_the_matching_message_in_sent() {
+    use crate::{
+        mail::tests::{account_fixture, isolated},
+        test_support::http,
+    };
+    use base64::{
+        Engine,
+        engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+    };
+    if isolated() {
+        return;
+    }
+    let account = "sender@example.org";
+    let _fixture = account_fixture(json!({"version":1,"activeId":account,
+        "accounts":[{"provider":"gmail","email":account}]}));
+    let fields = json!({
+        "from":account, "to":"Reader <reader@example.org>", "cc":"copy@example.org",
+        "bcc":"batch-one@example.org", "replyTo":"desk@example.org",
+        "subject":"Re: Plan für Mai", "body":"See you at noon.",
+        "date":"Tue, 29 Dec 2026 13:03:16 -0700",
+        "attachments":[{"filename":"plan.txt","data":STANDARD.encode("first plan")}],
+    });
+    let build = |fields: &Value| {
+        crate::message::compose::build(fields).unwrap()["raw"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    // Gmail's copy carries its own Date and Message-ID.
+    let copy = |changes: Value| {
+        let mut fields = fields.clone();
+        for (key, value) in changes.as_object().unwrap() {
+            fields[key] = value.clone();
+        }
+        let mail = String::from_utf8(URL_SAFE_NO_PAD.decode(build(&fields)).unwrap()).unwrap();
+        let lines: Vec<_> = mail
+            .split("\r\n")
+            .map(|line| {
+                if line.starts_with("Date: ") {
+                    "Date: Tue, 29 Dec 2026 15:03:26 -0500"
+                } else if line.starts_with("Message-ID: ") {
+                    "Message-Id: <CAgoogle@mail.gmail.com>"
+                } else {
+                    line
+                }
+            })
+            .collect();
+        URL_SAFE_NO_PAD.encode(lines.join("\r\n"))
+    };
+    #[derive(Clone, Copy, PartialEq)]
+    enum Peer {
+        Lists,
+        ListsLate,
+        FailsOnce,
+        FailsBefore,
+        SentEarlier,
+        SignsOut,
+    }
+    use Peer::*;
+    let file = |name: &str, data: &str| json!({"attachments":[{"filename":name,"data":STANDARD.encode(data)}]});
+    for (case, peer, thread, changes, settled) in [
+        ("accepted", Lists, "t1", json!({}), true),
+        ("listed late", ListsLate, "t1", json!({}), true),
+        ("one failed read", FailsOnce, "t1", json!({}), true),
+        (
+            "Sent unreadable before",
+            FailsBefore,
+            "t1",
+            json!({}),
+            false,
+        ),
+        (
+            "identical earlier send",
+            SentEarlier,
+            "t1",
+            json!({}),
+            false,
+        ),
+        ("signed out", SignsOut, "t1", json!({}), false),
+        ("thread", Lists, "t2", json!({}), false),
+        (
+            "from",
+            Lists,
+            "t1",
+            json!({"from":"alias@example.org"}),
+            false,
+        ),
+        ("reply-to", Lists, "t1", json!({"replyTo":""}), false),
+        ("to", Lists, "t1", json!({"to":"else@example.org"}), false),
+        ("cc", Lists, "t1", json!({"cc":""}), false),
+        (
+            "bcc",
+            Lists,
+            "t1",
+            json!({"bcc":"batch-two@example.org"}),
+            false,
+        ),
+        ("subject", Lists, "t1", json!({"subject":"Re: Plan"}), false),
+        (
+            "body",
+            Lists,
+            "t1",
+            json!({"body":"See you at one."}),
+            false,
+        ),
+        ("file", Lists, "t1", file("plan.txt", "second plan"), false),
+        (
+            "file name",
+            Lists,
+            "t1",
+            file("other.txt", "first plan"),
+            false,
+        ),
+    ] {
+        let session = Session::default();
+        let grants = session.account(account).unwrap();
+        grants
+            .token_with(|| async { grant("synthetic-token") })
+            .await
+            .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let transport = reqwest::Client::builder().no_proxy().build().unwrap();
+        let raw = copy(changes);
+        let sends = Cell::new(0);
+        let deleted = Cell::new(0);
+        let lists = Cell::new(0);
+        let after_sign_out = Cell::new(0);
+        let server = async {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let request = http::read_request(&mut socket).await.unwrap().unwrap();
+                if grants.check().is_err() {
+                    after_sign_out.set(after_sign_out.get() + 1);
+                }
+                let path = request.path.strip_prefix("/gmail/v1/users/me/").unwrap();
+                let mut status = 200;
+                let answer = match request.method.as_str() {
+                    "POST" => {
+                        assert_eq!(path, "messages/send");
+                        sends.set(sends.get() + 1);
+                        if peer == SignsOut {
+                            session
+                                .call("gmail.invalidate", &json!({"accountId":account}))
+                                .await
+                                .unwrap();
+                        }
+                        continue;
+                    }
+                    "DELETE" => {
+                        assert_eq!(path, "drafts/draft");
+                        deleted.set(deleted.get() + 1);
+                        json!({})
+                    }
+                    _ if path.starts_with("drafts?") => {
+                        json!({"drafts":[{"id":"draft","message":{"id":"draft-message"}}]})
+                    }
+                    _ if path.starts_with("messages/ours?") => {
+                        json!({"id":"ours","threadId":thread,"raw":raw})
+                    }
+                    _ => {
+                        assert!(path.contains("labelIds=SENT"), "{case}: {path}");
+                        let looks = lists.get();
+                        lists.set(looks + 1);
+                        if (peer == FailsBefore && looks == 0) || (peer == FailsOnce && looks == 1)
+                        {
+                            status = 500;
+                        }
+                        let listed = match peer {
+                            SentEarlier => true,
+                            ListsLate => looks > 1,
+                            _ => sends.get() > 0,
+                        };
+                        let mut rows = vec![json!({"id":"old","threadId":"t1"})];
+                        if listed {
+                            rows.insert(0, json!({"id":"ours","threadId":thread}));
+                        }
+                        json!({"messages":rows})
+                    }
+                };
+                http::respond(
+                    &mut socket,
+                    status,
+                    Some("application/json"),
+                    answer.to_string().as_bytes(),
+                )
+                .await
+                .unwrap();
+            }
+        };
+        let job = json!({"accountId":account,"provider":"gmail",
+            "payload":{"raw":build(&fields),"threadId":"t1","draftId":"draft-message"}});
+        let jmap = crate::providers::jmap::Session::default();
+        let mut phase = crate::providers::SendPhase::default();
+        let result = gmail_http::with_test_transport(transport, origin, async {
+            tokio::select! {
+                result = crate::outbox::delivery::send_with_phase(&job, &session, &jmap, &mut phase) => result,
+                () = server => unreachable!(),
+                () = tokio::time::sleep(Duration::from_secs(5)) => panic!("{case}: no outcome"),
+            }
+        })
+        .await;
+        let expected = if settled {
+            Ok(json!({"id":"ours","threadId":"t1","draftRemoved":true}))
+        } else {
+            Err("outbox_delivery_unknown")
+        };
+        assert_eq!(result, expected, "{case}");
+        assert_eq!(sends.get(), 1, "{case}: the message must go out once");
+        assert_eq!(deleted.get(), usize::from(settled), "{case}: draft");
+        assert_eq!(after_sign_out.get(), 0, "{case}: read after signing out");
+    }
 }
 
 #[tokio::test]

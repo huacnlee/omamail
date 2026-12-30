@@ -7,7 +7,8 @@
 // Nothing here fetches a sender's resource itself. Remote pictures go through
 // `public.image` (the backend's public-host worker) only after the person
 // chooses to load them. The body receives data prepared by the backend.
-import { batch, cleanup, computed, effect, openUrl, signal, untracked } from "nsh";
+import { batch, cleanup, computed, effect, openUrl, platform, signal, untracked } from "nsh";
+import { FileDialog } from "nsh/desktop";
 import { Backend } from "omamail-native";
 import { app } from "../../app/store";
 import { call } from "../../backend/client";
@@ -564,8 +565,7 @@ async function displayImage(source: string): Promise<string> {
 
 const MAX_PICTURE_BYTES = 16 * 1024 * 1024;
 
-async function loadAttachmentData(attachment: Images.Attachment): Promise<string> {
-  const at = owner();
+async function loadAttachmentData(attachment: Images.Attachment, at = owner()): Promise<string> {
   const request = attachmentRequest(at.provider, at.sourceId, String(attachment.attachmentId ?? ""));
   if (!request) throw new Error("That attachment is not available");
   const result: any = await call(request.method, { ...request.params, accountId: at.accountId });
@@ -573,7 +573,7 @@ async function loadAttachmentData(attachment: Images.Attachment): Promise<string
 }
 
 function splitPath(path: string): { name: string; folder: string } {
-  const at = path.lastIndexOf("/");
+  const at = path.lastIndexOf(path.includes("/") ? "/" : "\\");
   return at > 0 ? { name: path.substring(at + 1), folder: path.substring(0, at) } : { name: path, folder: "" };
 }
 
@@ -624,6 +624,78 @@ async function saveAttachment(attachment: Images.Attachment): Promise<string> {
     note("That attachment could not be saved");
     return "";
   }
+}
+
+/** Where the last "Save as..." went: the next dialog starts there. Kept while the app runs. */
+let saveFolder = "";
+/** One save dialog at a time: a second press while it is up asks nothing. */
+let choosing = false;
+
+/** Asks where to save `name` and writes what `load` gives there. Answers the
+ * line to show, "" when the dialog was cancelled. */
+async function saveElsewhere(name: string, load: () => Promise<string>, failure: string, started: () => void): Promise<string> {
+  if (choosing) return "";
+  choosing = true;
+  let path: string | null = null;
+  try {
+    path = await FileDialog.saveFile({ fileName: Images.suggestedFilename(name, platform.os === "windows"), directory: saveFolder || null });
+  } catch {
+    saveFolder = "";
+    return "The save dialog could not be opened";
+  } finally {
+    choosing = false;
+  }
+  if (!path) return "";
+  // "C:" alone is not a folder a dialog can start in.
+  saveFolder = splitPath(path).folder.replace(/^([A-Za-z]:)$/, "$1\\");
+  started();
+  let data = "";
+  try {
+    data = await load();
+  } catch {
+    data = "";
+  }
+  if (data === "") return "That attachment could not be loaded";
+  try {
+    await Backend.saveAttachmentAs(path, data);
+    return savedNote(path);
+  } catch {
+    return failure;
+  }
+}
+
+/** Saves an attachment where the person says, in the system's save dialog.
+ * The outcome is the window's status line, and the answer: "" when cancelled.
+ * They named the file, so it is written even when another message opened. */
+async function saveAttachmentAs(attachment: Images.Attachment): Promise<string> {
+  const id = String(attachment.attachmentId ?? "");
+  const at = owner();
+  // Said before anybody is asked for a place to put it.
+  if (id === "" || !attachmentRequest(at.provider, at.sourceId, id)) {
+    note("That attachment is not available");
+    return "That attachment is not available";
+  }
+  if (untracked(() => saving())[id]) return "";
+  const mine = serial;
+  const name = String(attachment.filename || "attachment");
+  let marked = false;
+  const mark = (on: boolean) => {
+    // Another message's attachments can carry the same ids; a cancelled
+    // dialog leaves a plain save's mark alone.
+    if (mine !== serial || on === marked) return;
+    marked = on;
+    const next = { ...untracked(() => saving()) };
+    if (on) next[id] = true;
+    else delete next[id];
+    saving.set(next);
+  };
+  const said = await saveElsewhere(name, () => loadAttachmentData(attachment, at), "That attachment could not be saved", () => {
+    mark(true);
+    note("Saving " + name);
+  });
+  mark(false);
+  if (said !== "") note(said);
+  return said;
 }
 
 /** Opens an attachment in another application: the backend stores it in
@@ -792,6 +864,14 @@ async function savePicture(entry: Images.GalleryEntry): Promise<string> {
   } catch {
     return "That image could not be saved";
   }
+}
+
+/** Saves a picture from the viewer where the person says. "" when cancelled. */
+async function savePictureAs(entry: Images.GalleryEntry): Promise<string> {
+  if (entry.kind === "attachment" && entry.attachment) return saveAttachmentAs(entry.attachment);
+  const payload = Images.payloadOf(entry.source);
+  if (payload === "") return "That image could not be saved";
+  return saveElsewhere(Images.filenameFor(entry), async () => payload, "That image could not be saved", () => {});
 }
 
 // ------------------------------------------------------------------ links
@@ -1368,9 +1448,11 @@ export const reader = {
   attachmentImage,
   attachmentThumbnail,
   savePicture,
+  savePictureAs,
   // Attachments
   saving: (id: string) => saving()[id] === true,
   saveAttachment,
+  saveAttachmentAs,
   openAttachment,
   openPicture,
   // Links

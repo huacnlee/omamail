@@ -101,7 +101,7 @@ fn href_ok(value: &str) -> bool {
 const FORBIDDEN: &[&str] = &[
     "script", "style", "iframe", "frame", "frameset", "object", "embed", "applet", "form", "input",
     "button", "select", "textarea", "option", "svg", "math", "template", "link", "meta", "base",
-    "video", "audio", "source", "track", "canvas", "noscript",
+    "video", "audio", "source", "track", "canvas", "noscript", "xmp", "noembed", "noframes",
 ];
 const ATTRS: &[&str] = &[
     "action",
