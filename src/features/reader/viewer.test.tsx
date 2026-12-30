@@ -93,3 +93,25 @@ test("Save as... in the viewer asks where, and says nothing when cancelled", asy
   expect(saved).toEqual([[chosen, CHART_PNG.split(",")[1]]]);
   guard.assertNoCalls();
 });
+
+test("the title, the buttons and the saved note stay in a short window", async () => {
+  // 560: a 1280 x 800 screen at 125%. 360: the main window's least height.
+  for (const height of [560, 360]) {
+    const guard = guardNative({ answers: { "Backend.saveAttachmentAs": () => {} } });
+    const chosen = "C:\\Users\\jane\\Projects\\Winter release\\Reports for the review\\The last round\\Charts\\chart.png";
+    const app = await open("./fixtures/PreviewDark.tsx", {
+      width: 1000, height, platform: "windows",
+      modules: { ...guard.modules, "nsh/desktop": { "FileDialog.saveFile": () => chosen } },
+    });
+    await app.press("label:Burn-down chart");
+    await app.waitFor("text:Image 1");
+    await app.press("label:Save as...");
+    await app.waitFor("id:image-viewer-status");
+    const outside = ["text:Image 1", "label:Save as...", "id:image-viewer-status"].filter((selector) => {
+      const at = app.layout(selector)!;
+      return at.y < 0 || at.y + at.height > height;
+    });
+    expect([height, ...outside]).toEqual([height]);
+    guard.assertNoCalls();
+  }
+});

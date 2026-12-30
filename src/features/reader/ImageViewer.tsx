@@ -3,7 +3,7 @@
 // picture's own and starts fitted. Nothing here fetches a picture on its own:
 // an entry is drawn from bytes already here, prepared by the backend, or the
 // one remote address the person pressed, through the public-host worker.
-import { computed, effect, Image, platform, signal, Text, untracked, View } from "nsh";
+import { computed, effect, Image, platform, signal, Text, untracked, View, windowSize } from "nsh";
 import { pushKeyLayer } from "../../keys/commands";
 import { composeWindowFocused } from "../../keys/router";
 import { Dialog, LoadingRow, ToolButton, ActionBar, ActionBarGroup, ActionBarSpacer, FILL, TEXT, cx, scaled, sizedBox } from "../../ui";
@@ -41,6 +41,13 @@ export function closeViewer() {
 
 export function viewerOpen(): boolean {
   return viewing() !== null;
+}
+
+/** The picture's area: 480, less in a window too short for that, so the title,
+ * the buttons and a two-line note under them stay in it. The note's room is
+ * kept while there is none: the picture does not jump when it comes. */
+function pictureHeight(): number {
+  return Math.min(scaled(480), Math.max(scaled(64), windowSize().height - 110 - scaled(152)));
 }
 
 export function ImageViewer() {
@@ -176,7 +183,8 @@ export function ImageViewer() {
     >
       <View class="gap-2" style={{ width: scaled(720), maxWidth: "100%" }}>
         <View
-          class={cx(sizedBox("h-[480px]", "h", 480), "items-center justify-center overflow-hidden", FILL.inset)}
+          class={cx("items-center justify-center overflow-hidden", FILL.inset)}
+          style={{ height: pictureHeight() }}
           onLayout={(e) => box.set({ width: e.bounds.size.width, height: e.bounds.size.height })}
         >
           <If when={busy()}>
