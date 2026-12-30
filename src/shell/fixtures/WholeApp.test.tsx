@@ -2,7 +2,7 @@
 // of omamail-native is a failing stand-in), and in each scene every control
 // a screen reader meets has a name.
 import { expect, test } from "nsh/test";
-import { assertGuarded, openGuarded } from "../../testing/previewGuard";
+import { assertGuarded, openGuarded, type GuardedApp } from "../../testing/previewGuard";
 
 const CONTROL = /button|link|checkbox|switch|tab|menuitem|textbox|combobox|slider/;
 
@@ -99,4 +99,47 @@ test("the status line is 28 tall, holds the sidebar's toggle, and leaves the add
   await app.keyboard.press("alt+a");
   await app.waitFor("id:account-switcher");
   assertGuarded(guard);
+});
+
+// Widening again shows a pane as it was left, with anything still open in it.
+for (const [what, open, shown] of [
+  ["a message's menu", async (app: GuardedApp) => {
+    await app.keyboard.press("enter");
+    await app.rightClick("text:Grace Hopper");
+  }, "text:Report spam"],
+  ["a label's name prompt", async (app: GuardedApp) => {
+    await app.keyboard.press("enter");
+    await app.rightClick("text:Travel");
+    await app.press("text:Rename...");
+  }, "id:label-name-field"],
+] as const) {
+  test(`${what} closes when the window narrows to the reader`, async () => {
+    const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+    await app.waitFor("text:Ada Lovelace");
+    await open(app);
+    await app.waitFor(shown);
+    await app.setViewport(640, 800);
+    await app.waitFor("id:reader-back");
+    await app.setViewport(1280, 800);
+    await app.waitFor("text:Travel");
+    await app.waitFor(shown, { state: "gone" });
+  });
+}
+
+test("a picture hidden with the reader leaves the arrows to the list", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor("text:Ada Lovelace");
+  await app.keyboard.press("enter");
+  await app.keyboard.press("mod+shift+o");
+  await app.waitFor("id:attachment-toggle");
+  // Back on the list, the message still beside it.
+  await app.keyboard.press("escape");
+  await app.press("id:attachment-toggle");
+  await app.press("label:Open burndown.png");
+  await app.waitFor("id:image-viewer");
+  await app.setViewport(640, 800);
+  await app.waitFor("id:reader-pane", { state: "gone" });
+  await app.keyboard.press("right");
+  await app.waitFor("id:reader-back");
+  expect(app.shows("id:image-viewer")).toBe(false);
 });

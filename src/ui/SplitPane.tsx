@@ -11,6 +11,7 @@
 // replacing the preference, because the group shrinks panels in the core.
 import { View, type JSX, type PressEvent } from "nsh";
 import { ResizablePanel, ResizablePanelGroup, type ResizeHandleContext } from "nsh/base";
+import { PaneShown } from "./overlays-stack";
 import { cx } from "./tokens";
 
 /** The band a handle takes presses and drags in, in points. */
@@ -84,6 +85,7 @@ export interface SplitPanelProps {
 
 /** One pane of a `SplitPane`. Its look is its content's; it only sizes. */
 export function SplitPanel(props: SplitPanelProps) {
+  const outer = PaneShown();
   return (
     <ResizablePanel
       testID={props.testID}
@@ -94,7 +96,7 @@ export function SplitPanel(props: SplitPanelProps) {
       visible={props.visible}
       class="overflow-hidden"
     >
-      {props.children}
+      <PaneShown.Provider value={() => outer() && props.visible !== false}>{props.children}</PaneShown.Provider>
     </ResizablePanel>
   );
 }

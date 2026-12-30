@@ -3,14 +3,22 @@
 // open inside it closes first, and the dialog on the next Escape), and no
 // overlay closes on Escape while an input method composes (Escape is the
 // composition's then).
-import { cleanup, effect, keymap, signal, untracked } from "nsh";
+import { cleanup, context, effect, keymap, signal, untracked } from "nsh";
 import { imeComposing } from "./ime";
 
 const open = signal<number[]>([]);
 let next = 1;
 
-/** Notes the overlay as open while `isOpen()` is; `isTop()` says whether it is the newest open one. */
-export function trackOverlay(isOpen: () => boolean): { isTop: () => boolean } {
+/** Whether the pane around the calling component shows (reactive): `SplitPanel` provides it. */
+export const PaneShown = context<() => boolean>(() => true);
+
+/**
+ * Notes the overlay as open while `isOpen()` is; `isTop()` says whether it is
+ * the newest open one. `close` runs when the pane around it hides: a hidden
+ * pane keeps its content, so the overlay would hold the keyboard unseen and
+ * come back with the pane.
+ */
+export function trackOverlay(isOpen: () => boolean, close?: () => void): { isTop: () => boolean } {
   const id = next++;
   const remove = () => open.update((list) => (list.includes(id) ? list.filter((x) => x !== id) : list));
   effect(() => {
@@ -21,6 +29,10 @@ export function trackOverlay(isOpen: () => boolean): { isTop: () => boolean } {
     untracked(remove);
   });
   cleanup(remove);
+  const shown = PaneShown();
+  effect(() => {
+    if (close && isOpen() && !shown()) untracked(close);
+  });
   return { isTop: () => open()[open().length - 1] === id };
 }
 
@@ -49,7 +61,7 @@ export function imeSafe<E extends { open: boolean }>(handler: (e: E) => void): (
  * method composes.
  */
 export function useEscapeToClose(isOpen: () => boolean, close: () => void): void {
-  const overlay = trackOverlay(isOpen);
+  const overlay = trackOverlay(isOpen, close);
   effect(() => {
     if (!isOpen() || !overlay.isTop() || imeComposing()) return;
     return keymap.bind("escape", () => close(), { when: "always" });
