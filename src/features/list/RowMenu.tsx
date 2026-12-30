@@ -4,13 +4,22 @@
 // never to a list index: when that message leaves the list while the menu is
 // open, every row goes inert and the menu says so, so nothing acts on whatever
 // row slid into its place. Each choice checks the target again before acting.
-import { untracked } from "nsh";
+//
+// While it is open, the keys its rows show are the menu's: they run the row,
+// for the menu's message, and never reach the one under the list's cursor.
+import { cleanup, effect, untracked } from "nsh";
 import { app } from "../../app/store";
+import { pushKeyLayer } from "../../keys/commands";
+import { byId, nshKeystroke } from "../../keys/keymap";
+import { composeWindowFocused } from "../../keys/router";
 import * as M from "../../mail/listModel";
-import { MenuItem, MenuLabel, MenuSeparator } from "../../ui";
+import { MenuItem as UiMenuItem, MenuLabel, MenuSeparator, type MenuItemProps } from "../../ui";
 import { assistant } from "../assistant/store";
 import { openCompose } from "../compose/store";
 import { listStore } from "./store";
+
+/** The bindings whose keys the menu takes, whether or not it has their row now. */
+const COMMANDS = ["reply", "replyAll", "forward", "archive", "moveToLabel", "trash", "markRead", "markUnread", "star", "openInBrowser"];
 
 export function RowMenu() {
   const target = () => listStore.menuTarget();
@@ -40,6 +49,34 @@ export function RowMenu() {
   const trashed = () => M.allInTrash(rows(), view());
   const allUnread = () => rows().length > 0 && rows().every((r) => r.unread);
   const star = () => M.starActionFor(rows());
+
+  /** The rows on the menu now, by the key each shows. */
+  const keyed = new Map<string, MenuItemProps>();
+  const MenuItem = (props: MenuItemProps) => {
+    const key = untracked(() => props.shortcut)?.replace("-", "+");
+    if (key) {
+      keyed.set(key, props);
+      cleanup(() => {
+        if (keyed.get(key) === props) keyed.delete(key);
+      });
+    }
+    return <UiMenuItem {...props} />;
+  };
+  const choose = (key: string) => {
+    const item = keyed.get(key);
+    if (!item || item.disabled) return;
+    item.onSelect?.();
+    listStore.setMenuTarget("");
+  };
+  effect(() => {
+    // A draft's own window keeps the keys typed there.
+    if (target() === "" || composeWindowFocused()) return;
+    // A row shows its binding's first key; the others (Ctrl+Backspace) run it too.
+    return untracked(() => pushKeyLayer(Object.fromEntries(COMMANDS.flatMap((id) => {
+      const keys = byId(id)!.keys.map(nshKeystroke);
+      return keys.map((key) => [key, () => choose(keys[0])]);
+    }))));
+  });
 
   return (
     <>
