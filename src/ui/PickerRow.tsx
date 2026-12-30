@@ -44,6 +44,8 @@ export interface PickerRowProps {
    * takes the press.
    */
   onPress?: (clickCount: number) => void;
+  /** The keyboard focus reached it (Tab): a picker puts its cursor here, the row Return would take. */
+  onFocus?: () => void;
   /** Cannot be chosen now (a provider this build lacks): dimmed, no presses or focus, and screen readers say so. Say why nearby. */
   disabled?: boolean;
   /** What screen readers say, when not the label and detail. */
@@ -77,6 +79,7 @@ export function PickerRow(props: PickerRowProps) {
       testID={props.testID}
       role="button"
       focusable={!props.disabled}
+      onFocusIn={() => props.onFocus?.()}
       accessibilityLabel={props.accessibilityLabel ?? (props.detail ? `${props.label}, ${props.detail}` : props.label)}
       accessibilityState={{ selected: !!props.selected, disabled: !!props.disabled }}
       tooltip={props.tooltip ? <OmTooltip label={props.tooltip} /> : undefined}
