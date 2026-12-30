@@ -232,7 +232,10 @@ export function PickerKeys(props: {
 }) {
   const step = (delta: number) => () => {
     const count = props.count();
-    if (count > 0) props.cursor.set(wrappedIndex(props.cursor(), delta, count));
+    if (count > 0) {
+      const current = props.cursor();
+      props.cursor.set(current < 0 ? (delta < 0 ? count - 1 : 0) : wrappedIndex(current, delta, count));
+    }
   };
   effect(() => {
     if (!props.active()) return;
