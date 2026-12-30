@@ -7,7 +7,7 @@ import { app } from "../../app/store";
 import * as M from "../../mail/listModel";
 import { registerCommand, reportKeyState } from "../../keys/commands";
 import {
-  ActionBar, ActionBarGroup, ActionBarSpacer, Button, EmptyPane, LINE, ListSkeleton, LoadingRow, Notice, TEXT, ToolButton, cx, scaled, sizedBox, touchUI,
+  ActionBar, ActionBarGroup, ActionBarSpacer, Button, EmptyPane, LINE, ListSkeleton, LoadingRow, Notice, PaneShown, TEXT, ToolButton, cx, scaled, sizedBox, touchUI,
 } from "../../ui";
 import { hoveredId, listWidth, MessageRow, rowHeight, rowHeightOf } from "./Row";
 import { listStore } from "./store";
@@ -22,9 +22,14 @@ export function MessageList() {
   const viewport = signal(0);
 
   // The cursor stays in view with the smallest scroll; a row that is already
-  // visible does not move the list.
+  // visible does not move the list. While the reader covers the list it cannot
+  // scroll: a cursor that moved meanwhile is brought into view when it is back.
+  const shown = PaneShown();
+  let revealed = "";
   effect(() => {
     const cursor = app.cursorId();
+    if (!shown() || cursor === revealed) return;
+    revealed = cursor;
     const list = untracked(() => listStore.messages());
     const index = M.indexById(list, cursor);
     if (index < 0 || !listRef) return;
