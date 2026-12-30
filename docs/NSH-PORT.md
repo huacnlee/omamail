@@ -415,7 +415,9 @@ packaging" items above.
   packages, `core/backend-version` and the binary release scripts are gone;
   the app runs its own executable for `serve` and the agent entry points.
 - The app icon is `assets/icon.png`, rendered from the Qt app's macOS plate
-  and logo by `assets/icon/render.sh`.
+  and logo by `assets/icon/render.sh`. iOS takes `assets/icon/ios.svg`, the
+  same logo on a plate that fills the canvas: NSH 0.12 refuses an iOS icon with
+  transparent pixels, as App Store Connect does.
 
 ## Makefiles removed
 
