@@ -220,7 +220,6 @@ export function ImageViewer() {
             <ToolButton label="Fit to window" icon="fit" iconOnly shortcut="0" selected={fitted()} disabled={source() === ""} onPress={() => fitted.set(true)} />
           </ActionBarGroup>
           <ActionBarSpacer />
-          <Text class={TEXT.caption} style={{ numberOfLines: 1 }}>{status()}</Text>
           <ToolButton
             label="Save to Downloads"
             icon="download"
@@ -245,6 +244,10 @@ export function ImageViewer() {
             onPress={() => void openElsewhere()}
           />
         </ActionBar>
+        {/* Its own line: a folder's path is longer than what the bar has left. */}
+        <If when={status() !== ""}>
+          <Text testID="image-viewer-status" class={TEXT.caption} style={{ numberOfLines: 2 }}>{status()}</Text>
+        </If>
       </View>
     </Dialog>
   );

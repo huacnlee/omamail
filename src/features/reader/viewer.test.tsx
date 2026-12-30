@@ -82,10 +82,14 @@ test("Save as... in the viewer asks where, and says nothing when cancelled", asy
   await app.press("label:Save as...");
   await app.waitUntil(() => asked.length === 1);
   expect(asked[0].fileName).toBe("image-1.png");
-  chosen = "/home/jane/chart.png";
+  const buttons = () => app.layout("label:Open in another app...")!.x;
+  const before = buttons();
+  chosen = "/home/jane/Projects/Winter release/Reports for the review/chart.png";
   await app.press("label:Save as...");
-  await app.waitFor("text:Saved chart.png to /home/jane");
+  await app.waitFor("text:Saved chart.png to /home/jane/Projects/Winter release/Reports for the review");
+  // A long folder does not push the buttons out of the dialog.
+  expect(buttons()).toBe(before);
   expect(asked.length).toBe(2);
-  expect(saved).toEqual([["/home/jane/chart.png", CHART_PNG.split(",")[1]]]);
+  expect(saved).toEqual([[chosen, CHART_PNG.split(",")[1]]]);
   guard.assertNoCalls();
 });
