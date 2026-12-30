@@ -128,3 +128,28 @@ test("the title, the buttons and the saved note stay in a short window", async (
     guard.assertNoCalls();
   }
 });
+
+test("Escape closes the dialog in the window it is pressed in, not the other window's", async () => {
+  const { app } = await openGuarded("../../shell/fixtures/WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor("text:Ada Lovelace");
+  await app.keyboard.press("c");
+  await app.press("id:compose-detach");
+  const draftFocused = () => app.window("compose").state()?.focused === true;
+  await app.waitUntil(draftFocused);
+  await app.type("id:compose-subject", "Q");
+  // The draft's window: Escape asks about the changed draft, and again cancels the question.
+  await app.keyboard.press("escape");
+  await app.waitFor("text:Save this draft?");
+  await app.keyboard.press("escape");
+  await app.waitFor("text:Save this draft?", { state: "gone" });
+  await app.keyboard.press("escape");
+  await app.waitFor("text:Save this draft?");
+  // The mail window, with the question still open in the other one: neither Escape here is its answer.
+  await openPicture(app);
+  await app.waitUntil(() => !draftFocused());
+  await app.keyboard.press("escape");
+  await app.waitFor("id:image-viewer", { state: "gone" });
+  await app.keyboard.press("escape");
+  await app.wait(300);
+  expect(app.shows("text:Save this draft?")).toBe(true);
+});
