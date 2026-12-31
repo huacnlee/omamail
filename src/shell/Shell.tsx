@@ -111,6 +111,9 @@ export function Shell(props: ShellProps) {
   // A phone: one column and touch. A tablet or a desktop window this narrow
   // keeps the desktop's chrome; a Linux phone opts in (ui/touch.ts).
   const phone = () => touchUI() && compact();
+  // Its navigation bar, which names a page and holds its Back. A draft hides
+  // it, also while a page opened over the draft is what shows.
+  const phoneBar = () => phone() && !app.composing();
 
   // The list, the open message and Settings run to the screen's bottom edge under the floating toolbar.
   const underToolbar = () => phone() && toolbarFloats() && (body() === "list" || body() === "reader" || (body() === "page" && app.navPage().kind === "settings"));
@@ -181,8 +184,8 @@ export function Shell(props: ShellProps) {
       <View class="flex-1 flex-row">
         <View class="flex-1" style={phone() ? { transform: [{ translateX: slide }] } : undefined}>
           <If when={body() === "page"}>
-            <If when={app.navPage().kind === "settings"} else={<AccountSetup />}>
-              <SettingsPage />
+            <If when={app.navPage().kind === "settings"} else={<AccountSetup titled={phoneBar()} />}>
+              <SettingsPage titled={phoneBar()} />
             </If>
           </If>
           <If when={body() === "compose"}>
