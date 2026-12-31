@@ -106,6 +106,8 @@ export const INK: Palette = {
   "hue-magenta": "#E08FE0",
   "hue-violet": "#C39BFF",
   "hue-slate": "#8B93A6",
+  /** A starred message's mark: the accent, amber in Apple's look. */
+  star: "#6C9EFF",
 };
 
 /** Light "paper": NsVim's editor theme, light. */
@@ -179,6 +181,7 @@ export const PAPER: Palette = {
   "hue-magenta": "#9A3A9A",
   "hue-violet": "#7A3FC8",
   "hue-slate": "#5B6273",
+  star: "#2F5FD0",
 };
 
 /** Dark in Apple's look: the system's dark grays and blue. */
@@ -237,6 +240,7 @@ export const APPLE_DARK: Palette = {
   "hue-magenta": "#E38BEC",
   "hue-violet": "#B79BFF",
   "hue-slate": "#A3B1D1",
+  star: "#F9C04F",
 };
 
 /** Light in Apple's look: white pages on the system's light grays. */
@@ -295,6 +299,7 @@ export const APPLE_LIGHT: Palette = {
   "hue-magenta": "#A032A8",
   "hue-violet": "#7044D6",
   "hue-slate": "#56658E",
+  star: "#B96F00",
 };
 
 /** Every role a palette has: the app reads only these. */
@@ -344,6 +349,7 @@ export const OMARCHY_FALLBACK: Record<string, string[]> = {
   "hue-magenta": ["ansi-13", "violet"],
   "hue-violet": ["violet"],
   "hue-slate": ["text-secondary"],
+  star: ["primary"],
 };
 
 /** The theme file of the app's own palettes: Ink and Paper (what theme.json holds), or with `apple` Apple's look. */

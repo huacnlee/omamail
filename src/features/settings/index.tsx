@@ -9,7 +9,7 @@ import { createMotion, platform, reduceMotion, Scroll, signal, Text, View, type 
 import { app } from "../../app/store";
 import { pushKeyLayer } from "../../keys/commands";
 import { startAccounts } from "../accounts/startup";
-import { appleLook, Button, cx, DISTANCE, enterRise, LINE, NavList, NavRow, scaled, useRovingFocus, SettingSection, sizedBox, TEXT, touchUI, type Hue, type IconKey } from "../../ui";
+import { appleLook, Button, cx, floatingBarRoom, toolbarFloats, DISTANCE, enterRise, LINE, NavList, NavRow, scaled, useRovingFocus, SettingSection, sizedBox, TEXT, touchUI, type Hue, type IconKey } from "../../ui";
 import { IdentityFields, MailboxList, SignatureFields } from "./mailboxes";
 import {
   AiSection,
@@ -128,7 +128,7 @@ export function SettingsPage() {
             </NavList>
           </View>
         </If>
-        <Scroll class="flex-1 min-w-0" contentClass={cx(narrow() ? "px-4" : "px-6", "pb-6")}>
+        <Scroll class="flex-1 min-w-0" contentClass={cx(narrow() ? "px-4" : "px-6", toolbarFloats() ? floatingBarRoom() : "pb-6")}>
           <View class={cx("w-full", sizedBox("max-w-[720px]", "max-w", 720))} style={motion.style}>
           <SettingSection testID="settings-section-general" title="General" {...glyphOf("general")} viewRef={ref("general")}>
             <GeneralSection />

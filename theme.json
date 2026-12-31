@@ -73,7 +73,8 @@
       "hue-rose": "#B83A3E",
       "hue-magenta": "#9A3A9A",
       "hue-violet": "#7A3FC8",
-      "hue-slate": "#5B6273"
+      "hue-slate": "#5B6273",
+      "star": "#2F5FD0"
     },
     "dark": {
       "background": "#0E1016",
@@ -144,7 +145,8 @@
       "hue-rose": "#F2777A",
       "hue-magenta": "#E08FE0",
       "hue-violet": "#C39BFF",
-      "hue-slate": "#8B93A6"
+      "hue-slate": "#8B93A6",
+      "star": "#6C9EFF"
     }
   }
 }
