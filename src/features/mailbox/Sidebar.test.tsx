@@ -156,18 +156,21 @@ test("the switcher's cursor walks with Down from its field and wraps", async () 
   await app.waitUntil(() => app.accessibility("id:account-footer")?.label?.startsWith("All mailboxes") === true);
 });
 
-test("the label move picker answers j and Return", async () => {
-  const { app, calls } = await start(JANE);
-  await app.waitFor("id:label-Bills");
-  await app.rightClick("id:label-Bills");
-  await app.press("text:Move to...");
-  await app.waitFor("id:label-move-row-0");
-  await app.press("id:label-move-row-0");
-  await app.keyboard.press("j");
-  await app.keyboard.press("enter");
-  await app.waitUntil(() => calls.some((c) => c.method === "gmail.renameLabel"));
-  expect(calls.find((c) => c.method === "gmail.renameLabel")!.params.name.startsWith("Work/")).toBe(true);
-});
+for (const tab of [false, true]) {
+  test(`the label move picker takes the marked folder after ${tab ? "Tab" : "a click"} and j`, async () => {
+    const { app, calls } = await start(JANE);
+    await app.waitFor("id:label-Bills");
+    await app.rightClick("id:label-Bills");
+    await app.press("text:Move to...");
+    await app.waitFor("id:label-move-row-0");
+    if (tab) await app.keyboard.press("tab");
+    else await app.press("id:label-move-row-0");
+    await app.keyboard.press("j");
+    await app.keyboard.press("enter");
+    await app.waitUntil(() => calls.some((c) => c.method === "gmail.renameLabel"));
+    expect(calls.find((c) => c.method === "gmail.renameLabel")!.params.name).toBe(tab ? "Work/Invoices/Bills" : "Work/Bills");
+  });
+}
 
 for (const [key, what] of [["mod+alt+1", "another account"], ["mod+alt+2", "another folder"]] as const) {
   test(`${what} opening behind Move to closes it, and Return moves nothing`, async () => {
@@ -354,4 +357,25 @@ test("in Move to, a click chooses a folder and Return takes it", async () => {
   await app.keyboard.press("enter");
   await app.waitFor("id:move-picker-field", { state: "gone" });
   expect(app.shows("text:Label_2 m1")).toBe(true);
+});
+
+test("after Tab and the arrows, Return takes the marked folder in Move to", async () => {
+  const { app } = await start(JANE);
+  await app.waitFor("id:label-Work");
+  await app.press("id:open-move-picker");
+  await app.waitFor("id:move-picker-row-2");
+  // Tab reaches Bills; two steps on is Work/Invoices.
+  for (const key of ["tab", "down", "down", "enter"]) await app.keyboard.press(key);
+  await app.waitFor("id:move-picker-field", { state: "gone" });
+  expect(app.shows("text:Label_3 m1")).toBe(true);
+});
+
+test("after Tab and the arrows, Return opens the marked mailbox in the switcher", async () => {
+  const { app } = await start(TWO);
+  await app.press("id:account-footer");
+  await app.waitFor("id:account-row-unified");
+  // Tab reaches All mailboxes; two steps on is Sam's.
+  for (const key of ["tab", "down", "down", "enter"]) await app.keyboard.press(key);
+  await app.waitFor("id:account-switcher-field", { state: "gone" });
+  await app.waitFor("text:sam@example.org");
 });
