@@ -21,7 +21,7 @@ import { actionName } from "../mail/listModel";
 import { badgeText, type Label } from "../mail/labels";
 import type { MailboxEntry } from "../mail/mailboxes";
 import { hasCommand, keyReport, registerCommand, registerEscape, runCommand } from "../keys/commands";
-import { Button, cx, DURATION, FILL, GlassGroup, glassStyle, Menu, MenuItem, MenuSeparator, MenuSubmenu, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
+import { Button, cx, DURATION, FILL, floatingBarRoom, GlassGroup, glassStyle, Menu, MenuItem, MenuSeparator, MenuSubmenu, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
 import { icons, type IconKey } from "../ui/Icon";
 import { accountTitle } from "./AccountMenu";
 import { AppMenu } from "./AppMenu";
@@ -335,6 +335,8 @@ export interface MobileToolbarProps {
   actions: boolean;
   /** It lies over the list's end, above the home indicator: only its glass takes touches. */
   float?: boolean;
+  /** Floating, it stands above the open message's own bar. */
+  overBar?: boolean;
 }
 
 /** The phone's bottom toolbar: Check mail, what the window has to say, and
@@ -356,7 +358,7 @@ export function MobileToolbar(props: MobileToolbarProps) {
   const shown = () => props.actions || notice() !== "";
   return (
     <If when={shown()}>
-      <View class={props.float ? "absolute left-0 right-0 bottom-0 pb-[env(safe-area-inset-bottom)] pointer-events-box-none" : ""}>
+      <View class={props.float ? cx("absolute left-0 right-0 bottom-0 pointer-events-box-none", props.overBar ? floatingBarRoom() : "pb-[env(safe-area-inset-bottom)]") : ""}>
       <If when={props.actions && selecting()}>
         <SelectionToolbar />
       </If>

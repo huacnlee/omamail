@@ -6,7 +6,7 @@
 // selected (the state is also said to screen readers).
 import { context, platform, signal, Text, View, type JSX } from "nsh";
 import { TitleBandContext } from "./titleBand";
-import { touchUI } from "./touch";
+import { toolbarFloats, touchUI } from "./touch";
 import { Button as BaseButton, Toolbar, ToolbarGroup, ToolbarSeparator } from "nsh/base";
 import { Tooltip as OmTooltip } from "./Tooltip";
 import { Icon, type IconKey } from "./Icon";
@@ -23,7 +23,18 @@ export const ACTION_BAR_HEIGHT = 44;
 /** How far a floating bar stays from its pane's edges. */
 const FLOAT_GUTTER = 12;
 /** The room a pane leaves at the end of its content for a floating bar, at base size 14. */
-export const FLOATING_BAR_ROOM = ACTION_BAR_HEIGHT + 2 * FLOAT_GUTTER;
+const FLOATING_BAR_ROOM = ACTION_BAR_HEIGHT + 2 * FLOAT_GUTTER;
+
+/** On a phone the bar clears the home indicator, whose room its pane does not leave (`toolbarFloats`); elsewhere the gutter. */
+function floatBottom(): string {
+  return toolbarFloats() ? "bottom-[env(safe-area-inset-bottom)]" : `bottom-[${scaled(FLOAT_GUTTER)}px]`;
+}
+
+/** The end padding (a class) of content that scrolls under a floating bar. */
+export function floatingBarRoom(): string {
+  const room = scaled(FLOATING_BAR_ROOM);
+  return toolbarFloats() ? `pb-[calc(env(safe-area-inset-bottom)+${room}px)]` : `pb-[${room}px]`;
+}
 
 /** A touch target's least side on mobile (iOS's 44pt). */
 export const TOUCH_TARGET = 44;
@@ -45,7 +56,7 @@ export interface ActionBarProps {
   label: string;
   /**
    * `bottom` (default): a top hairline, for a bar on a pane's lower edge; `top`: a bottom hairline; `none`;
-   * `float`: a glass capsule over the pane's lower edge, whose content scrolls under it (leave `FLOATING_BAR_ROOM` at its end).
+   * `float`: a glass capsule over the pane's lower edge, whose content scrolls under it (give it `floatingBarRoom()`).
    */
   edge?: "bottom" | "top" | "none" | "float";
   /** Every button disabled. */
@@ -70,12 +81,12 @@ export function ActionBar(props: ActionBarProps) {
   const barClass = () =>
     cx(
       sizedBox("h-11", "h", ACTION_BAR_HEIGHT), "flex-row items-center gap-1",
-      props.edge === "float" ? "absolute px-2" : "px-3 bg-background",
+      props.edge === "float" ? cx("absolute px-2", floatBottom()) : "px-3 bg-background",
       props.edge === "none" || props.edge === "float" ? "" : props.edge === "top" ? "border-b border-divider" : "border-t border-divider",
     );
   const barStyle = () =>
     props.edge === "float"
-      ? { ...glassStyle("full", "bar"), left: scaled(FLOAT_GUTTER), right: scaled(FLOAT_GUTTER), bottom: scaled(FLOAT_GUTTER) }
+      ? { ...glassStyle("full", "bar"), left: scaled(FLOAT_GUTTER), right: scaled(FLOAT_GUTTER) }
       : undefined;
   // STOPGAP (NSH issue draft: scratchpad nsh-issue-titlebar-press.md, second
   // section): on macOS, inside the hidden title bar's band an nsh/base

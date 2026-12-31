@@ -21,7 +21,7 @@ import { SettingsPage, settings } from "../features/settings";
 import { keyReport, registerCommand } from "../keys/commands";
 import { keyContext, mouseBack, useKeyRouter } from "../keys/router";
 import { isApple } from "../keys/labels";
-import { ACTION_BAR_HEIGHT, ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, toolbarFloats, touchUI, uiScale } from "../ui";
+import { ACTION_BAR_HEIGHT, appleLook, ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, toolbarFloats, touchUI, uiScale } from "../ui";
 import { Header } from "./Header";
 import { EdgeSwipeBack, MobileNavBar, MobileToolbar } from "./MobileNav";
 import { migrateLegacyMailClient, startLaunchLinks } from "./launch";
@@ -112,8 +112,8 @@ export function Shell(props: ShellProps) {
   // keeps the desktop's chrome; a Linux phone opts in (ui/touch.ts).
   const phone = () => touchUI() && compact();
 
-  // The list runs to the screen's bottom edge under the floating toolbar.
-  const underToolbar = () => phone() && toolbarFloats() && body() === "list";
+  // The list and the open message run to the screen's bottom edge under the floating toolbar.
+  const underToolbar = () => phone() && toolbarFloats() && (body() === "list" || body() === "reader");
 
   // The phone's screens slide as a navigation stack does: a pushed screen
   // (the reader, Settings) comes in from the trailing edge, and going back
@@ -235,12 +235,12 @@ export function Shell(props: ShellProps) {
         </View>
       </View>
       <If when={phone()} else={<StatusBar mode={mode()} sidebarToggle={sidebarVisible(state())} />}>
-        <MobileToolbar actions={body() === "list" || body() === "calendar"} float={underToolbar()} />
+        <MobileToolbar actions={body() === "list" || body() === "calendar"} float={underToolbar()} overBar={body() === "reader"} />
       </If>
       <ShortcutHelp />
       {/* Reminders, the event composer and delete confirm, on every page. */}
       <CalendarService />
-      <Toaster bottomInset={bottomActions() ? STATUS_BAR_HEIGHT + ACTION_BAR_HEIGHT : 0} />
+      <Toaster bottomInset={bottomActions() ? STATUS_BAR_HEIGHT + ACTION_BAR_HEIGHT + (appleLook() ? 12 : 0) : 0} />
       {/* Where ui confirm() asks: the main window only, not compose's. */}
       <ConfirmHost />
     </View>

@@ -6,7 +6,7 @@
 // ReaderNotice.qml, ReaderBlankSlate.qml, ReaderSkeleton.qml).
 import { cleanup, computed, effect, platform, reduceMotion, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
 import {
-  ActionBar, appleLook, FLOATING_BAR_ROOM, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, Button, Tooltip, confirmAction, EmptyPane, Icon, Kbd,
+  ActionBar, appleLook, floatingBarRoom, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, Button, Tooltip, confirmAction, EmptyPane, Icon, Kbd,
   MenuButton, MenuItem, MenuLabel, MenuSeparator,
   NoticeStack, ReaderSkeleton, SegmentedControl, ToolButton, TEXT, LINE, RADIUS, cx, scaled, sizedBox, uiScale,
   type NoticeItem, type SegmentOption,
@@ -504,7 +504,8 @@ function Message() {
           offset = e.offset.y;
           contentHeight = e.contentSize.height;
         }}
-        contentStyle={{ paddingHorizontal: inset(), paddingTop: inset(), paddingBottom: scaled(appleLook() ? FLOATING_BAR_ROOM + 12 : 32) }}
+        contentClass={appleLook() ? floatingBarRoom() : `pb-[${scaled(32)}px]`}
+        contentStyle={{ paddingHorizontal: inset(), paddingTop: inset() }}
       >
         <View class="gap-3">
           <If when={reader.summary()}>
