@@ -185,6 +185,7 @@ export function MessageList() {
                 <EmptyPane
                   instant
                   icon={searching() ? "search" : "inbox"}
+                  hue={searching() ? "slate" : "blue"}
                   title={searching() ? "Nothing matches that search" : "Nothing here"}
                 />
               </If>

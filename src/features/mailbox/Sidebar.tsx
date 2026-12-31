@@ -29,6 +29,7 @@ import type { MailboxEntry } from "../../mail/mailboxes";
 import { ContextMenuArea, cx, HEIGHT, Icon, NavList, NavRow, useRovingFocus, SectionHeading, Separator, sizedBox, type IconKey, icons } from "../../ui";
 import { AccountFooter, AccountSwitcher, chosenName } from "./AccountSwitcher";
 import { isDropMailbox, messageDrag, registerDropTarget, type DropTarget } from "./drag";
+import { labelHue, mailboxHue } from "./hues";
 import { LabelMenuItems, LabelMoveDialog, NamePromptDialog } from "./LabelMenu";
 import { LabelPicker, MovePicker } from "./MessagePicker";
 import { closeLabelPopups, closeMailboxPopups, closeMessagePickers, menuPath, switcherOpen } from "./popups";
@@ -88,6 +89,7 @@ function MailboxRow(props: { box: MailboxEntry; collapsed: boolean }) {
         rovingKey={mailboxRovingKey(props.box.key)}
         label={props.box.label}
         icon={iconKey(props.box.icon)}
+        hue={mailboxHue(props.box.key)}
         selected={selected()}
         slotKey={slotKey("mailbox", props.box.key) || undefined}
         collapsed={props.collapsed}
@@ -147,6 +149,7 @@ function LabelRowView(props: {
             unread={!open() && props.row.unread > 0}
             label={props.row.name}
             icon={props.monitored ? "eye" : "label"}
+            hue={labelHue(props.row.path)}
             tooltipText={props.row.path !== props.row.name ? props.row.path : undefined}
             selected={open() || menuOpen() || menuPath() === menuKey()}
             count={props.row.unread}
@@ -305,6 +308,7 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
             testID="sidebar-calendar"
             label="Calendar"
             icon="calendar"
+            hue="rose"
             selected={app.calendarVisible()}
             collapsed={collapsed()}
             onPress={() => app.openPage("calendar")}

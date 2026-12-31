@@ -41,7 +41,7 @@ export interface SearchBarProps {
 
 /** The title bar's field in Apple's look: a quiet capsule, its edge only the focus. */
 const APPLE_FIELD =
-  "rounded-full border-transparent bg-foreground/7 hover:bg-foreground/7 hover:border-transparent focus:bg-foreground/7 focus:border-primary";
+  "rounded-full border-transparent bg-foreground/7 hover:bg-foreground/7 pl-7.5 hover:border-transparent focus:bg-foreground/7 focus:border-primary";
 
 export function SearchBar(props: SearchBarProps = {}) {
   let input: { focus(): void; blur(): void } | undefined;
@@ -133,7 +133,12 @@ export function SearchBar(props: SearchBarProps = {}) {
       onFocusIn={() => app.setSearchFocused(true)}
       onFocusOut={() => app.setSearchFocused(false)}
     >
-      <View class="flex-1">{field()}</View>
+      <View class="flex-1 justify-center">
+        {field()}
+        <If when={appleLook()}>
+          <View class="absolute left-2.5 pointer-events-none"><Icon name="search" size={14} class={TEXT.secondary} /></View>
+        </If>
+      </View>
       <If when={searching()}>
         <View class={cx("flex-row items-center gap-1")} accessibilityLabel="Searching server">
           <Spinner size={scaled(12)} />

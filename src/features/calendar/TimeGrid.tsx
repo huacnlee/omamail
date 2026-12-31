@@ -12,10 +12,10 @@ import { Scroll, Text, View, cleanup, computed, createAnimatedValue, effect, red
 import type { ScrollRef } from "nsh";
 import * as Calendar from "../../mail/calendar/calendar";
 import { WEEKDAYS } from "../../mail/calendar/format";
-import { CLASS, Icon, LINE, cx, TEXT, sizedBox, TYPE, scaled } from "../../ui";
+import { buttonRadius, CLASS, Icon, LINE, cx, TEXT, sizedBox, TYPE, scaled } from "../../ui";
 import { eventLabel, eventTitle, eventTone, isAllDay, rangeLabel, zoneSuffix } from "./parts";
 import { controller, eventKey, view } from "./service";
-import { localeHourCycle } from "./time";
+import { hourLabel, localeHourCycle } from "./time";
 import type { CalendarEvent } from "./controller";
 import type { SpanSegment } from "../../mail/calendar/types";
 
@@ -25,7 +25,8 @@ function previewEvent(startMs: number, endMs: number): CalendarEvent {
 }
 
 
-const RAIL = () => scaled(56);
+/** The hour rail: a 12-hour clock's "10 AM" and the time now ("10:45 PM") each take one line in it. */
+const RAIL = () => scaled(localeHourCycle() === "h12" ? 64 : 56);
 /** The timeline's scrollbar floats over its right edge: the header, the
  * all-day row and the day columns all end this far before it, so the three
  * share their column spines and no event runs under the bar. */
@@ -285,7 +286,7 @@ export function TimeGrid() {
               <View class="flex-1 flex-row items-center justify-center gap-1.5 border-l border-border"
                 accessibilityLabel={WEEKDAYS[new Date(day().startMs).getDay()] + " " + day().day + (today() ? ", today" : "")}>
                 <Text class={TEXT.caption}>{weekday(day())}</Text>
-                <View class={cx(sizedBox("min-w-[22px]", "min-w", 22), sizedBox("h-[20px]", "h", 20), "px-1 items-center justify-center rounded-(--radius)",
+                <View class={cx(sizedBox("min-w-[22px]", "min-w", 22), sizedBox("h-[20px]", "h", 20), "px-1 items-center justify-center", buttonRadius(),
                   today() ? "bg-primary" : "")}>
                   <Text class={cx(TYPE.md, TEXT.mono, today() ? "text-primary-foreground font-semibold" : "text-foreground")}>
                     {String(day().day)}
@@ -363,17 +364,17 @@ export function TimeGrid() {
                   // edge: it sits just inside it instead, so the first hour
                   // in view is named too.
                   && hour() * hourHeight() >= scrolledTo() - 1}>
-                  <Text class={cx(TEXT.caption, TEXT.mono, "absolute right-2")}
+                  <Text class={cx(TEXT.caption, TEXT.mono, "absolute right-2 whitespace-nowrap")}
                     style={{ top: Math.max(hour() * hourHeight() - scaled(7), scrolledTo()) }}>
-                    {Calendar.timeLabel(new Date(2000, 0, 1, hour()).getTime(), localeHourCycle())}
+                    {hourLabel(hour(), localeHourCycle())}
                   </Text>
                 </If>
               )}
             </Each>
             <If when={nowRail() >= 0}>
-              <View class={cx("absolute right-1 px-1 justify-center rounded-(--radius) bg-danger", sizedBox("h-[16px]", "h", 16))}
+              <View class={cx("absolute right-1 px-1 justify-center bg-danger", buttonRadius(), sizedBox("h-[16px]", "h", 16))}
                 style={{ top: nowRail() - 8 }}>
-                <Text class={cx(TYPE.xs, "font-semibold text-primary-foreground tabular-nums")}>
+                <Text class={cx(TYPE.xs, "font-semibold text-primary-foreground tabular-nums whitespace-nowrap")}>
                   {Calendar.timeLabel(controller.nowMs(), localeHourCycle())}
                 </Text>
               </View>

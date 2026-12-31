@@ -9,7 +9,8 @@ import { initialOf } from "./InitialAvatar";
 import { splitEntries } from "./ChipInput";
 import { isResetPress } from "./SplitPane";
 import { cx } from "./tokens";
-import { iconKeyFor } from "./Icon";
+import { HUES, hueOf } from "./hue";
+import { iconKeyFor, icons, washedGlyph } from "./Icon";
 import { quickActionsA11y } from "./Row";
 import { BASE_SIZE, DEFAULT_BASE_SIZE, parseOmarchyFont } from "./font";
 import { APPLE_DARK, APPLE_LIGHT, completeOmarchy, INK, MONO_FALLBACK, OMARCHY_FALLBACK, ownTheme, PAPER, ROLES } from "./theme";
@@ -230,6 +231,47 @@ test("Apple's palettes hold every role and their text is legible", () => {
         if (ratio < 4.5) throw new Error(`${text} on ${page}: ${ratio.toFixed(2)}`);
       }
     }
+  }
+});
+
+test("a hue is one color for a name, readable on every page, and slate is nobody's", () => {
+  expect(hueOf("Ann@Example.com ")).toBe(hueOf("ann@example.com"));
+  const seen = new Set(Array.from({ length: 200 }, (_, i) => hueOf(`person-${i}@example.com`)));
+  expect(seen.size).toBe(HUES.length - 1);
+  expect(seen.has("slate")).toBe(false);
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((at) => {
+      const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  for (const palette of [APPLE_LIGHT, APPLE_DARK]) {
+    for (const hue of HUES) {
+      for (const page of ["background", "muted", "selection"]) {
+        const [hi, lo] = [luminance(palette[`hue-${hue}`]!), luminance(palette[page]!)].sort((x, y) => y - x);
+        // A glyph beside its name needs 3 to 1.
+        const ratio = (hi! + 0.05) / (lo! + 0.05);
+        if (ratio < 3) throw new Error(`${hue} on ${page}: ${ratio.toFixed(2)}`);
+      }
+      // An avatar's letter is text on a wash of its own color (HUE_WASH) over the page.
+      const wash = palette === APPLE_LIGHT ? 0.12 : 0.2;
+      const channel = (hex: string, at: number) => Number.parseInt(hex.slice(at, at + 2), 16);
+      const ink = palette[`hue-${hue}`]!;
+      const ground = "#" + [1, 3, 5].map((at) =>
+        Math.round(channel(ink, at) * wash + channel(palette.background!, at) * (1 - wash)).toString(16).padStart(2, "0")).join("");
+      const [hi, lo] = [luminance(ink), luminance(ground)].sort((x, y) => y - x);
+      const letter = (hi! + 0.05) / (lo! + 0.05);
+      if (letter < 4.5) throw new Error(`${hue} letter: ${letter.toFixed(2)}`);
+    }
+  }
+});
+
+test("every glyph has a washed form: a filled shape under a finer line", () => {
+  for (const [name, svg] of Object.entries(icons)) {
+    if (name === "starFilled") continue;
+    const washed = washedGlyph(svg);
+    if (!washed.includes("fill-opacity='0.2'") || !washed.includes("stroke-width='1.75'")) throw new Error(name);
   }
 });
 

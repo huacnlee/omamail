@@ -1,13 +1,16 @@
 // A mailbox's or a person's mark: their picture when there is one, else
 // the first letter of their name (or address), else an icon. This is the
 // round mark of the account switcher and the contacts picker; nsh-omarchy's
-// square `Avatar` stays for pictures of people elsewhere.
+// square `Avatar` stays for pictures of people elsewhere. In Apple's look it is a
+// circle in the person's own hue, the same one wherever they appear.
 //
 // An icon stands for a row that is nobody's address (the unified inbox): an
 // initial taken from one of its mailboxes would claim it belonged to that one.
 import { Text, View } from "nsh";
 import { Avatar as BaseAvatar } from "nsh/base";
+import { HUE_TEXT, HUE_WASH, hueOf } from "./hue";
 import { Icon, type IconKey } from "./Icon";
+import { appleLook } from "./theme";
 import { cx, FILL, RADIUS, TYPE, sizedBox } from "./tokens";
 
 /** The letter an avatar shows: the name's first, else the address's, else "+". */
@@ -47,6 +50,8 @@ export interface InitialAvatarProps {
   icon?: IconKey;
   /** `small` 18pt, `medium` 22pt (default, the switcher's), `large` 32pt. */
   size?: AvatarSize;
+  /** It lies on a selected row: the page's color alone, as a wash would sink into the fill. */
+  onFill?: boolean;
   /** Hidden from screen readers: the name is beside it. */
   decorative?: boolean;
   testID?: string;
@@ -54,6 +59,11 @@ export interface InitialAvatarProps {
 
 export function InitialAvatar(props: InitialAvatarProps) {
   const size = () => props.size ?? "medium";
+  // Of the address first, so a person keeps their color whatever name a message gives them.
+  const hue = () => (props.icon ? "blue" : hueOf(String(props.email || props.name || "")));
+  const corners = () => (appleLook() ? "rounded-full" : RADIUS);
+  // The wash lies on the page's color, so a selected row leaves the letter as legible.
+  const ink = () => (appleLook() ? HUE_TEXT[hue()] : "text-foreground");
   const label = () => (props.decorative ? "" : String(props.name || props.email || ""));
   return (
     <BaseAvatar
@@ -61,15 +71,15 @@ export function InitialAvatar(props: InitialAvatarProps) {
       src={props.src ?? null}
       name={props.name || props.email || null}
       accessibilityLabel={label()}
-      class={cx(RADIUS, "overflow-hidden", BOX[size()])}
+      class={cx(corners(), "overflow-hidden", appleLook() ? "bg-background" : "", BOX[size()])}
       imageClass="size-full transition-opacity duration-[180ms] motion-reduce:transition-none"
-      fallbackClass={cx("size-full items-center justify-center border border-border", FILL.raised, RADIUS)}
+      fallbackClass={cx("size-full items-center justify-center", appleLook() ? (props.onFill ? "" : HUE_WASH[hue()]) : cx("border border-border", FILL.raised), corners())}
       fallback={
         <View class="size-full items-center justify-center">
           {props.icon ? (
-            <Icon name={props.icon} size={GLYPH[size()]} class="text-foreground" />
+            <Icon name={props.icon} size={GLYPH[size()]} class={ink()} />
           ) : (
-            <Text class={cx("font-bold text-foreground leading-none", LETTER[size()])}>
+            <Text class={cx("font-bold leading-none", ink(), LETTER[size()])}>
               {initialOf(props.name, props.email)}
             </Text>
           )}

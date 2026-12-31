@@ -5,28 +5,60 @@
 import { signal, Text, View, type JSX, type ViewRef } from "nsh";
 import { ControlFill, PopupAlign } from "./Field";
 import { scaled } from "./font";
-import { Icon } from "./Icon";
+import type { Hue } from "./hue";
+import { Icon, type IconKey } from "./Icon";
 import { CLASS } from "./motion";
 import { SectionHeading } from "./Section";
-import { cx, FILL, HEIGHT, LINE, RADIUS, TEXT, sizedBox } from "./tokens";
+import { appleLook } from "./theme";
+import { cx, FILL, HEIGHT, LINE, RADIUS, TEXT, TYPE, sizedBox } from "./tokens";
 
 export interface SettingSectionProps {
   /** Its heading. */
   title: string;
+  /** The section's glyph and its color, beside the heading in Apple's look only. */
+  icon?: IconKey;
+  hue?: Hue;
+  /** What the section is about, under its heading and outside its card. */
+  hint?: string;
   /** The section's view, to scroll it into view (`reveal()`). */
   viewRef?: (ref: ViewRef) => void;
   children?: JSX.Element;
   testID?: string;
 }
 
-/** A section of settings: a heading over its rows. */
+/**
+ * A section of settings: a heading over its rows. In Apple's look the heading has
+ * the section's glyph and the rows lie on one rounded card.
+ */
 export function SettingSection(props: SettingSectionProps) {
   return (
     <View testID={props.testID} ref={(ref: ViewRef) => props.viewRef?.(ref)} class={cx("gap-1 pt-6")}>
-      <SectionHeading label={props.title} inset="flush" />
-      <View>{props.children}</View>
+      <If when={appleLook()} else={<SectionHeading label={props.title} inset="flush" />}>
+        <View class="flex-row items-center gap-2 px-1 pb-1.5">
+          <If when={props.icon}>
+            <Icon name={props.icon!} hue={props.hue} size={18} />
+          </If>
+          <Text role="header" class={cx(TYPE.body, "flex-1 line-clamp-1 font-semibold text-bright")}>{props.title}</Text>
+        </View>
+      </If>
+      <View>
+        <If when={props.hint}>
+          <View class={appleLook() ? "px-1 pb-2" : ""}><Hint text={props.hint!} /></View>
+        </If>
+        {/* One place for the rows in both looks: the Theme setting is itself a row, and
+            rows made again would drop its focus and what is typed in a field. */}
+        <View class={appleLook() ? "overflow-hidden rounded-[14px] bg-surface px-4" : ""}>
+          {/* The last row's line falls past the card's end, which clips it. */}
+          <View class={appleLook() ? "-mb-px" : ""}>{props.children}</View>
+        </View>
+      </View>
     </View>
   );
+}
+
+/** Room above and below what is no `SettingRow` (a form, a button), which keeps it off the card's edges in Apple's look. */
+export function settingBlock(): string {
+  return appleLook() ? "py-3" : "";
 }
 
 export interface SettingRowProps {

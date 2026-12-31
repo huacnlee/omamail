@@ -6,7 +6,7 @@
 // ReaderNotice.qml, ReaderBlankSlate.qml, ReaderSkeleton.qml).
 import { cleanup, computed, effect, platform, reduceMotion, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
 import {
-  ACTION_BAR_HEIGHT, ActionBar, appleLook, floatingBarRoom, toolbarFloats, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, Button, Tooltip, confirmAction, EmptyPane, Icon, Kbd,
+  ACTION_BAR_HEIGHT, ActionBar, appleLook, floatingBarRoom, toolbarFloats, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, Button, Tooltip, confirmAction, EmptyPane, Icon, Kbd, keyCaps,
   MenuButton, MenuItem, MenuLabel, MenuSeparator,
   NoticeStack, ReaderSkeleton, SegmentedControl, ToolButton, TEXT, LINE, RADIUS, cx, scaled, sizedBox, uiScale,
   type NoticeItem, type SegmentOption,
@@ -247,13 +247,18 @@ function BlankSlate() {
         title={title()}
         description={blankSubtitle({ loading: listStore.loading(), count: count(), searching: searching() })}
         icon={searching() ? "search" : "mail"}
+        hue={searching() ? "slate" : "blue"}
       />
       <If when={!empty()}>
         <View class="gap-1.5" accessibilityLabel="Keyboard shortcuts">
           <Each of={legend()} key={(row) => row.key}>
             {(row) => (
               <View class="flex-row items-center gap-3">
-                <View class={cx(sizedBox("w-24", "w", 96), "items-end")}><Kbd keys={row().key} /></View>
+                <View class={cx(sizedBox("w-24", "w", 96), "items-end")}>
+                  <If when={appleLook()} else={<Kbd keys={row().key} />}>
+                    <View class="flex-row gap-1"><Each of={keyCaps(row().key.replace(" or ", ", "))} key="index">{(cap) => <Kbd keys={cap()} />}</Each></View>
+                  </If>
+                </View>
                 <Text class={TEXT.caption}>{row().action}</Text>
               </View>
             )}

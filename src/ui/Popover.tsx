@@ -65,8 +65,8 @@ export function Popover(props: PopoverProps) {
         // border), so the popup draws no border or padding of its own.
         // Untitled, it is Liquid Glass where the look has it (Glass.tsx).
         props.title ? "" : cx(props.padded === false ? "" : "p-3", "gap-2", surfaceClass(LINE.border)),
-        props.title ? "bg-popover" : surfaceClass("bg-popover"),
-        "shadow-md",
+        props.title ? (appleLook() ? "" : "bg-popover") : surfaceClass("bg-popover"),
+        props.title && appleLook() ? "" : "shadow-md",
         // The corners of the frame it holds.
         props.title && appleLook() ? "rounded-[14px]" : RADIUS,
         TEXT.body,

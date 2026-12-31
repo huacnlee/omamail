@@ -124,7 +124,7 @@ function ComposerForm() {
       </View>
 
       {/* When: the dates, the times and how it repeats. */}
-      <Titled title="When" bodyClass="gap-3 px-3 pt-4 pb-3">
+      <Titled title="When" icon="clock" hue="blue" bodyClass="gap-3 px-3 pt-4 pb-3">
       <Checkbox label="All day" checked={allDay()} onChange={(e) => composer.allDay.set(e.checked)} />
 
       <Field label="Starts">
@@ -200,7 +200,7 @@ function ComposerForm() {
       </Titled>
 
       {/* Details: where, who and what. */}
-      <Titled title="Details" bodyClass="gap-3 px-3 pt-4 pb-3">
+      <Titled title="Details" icon="edit" hue="orange" bodyClass="gap-3 px-3 pt-4 pb-3">
       <Field label="Location or meeting link">
         <Input testID="event-location-field" placeholder="Room, address or link" autoCorrect={false} value={composer.location.get()}
           onChange={(e) => { others(); composer.location.set(e.value); }} />
@@ -241,7 +241,7 @@ function ComposerForm() {
       </Titled>
 
       <If when={composer.googleWrites()}>
-        <Titled title="Options" bodyClass="gap-3 px-3 pt-4 pb-3">
+        <Titled title="Options" icon="settings" hue="slate" bodyClass="gap-3 px-3 pt-4 pb-3">
         <View class="flex-row">
           <ToolButton label="More options..." icon={composer.advancedOptionsOpen.get() ? "chevronUp" : "chevronDown"}
             selected={composer.advancedOptionsOpen.get()}

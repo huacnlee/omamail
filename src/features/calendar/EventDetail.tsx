@@ -132,7 +132,7 @@ export function EventDetail() {
         <ReminderPanel eventKey={eventKey(event())} inDetail />
 
         <If when={meetingLink() !== ""}>
-          <Titled title="Meeting link" bodyClass="gap-2 px-3 pt-4 pb-3">
+          <Titled title="Meeting link" icon="video" hue="mint" bodyClass="gap-2 px-3 pt-4 pb-3">
             <View class="flex-row items-center gap-1">
               <Text class={cx(TEXT.body, "flex-1 line-clamp-2")}>{meetingLink()}</Text>
               <ToolButton label={copied() ? "Copied" : "Copy meeting link"} icon={copied() ? "check" : "copy"} iconOnly
@@ -160,7 +160,7 @@ export function EventDetail() {
         </If>
 
         <If when={attendees().length > 0}>
-          <Titled title={"Guests · " + attendees().length} bodyClass="pt-3 pb-1">
+          <Titled icon="people" hue="lime" title={"Guests · " + attendees().length} bodyClass="pt-3 pb-1">
             <Each of={attendees()} key="index">
               {(guest) => (
                 <View class="flex-row gap-2 px-3 py-1.5">

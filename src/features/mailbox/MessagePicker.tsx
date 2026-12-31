@@ -13,8 +13,9 @@ import { batch, effect, signal, untracked, Text } from "nsh";
 import { app } from "../../app/store";
 import { labelIdOfMailbox, movableLabels } from "../../mail/labels";
 import { capabilities, labelsAreFolders } from "../../mail/mailboxes";
-import { cx, Dialog, FinderPanel, Input, PickerRow, ScrollBox, TEXT, type InputRef } from "../../ui";
+import { appleLook, cx, Dialog, FinderPanel, Input, PickerRow, ScrollBox, TEXT, type InputRef } from "../../ui";
 import { PickerKeys } from "./LabelMenu";
+import { labelHue } from "./hues";
 import { labelPick, movePick, type MessagePickRequest } from "./popups";
 import { mailboxStore } from "./store";
 
@@ -124,8 +125,8 @@ function PickerDialog(props: {
         if (!e.open) props.onClose();
       }}
     >
-      <PickerKeys active={() => props.request !== null} onEscape={props.onClose} class="gap-5" count={() => matches().length} cursor={cursor} onStep={() => field?.focus()} onChoose={() => choose(cursor())}>
-        <FinderPanel title="Filter" bodyClass="p-2">
+      <PickerKeys active={() => props.request !== null} onEscape={props.onClose} class={appleLook() ? "gap-3" : "gap-5"} count={() => matches().length} cursor={cursor} onStep={() => field?.focus()} onChoose={() => choose(cursor())}>
+        <FinderPanel title="Filter" bodyClass={appleLook() ? "px-1 py-0.5" : "p-2"}>
           <Input
             variant="plain"
             testID={`${props.testID}-field`}
@@ -148,8 +149,7 @@ function PickerDialog(props: {
           testID={`${props.testID}-results`}
           title={folders() ? "Folders and labels" : "Labels"}
           count={`${matches().length} / ${total()}`}
-         
-          bodyClass="p-1"
+          bodyClass={appleLook() ? "" : "p-1"}
         >
           <ScrollBox maxHeight={280} class="gap-0.5">
             <Each of={matches()} key="index">
@@ -158,6 +158,7 @@ function PickerDialog(props: {
                   testID={`${props.testID}-row-${index()}`}
                   label={String(label().leaf || label().name || "")}
                   icon={label().id.toLowerCase() === "inbox" ? "inbox" : folders() ? "folder" : "label"}
+                  hue={label().id.toLowerCase() === "inbox" ? "blue" : labelHue(String(label().name || ""))}
                   depth={label().depth}
                   cursor={cursor() === index()}
                   onFocus={() => cursor.set(index())}

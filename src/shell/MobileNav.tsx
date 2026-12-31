@@ -14,7 +14,7 @@
 // least a 44pt touch target: the 44pt bars, and the ui layer's touch hit slop.
 import { Animated, batch, cleanup, Easing, effect, PanResponder, reduceMotion, signal, Text, untracked, View, type AnimatedValue } from "nsh";
 import { app } from "../app/store";
-import { accountDetail, chosenName, mailboxStore, labelIdOfMailbox, switcherOpen, UNIFIED_LABEL } from "../features/mailbox";
+import { accountDetail, chosenName, labelHue, mailboxHue, mailboxStore, labelIdOfMailbox, switcherOpen, UNIFIED_LABEL } from "../features/mailbox";
 import { chooseMailbox } from "../app/bootstrap";
 import { listStore } from "../features/list";
 import { actionName } from "../mail/listModel";
@@ -284,6 +284,7 @@ function MailboxMenu(props: { title: string }) {
             testID={"mailbox-" + box().key}
             label={box().label}
             glyph={(box().icon in icons ? box().icon : "folder") as IconKey}
+            hue={mailboxHue(box().key)}
             trailing={box().key === "unread" && unread() > 0 ? badgeText(unread()) : null}
             checked={atMailbox(box().key)}
             closeOnSelect
@@ -304,6 +305,7 @@ function MailboxMenu(props: { title: string }) {
           testID="mailbox-calendar"
           label="Calendar"
           glyph="calendar"
+          hue="rose"
           checked={app.calendarVisible()}
           closeOnSelect
           onSelect={() => app.openPage("calendar")}
@@ -317,6 +319,7 @@ function MailboxMenu(props: { title: string }) {
                 testID={"label-" + label().id}
                 label={labelName(label())}
                 glyph="label"
+                hue={labelHue(labelName(label()))}
                 trailing={(label().unread ?? 0) > 0 ? badgeText(label().unread ?? 0) : null}
                 checked={currentLabel() === label().id}
                 closeOnSelect

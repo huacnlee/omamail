@@ -2,6 +2,8 @@
 // (ListSkeleton.qml, ReaderSkeleton.qml). A word like "Opening..." says
 // nothing the click did not already say.
 import { View, type JSX } from "nsh";
+import { scaled } from "./font";
+import { appleLook } from "./theme";
 import { cx, FILL, RADIUS, sizedBox } from "./tokens";
 
 export interface SkeletonBarProps {
@@ -60,10 +62,16 @@ export function ListSkeleton(props: ListSkeletonProps) {
       <View class={cx(sizedBox("pb-2", "pb", 8))}>
         <Each of={widths()} key="index">
           {(w) => (
-            <View class={cx(sizedBox("h-[80px]", "h", 80), "justify-center gap-[5px]", sizedBox("px-4", "px", 16))}>
-              <SkeletonBar width={w()} height={9} />
-              <SkeletonBar width={Math.max(0.28, w() - 0.34)} height={8} />
-              <SkeletonBar width={Math.min(0.72, w() + 0.08)} height={7} />
+            <View class={cx(sizedBox("h-[80px]", "h", 80), "flex-row items-center", sizedBox("px-4", "px", 16))}>
+              {/* The sender's avatar, as ListRow draws it in Apple's look. */}
+              <If when={appleLook()}>
+                <View class={cx("shrink-0 rounded-full", FILL.ghost)} style={{ width: scaled(32), height: scaled(32), marginRight: scaled(10) }} />
+              </If>
+              <View class="flex-1 min-w-0 gap-[5px]">
+                <SkeletonBar width={w()} height={9} />
+                <SkeletonBar width={Math.max(0.28, w() - 0.34)} height={8} />
+                <SkeletonBar width={Math.min(0.72, w() + 0.08)} height={7} />
+              </View>
             </View>
           )}
         </Each>

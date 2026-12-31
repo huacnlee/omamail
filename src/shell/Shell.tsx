@@ -115,8 +115,8 @@ export function Shell(props: ShellProps) {
   // it, also while a page opened over the draft is what shows.
   const phoneBar = () => phone() && !app.composing();
 
-  // The list and the open message run to the screen's bottom edge under the floating toolbar.
-  const underToolbar = () => phone() && toolbarFloats() && (body() === "list" || body() === "reader");
+  // The list, the open message and Settings run to the screen's bottom edge under the floating toolbar.
+  const underToolbar = () => phone() && toolbarFloats() && (body() === "list" || body() === "reader" || (body() === "page" && app.navPage().kind === "settings"));
 
   // The phone's screens slide as a navigation stack does: a pushed screen
   // (the reader, Settings) comes in from the trailing edge, and going back

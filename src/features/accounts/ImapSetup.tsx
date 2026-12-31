@@ -6,7 +6,7 @@ import { cleanup, effect, signal, Text, untracked, View } from "nsh";
 import * as Accounts from "../../mail/accounts";
 import * as Aliases from "../../mail/aliases";
 import * as Imap from "../../mail/providers/imap";
-import { Button, cx, Disclosure, RADIUS, TEXT, toast } from "../../ui";
+import { appleLook, cardClass, Button, cx, Disclosure, RADIUS, TEXT, toast } from "../../ui";
 import type { SetupContext } from "./context";
 import { Abort, credentialPresent, deleteCredential, imapSignIn, openExternal } from "./flows";
 import { AccountFooter, ErrorLine, Hero, NameField, Note, TextField } from "./parts";
@@ -173,7 +173,7 @@ export function ImapSetup(props: { context: SetupContext }) {
           }}
         />
         <If when={suggestion().note !== ""}>
-          <View class={cx("gap-2 p-3 border border-border bg-inset", RADIUS)}>
+          <View class={cx("gap-2 p-3", appleLook() ? cardClass() : cx("border border-border bg-inset", RADIUS))}>
             <Text class={cx(TEXT.caption, "leading-relaxed")}>{suggestion().note}</Text>
             <If when={suggestion().guideUrl !== ""}>
               <View class="flex-row">

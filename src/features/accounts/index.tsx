@@ -15,7 +15,7 @@ import * as Accounts from "../../mail/accounts";
 import * as AccountCache from "../../mail/accounts-cache";
 import { accountsStore } from "../../mail/accounts-store";
 import * as Registry from "../../mail/providers/registry";
-import { Button, confirm, cx, PickerRow, RADIUS, TEXT } from "../../ui";
+import { cardClass, Button, confirm, cx, PickerRow, TEXT } from "../../ui";
 import { invalidateServerIdentities } from "../compose/store";
 import { settings } from "../settings/store";
 import type { SetupContext } from "./context";
@@ -72,7 +72,7 @@ function ProviderPicker(props: { titled?: boolean }) {
         </If>
         <Text class={TEXT.caption}>Which kind?</Text>
       </View>
-      <View class={cx("border border-border bg-surface p-1 gap-0.5", RADIUS)}>
+      <View class={cx("p-1 gap-0.5", cardClass())}>
         <Each of={Registry.PROVIDERS} key={(p) => p.id}>
           {(provider) => <ProviderRow provider={provider()} onChoose={() => choose(provider().id)} />}
         </Each>

@@ -12,7 +12,7 @@ import * as Invitations from "../../mail/calendar/invitations";
 import * as Sources from "../../mail/calendar/sources";
 import type { AccountSummary, CalendarSource } from "../../mail/calendar/types";
 import {
-  Button, Checkbox, CLASS, Switch, Hint, Input, LINE, NumberInput, Select, SettingRow, SettingSection, TEXT, cx, scaled,
+  Button, Checkbox, CLASS, Switch, Hint, Input, LINE, NumberInput, Select, SettingRow, SettingSection, settingBlock, TEXT, cx, scaled,
 } from "../../ui";
 import { accountSummaries, BACKEND } from "./controller";
 import { toneFor, slots } from "./palette";
@@ -285,11 +285,10 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
 
   return (
     <View testID="calendar-settings" class="gap-6">
-      <SettingSection title="Calendars">
-        <Hint text="Choose which calendars appear and their colors. New events and reminders are set below." />
-
+      <SettingSection title="Calendars" icon="calendar" hue="rose"
+        hint="Choose which calendars appear and their colors. New events and reminders are set below.">
         <If when={discoverable().length === 0}>
-          <View class="items-start gap-2">
+          <View class={cx("items-start gap-2", settingBlock())}>
             <Hint text={BACKEND.canDiscover ? "Add a Google, Microsoft or iCloud mailbox to connect its calendars."
               : "Update the mail backend to connect account calendars."} />
             <Button label="Add an account..." onPress={() => app.openPage("setup")} />
@@ -324,7 +323,7 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
         </Each>
 
         <If when={setupError() !== ""}>
-          <View testID="calendar-setup-recovery" class="gap-2">
+          <View testID="calendar-setup-recovery" class={cx("gap-2", settingBlock())}>
             <Hint tone="danger" text={accountLabel({ accountId: setupAccount() }) + ": " + setupError()} />
             <If when={discoverable().some((account) => account.id === setupAccount() && account.calendarProvider === "google")}>
               <Hint text="For Google, enable the Google Calendar API in the same Cloud project as your Gmail client. If access was refused, sign in again and allow calendar access. Your saved calendar choices are kept." />
@@ -338,7 +337,7 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
         </If>
 
         <If when={controller.discoveryChoices() !== null}>
-          <View testID="calendar-discovery-choices" class="gap-2">
+          <View testID="calendar-discovery-choices" class={cx("gap-2", settingBlock())}>
             <Text class={TEXT.body}>Choose calendars to show</Text>
             <Hint text="Start with your Google selection. You can change visibility and reminders independently below. Your primary writable calendar is selected for new events by default." />
             <Each of={discoveryChoices()} key={(source) => String(source.id)}>
@@ -373,7 +372,7 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
           </View>
         </If>
         <If when={adding()}>
-          <View testID="calendar-caldav-form" class="gap-1.5">
+          <View testID="calendar-caldav-form" class={cx("gap-1.5", settingBlock())}>
             <Input placeholder="Calendar name" autoCorrect={false} accessibilityLabel="Calendar name" value={draft.name()} onChange={(e) => draft.name.set(e.value)} />
             <Input placeholder="CalDAV URL" autoCorrect={false} accessibilityLabel="CalDAV URL" value={draft.url()} onChange={(e) => draft.url.set(e.value)} />
             <Input placeholder="Username" autoCorrect={false} accessibilityLabel="Username" value={draft.username()} onChange={(e) => draft.username.set(e.value)} />
@@ -388,7 +387,9 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
         </If>
 
         <If when={result().text !== ""}>
-          <Hint testID="calendar-settings-result" tone={result().ok ? "default" : "danger"} text={result().text} />
+          <View class={settingBlock()}>
+            <Hint testID="calendar-settings-result" tone={result().ok ? "default" : "danger"} text={result().text} />
+          </View>
         </If>
 
         <SettingRow compact testID="calendar-unified-view-row" title="Unified calendar view"
@@ -398,14 +399,14 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
         </SettingRow>
 
         <If when={setupComplete()}>
-          <View class="items-start">
+          <View class={cx("items-start", settingBlock())}>
             <Button variant="primary" label="Open calendar" onPress={() => app.openPage("calendar")} />
           </View>
         </If>
       </SettingSection>
 
       <If when={defaultChoices().length > 0}>
-        <SettingSection title="New events">
+        <SettingSection title="New events" icon="addEvent" hue="orange">
           <Each of={defaultChoices()} key={(group) => group.id}>
             {(group) => (
               <SettingRow title="Default calendar" description={group().accountLabel}>
@@ -426,8 +427,8 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
       </If>
 
       <If when={mailOnly().length > 0}>
-        <SettingSection testID="invitation-calendar-settings" title="Accepted invitations">
-          <Hint text="Save Yes and Maybe replies from a mail-only mailbox to Google Calendar. Replies still use the invited address." />
+        <SettingSection testID="invitation-calendar-settings" title="Accepted invitations" icon="mail" hue="blue"
+        hint="Save Yes and Maybe replies from a mail-only mailbox to Google Calendar. Replies still use the invited address.">
           <Each of={mailOnly()} key={(account) => String(account.id)}>
             {(account) => {
               const target = () => Invitations.destination(calendarSettings.value(), String(account().id));
@@ -457,7 +458,7 @@ export function CalendarSettings(props: CalendarSettingsProps = {}) {
       </If>
 
       <If when={BACKEND.canGoogle && reminderSources().length > 0}>
-        <SettingSection title="Reminders">
+        <SettingSection title="Reminders" icon="bell" hue="amber">
           <SettingRow compact testID="calendar-reminders-enabled-row" title="Desktop reminders"
             description="Shown while Omamail is running, even with its window closed. Google calendars only.">
             <Switch testID="calendar-reminders-enabled" label="" accessibilityLabel="Desktop reminders"

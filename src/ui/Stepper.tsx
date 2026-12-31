@@ -8,7 +8,8 @@
 import { Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Icon } from "./Icon";
-import { cx, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
+import { appleLook } from "./theme";
+import { cx, FILL, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
 
 export interface StepperProps {
   /** What is stepped, for screen readers ("Font size"). */
@@ -33,7 +34,7 @@ function StepButton(props: { dir: -1 | 1; name: string; disabled: boolean; onSte
         "items-center justify-center h-full text-foreground",
         sizedBox("w-[28px]", "w", 28),
         "transition-colors duration-[120ms] motion-reduce:transition-none",
-        "hover:bg-surface-raised active:bg-selection focus-visible:outline focus-visible:outline-primary",
+        FILL.hover, FILL.pressed, "focus-visible:outline focus-visible:outline-primary",
         "disabled:opacity-40",
       )}
     >
@@ -48,7 +49,7 @@ export function Stepper(props: StepperProps) {
     <View
       testID={props.testID}
       accessibilityLabel={props.name}
-      class={cx("flex-row self-start items-stretch bg-background overflow-hidden", LINE.border, RADIUS, sizedBox("h-[26px]", "h", 26))}
+      class={cx("flex-row self-start items-stretch overflow-hidden", appleLook() ? "rounded-full bg-foreground/8" : cx("bg-background", LINE.border, RADIUS), sizedBox("h-[26px]", "h", 26))}
     >
       <StepButton
         dir={-1}
@@ -59,7 +60,7 @@ export function Stepper(props: StepperProps) {
       />
       <View
         class={cx(
-          "items-center justify-center border-x border-border",
+          "items-center justify-center", appleLook() ? "" : "border-x border-border",
           sizedBox("min-w-[64px]", "min-w", 64),
           sizedBox("px-[8px]", "px", 8),
           props.disabled ? "opacity-50" : "",

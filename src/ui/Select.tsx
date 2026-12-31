@@ -145,6 +145,7 @@ export function Select(props: SelectProps) {
       }}
       trigger={
         <View
+          testID={props.testID ? `${props.testID}-trigger` : undefined}
           onLayout={(e) => triggerWidth.set(e.bounds.size.width)}
           class={cx(
             "flex-row items-center gap-2 px-3 min-w-[160px] border",
@@ -154,7 +155,7 @@ export function Select(props: SelectProps) {
             RADIUS,
             "transition-colors duration-[120ms] motion-reduce:transition-none",
             "active:bg-surface-raised",
-            props.invalid || props.plain ? "" : "focus-visible:border-primary aria-expanded:border-primary",
+            props.invalid ? "" : "focus-visible:border-primary aria-expanded:border-primary",
             props.plain ? "disabled:opacity-50" : "disabled:border-border disabled:opacity-50",
           )}
         >
