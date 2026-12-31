@@ -14,6 +14,9 @@ test("the chooser lists the specific protocols before the catch-all", () => {
     "JMAP · mail.example.org",
   );
   expect(Registry.mailboxes("imap", [], 6).map((box) => box.key)).toEqual([
+    "inbox", "unread", "starred", "drafts", "sent", "archive", "all", "spam", "trash",
+  ]);
+  expect(Registry.mailboxes("imap", ["archive"], 6).map((box) => box.key)).toEqual([
     "inbox", "unread", "starred", "drafts", "sent", "all", "spam", "trash",
   ]);
   expect(Registry.mailboxes("imap", ["spam"], 5).map((box) => box.key)).toContain("archive");

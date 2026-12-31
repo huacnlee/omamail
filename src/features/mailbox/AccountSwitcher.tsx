@@ -7,7 +7,7 @@ import { batch, effect, signal, untracked, Text, View, type JSX } from "nsh";
 import { chooseMailbox } from "../../app/bootstrap";
 import { app, type AccountRef } from "../../app/store";
 import { filterRows } from "../../mail/labels";
-import { cx, InitialAvatar, Input, PickerRow, Popover, Separator, TEXT } from "../../ui";
+import { cx, InitialAvatar, Input, PickerRow, Popover, Separator, TEXT, type InputRef } from "../../ui";
 import { PickerKeys } from "./LabelMenu";
 import { switcherOpen } from "./popups";
 
@@ -48,6 +48,7 @@ export interface AccountSwitcherProps {
 export function AccountSwitcher(props: AccountSwitcherProps) {
   const query = signal("");
   const cursor = signal(0);
+  let field: InputRef | null = null;
   const rows = (): Row[] => {
     const accounts = app.accounts();
     const out: Row[] = [];
@@ -96,13 +97,14 @@ export function AccountSwitcher(props: AccountSwitcherProps) {
       }}
     >
       <If when={switcherOpen()}>
-        <PickerKeys active={() => switcherOpen()} onEscape={close} class="gap-1" width={250} count={() => rows().length} cursor={cursor} onChoose={() => choose(cursor())}>
+        <PickerKeys active={() => switcherOpen()} onEscape={close} class="gap-1" width={250} count={() => rows().length} cursor={cursor} onStep={() => field?.focus()} onChoose={() => choose(cursor())}>
           <Input
             testID="account-switcher-field"
             value={query()}
             placeholder="Type a name or address"
             size="small"
             autoFocus
+            ref={(node: InputRef) => (field = node)}
             accessibilityLabel="Find a mailbox"
             autoCorrect={false}
             onChange={(e) => query.set(e.value)}
@@ -128,6 +130,7 @@ export function AccountSwitcher(props: AccountSwitcherProps) {
                 }
                 selected={row().kind === "unified" ? app.unified() : !app.unified() && row().account?.id === app.accountId()}
                 cursor={cursor() === index()}
+                onFocus={() => cursor.set(index())}
                 onPress={() => choose(index())}
               />
             )}

@@ -196,6 +196,7 @@ export function LabelMoveDialog() {
               icon={target().path === "" ? "inbox" : "label"}
               cursor={cursor() === index()}
               focusWithCursor
+              onFocus={() => cursor.set(index())}
               onPress={(clicks) => {
                 cursor.set(index());
                 if (clicks !== 1) choose(index());
@@ -223,6 +224,8 @@ export function PickerKeys(props: {
   onChoose: () => void;
   /** Escape: close the picker (the layer takes the key before the field and the escape layers). */
   onEscape: () => void;
+  /** The cursor moved: a picker with a field gives it the focus, or Return would take the row Tab had reached. */
+  onStep?: () => void;
   /** No text field: the bare letters j, k and o answer too. */
   letters?: boolean;
   class?: string;
@@ -232,10 +235,10 @@ export function PickerKeys(props: {
 }) {
   const step = (delta: number) => () => {
     const count = props.count();
-    if (count > 0) {
-      const current = props.cursor();
-      props.cursor.set(current < 0 ? (delta < 0 ? count - 1 : 0) : wrappedIndex(current, delta, count));
-    }
+    if (count === 0) return;
+    const current = props.cursor();
+    props.cursor.set(current < 0 ? (delta < 0 ? count - 1 : 0) : wrappedIndex(current, delta, count));
+    props.onStep?.();
   };
   effect(() => {
     if (!props.active()) return;

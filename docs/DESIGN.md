@@ -29,6 +29,22 @@ Borrow its materials and proportions; Omamail stays a mail client.
   - Elsewhere the default is System, using the paper/ink pair.
   - Every role exists in all palettes. An Omarchy palette missing a role falls back to the
     nearest semantic role, never to nothing.
+- **On macOS and iOS, System, Light and Dark draw Apple's look** ([below](#apples-look-on-macos-and-ios)); Omarchy stays a choice there and draws the flat look.
+
+### Apple's look on macOS and iOS
+
+`appleLook()` (`src/ui/theme.ts`) decides it: a Mac, an iPhone or an iPad whose Theme is not Omarchy. Linux, Windows and Android are unchanged. The look lives in the `ui` layer, so a feature draws the same components and tokens on every platform. Where this section and the rest of the guide disagree, this section wins for that look only.
+
+- **Palette**: the system's neutrals and blue (`APPLE_LIGHT`, `APPLE_DARK`). Every text role keeps a contrast of 4.5 or more on the page and on `muted`.
+- **Corners**: `--radius` is 7, buttons and segmented controls are capsules, a menu is 14 and a dialog 26.
+- **Liquid Glass is for what floats** (`src/ui/Glass.tsx`): menus, popovers, dialogs, notices, tooltips, and the capsules that hold a bar's buttons. The window, its panes, the lists and the message stay opaque.
+  - The surface's color is the glass's **tint** (`glassTintColor`), never a background over it: a fill turns the glass into a flat gray slab.
+  - The surface draws its own edge, a hairline and one soft shadow, because the material has none on a white page. In dark the light line is an inset.
+  - One layer only: a control on a glass surface is a wash of the text color, never glass itself.
+  - Before macOS 26 and iOS 26 the surface is a blur with a stronger fill.
+- **The open message's actions** float over the end of the message as one capsule. A phone's toolbar does the same over the list. The content under a floating bar ends with `floatingBarRoom()`, so its last line scrolls clear.
+- **States** are washes of the text color, so they read on glass and on a page. An open message's row keeps the `selection` fill.
+- **Titled panels** set their title inside, as a heading, rather than on the border.
 
 ### Type
 

@@ -30,7 +30,8 @@ import {
 import { scaled, uiScale } from "./font";
 import { FieldLabel } from "./Field";
 import { trackTextField, type CompositionEvent } from "./ime";
-import { cx, FILL, HEIGHT_PT, RING, SELECTED_TEXT } from "./tokens";
+import { appleLook } from "./theme";
+import { buttonRadius, cx, FILL, HEIGHT_PT, RING, SELECTED_TEXT } from "./tokens";
 import { TitleBandContext } from "./titleBand";
 
 type ControlSize = "small" | "medium" | "large";
@@ -65,6 +66,7 @@ function sizeOf(size: ControlSize | null | undefined): ControlSize {
  * confirms (`confirm`). Selected is the selection fill; focus a 1pt border.
  */
 function variantClass(variant: Variant, confirm: boolean): string {
+  if (appleLook()) return appleVariantClass(variant, confirm);
   switch (variant) {
     case "primary":
       return "bg-primary border-primary text-primary-foreground hover:bg-primary-hover hover:border-primary-hover active:bg-primary-hover focus-visible:border-foreground selected:bg-primary-hover";
@@ -80,6 +82,26 @@ function variantClass(variant: Variant, confirm: boolean): string {
 }
 
 /**
+ * The same variants in Apple's look: no borders but the keyboard's focus. The
+ * default is a quiet wash of the text color, which reads on glass and on a page.
+ */
+function appleVariantClass(variant: Variant, confirm: boolean): string {
+  const wash = "hover:bg-foreground/12 active:bg-foreground/18 focus-visible:border-primary selected:bg-foreground/14";
+  switch (variant) {
+    case "primary":
+      return "bg-primary border-transparent text-primary-foreground hover:bg-primary-hover active:bg-primary-hover focus-visible:border-foreground selected:bg-primary-hover";
+    case "danger":
+      return confirm
+        ? "bg-danger border-transparent text-primary-foreground hover:opacity-90 active:opacity-80 focus-visible:border-foreground"
+        : cx("bg-transparent border-transparent text-danger", wash);
+    case "ghost":
+      return cx("bg-transparent border-transparent text-foreground", wash);
+    default:
+      return cx("bg-foreground/7 border-transparent text-foreground", wash);
+  }
+}
+
+/**
  * nsh-omarchy's button is `self-start`, which beats a row's `items-center`
  * (a small button beside taller controls sat on their top edge). `self-auto`
  * leaves the cross axis to the parent; `w-fit` keeps the button hugging its
@@ -89,7 +111,7 @@ function hugClass(callerClass: string | undefined): string {
   return /(^|\s)(w-|flex-1|self-stretch|min-w-full|grow)/.test(callerClass ?? "") ? "self-auto" : "self-auto w-fit";
 }
 
-const BUTTON_BASE = "rounded-(--radius) transition-colors duration-[120ms] ease-out disabled:opacity-40 motion-reduce:transition-none";
+const BUTTON_BASE = "transition-colors duration-[120ms] ease-out disabled:opacity-40 motion-reduce:transition-none";
 
 type Props<C> = C extends (props: infer P) => unknown ? P : never;
 
@@ -104,6 +126,7 @@ export function Button(props: ButtonProps) {
     const s = sizeOf(rest.size);
     return cx(
       BUTTON_BASE,
+      buttonRadius(),
       hugClass(own.class),
       variantClass(rest.variant ?? "default", own.confirm === true),
       controlHeight(s),
@@ -119,7 +142,7 @@ export function IconButton(props: IconButtonProps) {
   const [own, rest] = split(props, ["class"]);
   const look = () => {
     const s = sizeOf(rest.size);
-    return cx(BUTTON_BASE, "self-auto", variantClass(rest.variant ?? "ghost", false), controlHeight(s), `w-[${Math.round(scaled(HEIGHT[s]))}px]`);
+    return cx(BUTTON_BASE, buttonRadius(), "self-auto", variantClass(rest.variant ?? "ghost", false), controlHeight(s), `w-[${Math.round(scaled(HEIGHT[s]))}px]`);
   };
   return <OmIconButton {...rest} class={cx(look(), own.class ?? "")} />;
 }
@@ -303,7 +326,7 @@ export function ListItem(props: ListItemProps) {
     cx(
       "rounded-none text-foreground",
       RING.rest,
-      rest.selected ? cx(FILL.selected, SELECTED_TEXT, "hover:bg-selection") : cx("bg-transparent", FILL.hover),
+      rest.selected ? cx(FILL.selected, SELECTED_TEXT, appleLook() ? "" : "hover:bg-selection") : cx("bg-transparent", FILL.hover),
       FILL.pressed,
       RING.focus,
       controlHeight("medium"),

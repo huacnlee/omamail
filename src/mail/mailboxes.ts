@@ -57,7 +57,9 @@ export const MAILBOXES: Record<string, readonly MailboxEntry[]> = {
     { key: "starred", label: "Flagged", icon: "star" },
     { key: "drafts", label: "Drafts", icon: "compose" },
     { key: "sent", label: "Sent", icon: "sent" },
-    { key: "archive", label: "Archive", icon: "archive", maximumApiVersion: 5, optional: true },
+    // Archive is the server's \Archive folder (omitted when absent via
+    // imapAbsentMailboxes); All mail searches across folders.
+    { key: "archive", label: "Archive", icon: "archive", optional: true },
     { key: "all", label: "All mail", icon: "archive", minimumApiVersion: 6, optional: true },
     { key: "spam", label: "Junk", icon: "spam", optional: true },
     { key: "trash", label: "Trash", icon: "trash", optional: true },

@@ -12,7 +12,8 @@ import { cx } from "./tokens";
 import { iconKeyFor } from "./Icon";
 import { quickActionsA11y } from "./Row";
 import { BASE_SIZE, DEFAULT_BASE_SIZE, parseOmarchyFont } from "./font";
-import { completeOmarchy, INK, MONO_FALLBACK, OMARCHY_FALLBACK, ownTheme, PAPER, ROLES } from "./theme";
+import { APPLE_DARK, APPLE_LIGHT, completeOmarchy, INK, MONO_FALLBACK, OMARCHY_FALLBACK, ownTheme, PAPER, ROLES } from "./theme";
+import { glassSurface, materialOf } from "./Glass";
 import themeFile from "../../theme.json";
 
 const GALLERY = "./GalleryApp.tsx";
@@ -175,6 +176,61 @@ test("the Theme setting draws ink, paper and Omarchy with every role", async () 
   await app.waitUntil(() => !["#0e1016", "#fafaf7"].some((c) => String(bg()).toLowerCase().startsWith(c)));
   await app.press("id:theme-dark");
   await app.waitUntil(() => String(bg()).toLowerCase().startsWith("#0e1016"));
+});
+
+test("a Mac draws Apple's look, and Omamail's flat one when the Theme is Omarchy", async () => {
+  const app = await open(GALLERY, { ...SIZE, platform: "macos" });
+  await app.waitFor("id:theme-light");
+  const style = (id: string) => app.viewStyle(`id:${id}`);
+  const bg = () => String(style("gallery")?.backgroundColor).toLowerCase();
+  await app.press("id:theme-light");
+  await app.waitUntil(() => bg().startsWith("#ffffff"));
+  await app.press("id:theme-dark");
+  await app.waitUntil(() => bg().startsWith("#1c1c1e"));
+  await app.press("id:theme-omarchy");
+  await app.waitUntil(() => !bg().startsWith("#1c1c1e"));
+  // Omarchy's palette, whole: no role is left at Apple's value or undrawn.
+  const border = () => String(style("swatch-border")?.backgroundColor).toLowerCase();
+  await app.waitUntil(() => !border().startsWith("#38383b") && String(style("swatch-divider")?.backgroundColor).toLowerCase() === border());
+  await app.press("id:theme-dark");
+  await app.waitUntil(() => bg().startsWith("#1c1c1e"));
+});
+
+test("a floating surface's color is the glass's tint, never a fill over the glass", () => {
+  expect(materialOf("macos", "26.1")).toBe("liquid");
+  expect(materialOf("macos", "15.5")).toBe("blur");
+  expect(materialOf("ios", "26.0")).toBe("liquid");
+  expect(materialOf("linux", "")).toBe("opaque");
+  const glass = glassSurface("#ffffff", "panel", "liquid");
+  expect(glass.glassEffect).toBe("regular");
+  expect(glass.backgroundColor).toBe("transparent");
+  expect(String(glass.glassTintColor).startsWith("#ffffff")).toBe(true);
+  // Where the system has no glass the surface has to be filled to be legible.
+  expect(glassSurface("#262629", "panel", "blur").glassEffect).toBe(undefined);
+  expect(glassSurface("#262629", "panel", "opaque").backgroundColor).toBe("#262629");
+});
+
+test("Apple's palettes hold every role and their text is legible", () => {
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((at) => {
+      const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+  };
+  for (const palette of [APPLE_LIGHT, APPLE_DARK]) {
+    for (const role of ROLES) expect(typeof palette[role]).toBe("string");
+    for (const text of ["foreground", "text-secondary", "text-faint", "primary", "danger", "warning", "success"]) {
+      for (const page of ["background", "muted"]) {
+        const ratio = contrast(palette[text]!, palette[page]!);
+        if (ratio < 4.5) throw new Error(`${text} on ${page}: ${ratio.toFixed(2)}`);
+      }
+    }
+  }
 });
 
 test("structural dividers are subtle on ink and paper and the border on Omarchy", async () => {
