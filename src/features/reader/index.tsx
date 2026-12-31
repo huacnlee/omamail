@@ -13,11 +13,10 @@ import {
 } from "../../ui";
 import { app } from "../../app/store";
 import { keyReport, registerCommand } from "../../keys/commands";
-import { openMovePicker } from "../mailbox";
+import { mailboxStore, openMovePicker } from "../mailbox";
 import * as Keys from "../../keys/keymap";
 import { listStore } from "../list/store";
 import { actionName } from "../../mail/listModel";
-import { mailboxes } from "../../mail/providers/registry";
 import * as Images from "../../mail/message/images";
 import { formatSize } from "../../mail/message/mime";
 import type { BodyMode } from "../../mail/message/html";
@@ -209,10 +208,9 @@ function Attachments(props: { onOpen: (attachment: Images.Attachment) => void })
 // ------------------------------------------------------------------ blank slate
 
 function mailboxLabel(): string {
-  const account = app.account() ?? app.accounts()[0];
   const key = app.mailbox() || "inbox";
   if (key.startsWith("label:")) return "Label";
-  const found = mailboxes(account?.provider ?? "gmail").find((box) => box.key === key);
+  const found = mailboxStore.mailboxes().find((box) => box.key === key);
   return found ? found.label : "Inbox";
 }
 

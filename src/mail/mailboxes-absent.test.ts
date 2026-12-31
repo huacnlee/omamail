@@ -1,6 +1,6 @@
 // Ports of test_jmap.js (resolveRole) and test_m365.js (absentMailboxes).
 import { expect, test } from "nsh/test";
-import { jmapAbsentMailboxes, m365AbsentMailboxes, m365Verified, resolveJmapRole } from "./mailboxes-absent";
+import { imapAbsentMailboxes, jmapAbsentMailboxes, m365AbsentMailboxes, m365Verified, resolveJmapRole } from "./mailboxes-absent";
 
 const boxes = [
   { id: "a", name: "Inbox", parentId: null, role: "inbox" },
@@ -54,4 +54,15 @@ test("M365 absent rows come from a verified check's roles", () => {
   expect(m365AbsentMailboxes({ ok: true, roles: {} })).toEqual(["archive", "spam", "trash"]);
   expect(m365AbsentMailboxes({ ok: true })).toBe(null);
   expect(m365AbsentMailboxes(null)).toBe(null);
+});
+
+test("IMAP omits Archive unless the server reports an Archive folder, and never omits All mail", () => {
+  // iCloud: Archive only -> both Archive and All mail show.
+  expect(imapAbsentMailboxes({ special: { "\\inbox": "INBOX", "\\archive": "Archive", "\\trash": "Deleted Messages" } })).toEqual([]);
+  // Gmail and Workspace: both All Mail and Archive -> both rows show.
+  expect(imapAbsentMailboxes({ special: { "\\all": "[Gmail]/All Mail", "\\archive": "Archive" } })).toEqual([]);
+  // Neither, blank, or before the folder list arrives -> Archive is absent.
+  expect(imapAbsentMailboxes({ special: { "\\inbox": "INBOX" } })).toEqual(["archive"]);
+  expect(imapAbsentMailboxes({ special: { "\\archive": "" } })).toEqual(["archive"]);
+  expect(imapAbsentMailboxes(null)).toEqual(["archive"]);
 });

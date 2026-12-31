@@ -211,6 +211,12 @@ export const app = {
       if (!app.calendarVisible()) setNav(Nav.resetTo(navSignal(), "list"));
     });
   },
+  /** Replace the mailbox key when the current one disappears from the sidebar
+   * (e.g. switching accounts from IMAP Archive to one without Archive). Unlike
+   * `openMailbox`, leaves Calendar and any open compose/settings overlays alone. */
+  replaceMailbox(id: string) {
+    mailboxSignal.set(id);
+  },
   openMailbox(id: string) {
     batch(() => {
       mailboxSignal.set(id);

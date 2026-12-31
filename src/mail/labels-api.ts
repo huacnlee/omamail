@@ -65,18 +65,23 @@ function sanitize(rows: unknown): Label[] {
   return out;
 }
 
-/** The account's labels or folders; an empty list for a provider that has none. */
-export async function fetchLabels(provider: string, accountId: string, onJmapMailboxes?: (mailboxes: unknown) => void): Promise<Label[]> {
+/**
+ * The account's labels or folders; an empty list for a provider that has none.
+ * `onMailboxes` hears what says which optional rail rows the account has: a
+ * JMAP answer's mailboxes, or the whole `imap.folders` answer.
+ */
+export async function fetchLabels(provider: string, accountId: string, onMailboxes?: (mailboxes: unknown) => void): Promise<Label[]> {
   if (provider === "gmail") return sanitize(await call("gmail.labels", { accountId }));
   if (isImap(provider)) {
     const result = await call<{ labels?: unknown }>("imap.folders", { refresh: true, accountId, requestToken: imapToken() });
+    onMailboxes?.(result);
     return sanitize(result?.labels);
   }
   if (provider === "jmap") {
     const result = await call<{ data?: unknown; state?: { mailboxes?: unknown } }>("jmap.labels", { accountId, requestId: jmapRequestId(accountId) });
     // The answer's state carries the account's mailboxes, which say which
     // optional rail rows it has (JmapClient.qml applyState).
-    onJmapMailboxes?.(result?.state?.mailboxes ?? []);
+    onMailboxes?.(result?.state?.mailboxes ?? []);
     return sanitize(result?.data);
   }
   if (provider === "hey") return sanitize(await call("hey.labels", { accountId, program: await heyPath() }));
