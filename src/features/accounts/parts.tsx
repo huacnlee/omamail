@@ -114,7 +114,7 @@ export function Step(props: {
             props.done ? "bg-success/18" : appleLook() ? "bg-primary/12" : "bg-foreground/8",
           )}
         >
-          <If when={props.done} else={<Text class={cx(TEXT.captionStrong, TEXT.mono, appleLook() ? "text-primary font-semibold" : "")}>{props.number}</Text>}>
+          <If when={props.done} else={<Text class={cx(TEXT.captionStrong, TEXT.mono, appleLook() ? "text-foreground font-semibold" : "")}>{props.number}</Text>}>
             <Icon name="check" size={14} label="Done" />
           </If>
         </View>
