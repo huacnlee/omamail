@@ -325,7 +325,11 @@ export function Body(props: BodyProps) {
       testID="message-body"
       selectable
       onSelectionChange={(e) => props.onSelection(e.text)}
-      selectionMenu={props.onReply ? [
+      // The items replace the system's, so Copy and Select All are named too.
+      contextMenu={props.onReply ? [
+        { role: "copy" },
+        { role: "selectAll" },
+        { type: "separator" },
         { label: "Reply", onSelect: () => props.onReply?.("reply") },
         { label: "Reply All", onSelect: () => props.onReply?.("replyAll") },
       ] : undefined}

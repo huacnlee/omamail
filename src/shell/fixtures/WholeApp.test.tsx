@@ -155,3 +155,59 @@ test("a message's menu stays closed after leaving the reply it opened", async ()
   await app.wait(300);
   expect(app.shows("role:menu")).toBe(false);
 });
+
+const LIST = "id:message-list >> ";
+const ADA = LIST + "text:Ada Lovelace";
+const GRACE = LIST + "text:Grace Hopper";
+const MENU = "text:Report spam";
+
+/** The cursor on Ada's message, the menu open on Grace's. */
+async function openMenu() {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor(ADA);
+  await app.keyboard.press("enter");
+  await app.keyboard.press("escape");
+  await app.rightClick(GRACE);
+  await app.waitFor(MENU);
+  return app;
+}
+
+for (const key of ["e", "d", "mod+backspace"]) {
+  test(`${key} in a message's menu takes that message out of the list, not the cursor's`, async () => {
+    const app = await openMenu();
+    await app.keyboard.press(key);
+    await app.waitFor(GRACE, { state: "gone" });
+    await app.waitFor(MENU, { state: "gone" });
+    expect(app.shows(ADA)).toBe(true);
+    // Closed, the menu leaves the key to the list.
+    await app.keyboard.press(key);
+    await app.waitFor(ADA, { state: "gone" });
+  });
+}
+
+test("a key whose row the menu lacks does not reach the cursor's message either", async () => {
+  const app = await openMenu();
+  await app.keyboard.press("escape");
+  await app.waitFor(MENU, { state: "gone" });
+  // Ada's unread, Grace's read: only Ada's menu has Mark as read.
+  await app.keyboard.press("shift+u");
+  await app.rightClick(GRACE);
+  await app.waitFor("text:Mark as unread");
+  await app.keyboard.press("shift+i");
+  expect(app.shows(MENU)).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitFor(MENU, { state: "gone" });
+  await app.rightClick(ADA);
+  await app.waitFor("text:Mark as read");
+});
+
+test("v in a message's menu opens Move to for that message, ready to type in", async () => {
+  const app = await openMenu();
+  await app.keyboard.press("v");
+  await app.waitFor("id:move-picker-field");
+  await app.waitFor(MENU, { state: "gone" });
+  await app.type("id:move-picker-field", "rec");
+  await app.keyboard.press("enter");
+  await app.waitFor(GRACE, { state: "gone" });
+  expect(app.shows(ADA)).toBe(true);
+});

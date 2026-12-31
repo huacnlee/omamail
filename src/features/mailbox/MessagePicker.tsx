@@ -13,7 +13,7 @@ import { batch, effect, signal, untracked, Text } from "nsh";
 import { app } from "../../app/store";
 import { labelIdOfMailbox, movableLabels } from "../../mail/labels";
 import { capabilities, labelsAreFolders } from "../../mail/mailboxes";
-import { cx, Dialog, FinderPanel, Input, PickerRow, ScrollBox, TEXT } from "../../ui";
+import { cx, Dialog, FinderPanel, Input, PickerRow, ScrollBox, TEXT, type InputRef } from "../../ui";
 import { PickerKeys } from "./LabelMenu";
 import { labelPick, movePick, type MessagePickRequest } from "./popups";
 import { mailboxStore } from "./store";
@@ -94,6 +94,7 @@ function PickerDialog(props: {
 }) {
   const query = signal("");
   const cursor = signal(0);
+  let field: InputRef | null = null;
   effect(() => {
     props.request;
     untracked(() => {
@@ -131,6 +132,7 @@ function PickerDialog(props: {
             value={query()}
             placeholder="Type a folder or label"
             autoFocus
+            ref={(node: InputRef) => (field = node)}
             accessibilityLabel="Filter folders or labels"
             autoCorrect={false}
             onChange={(e) =>
@@ -161,6 +163,8 @@ function PickerDialog(props: {
                   onPress={(clicks) => {
                     cursor.set(index());
                     if (clicks === 0 || clicks >= 2) choose(index());
+                    // The click took the focus from the field, which is what hears Return.
+                    else field?.focus();
                   }}
                 />
               )}

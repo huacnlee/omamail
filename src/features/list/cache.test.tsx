@@ -15,6 +15,7 @@ function resource(id: string, subject: string, minutes: number, extra: Record<st
   };
 }
 
+const OLDER = resource("99:INBOX", "The older one", 9000);
 const LIVE = [resource("1:INBOX", "Live one", 1), resource("2:INBOX", "Live two", 2)];
 
 interface Options {
@@ -30,6 +31,8 @@ interface Options {
   restoredAccount?: string;
   /** The live listing fails, as offline. */
   offline?: boolean;
+  /** The live listing: a first page of these rows, and one older message on the next. */
+  paged?: ReturnType<typeof resource>[];
   /** A Gmail mailbox whose gmail.profile reports `profile`, and whose live listing fails. */
   gmail?: { profile: string };
 }
@@ -86,9 +89,13 @@ function backend(options: Options = {}) {
           case "imap.list":
             if (options.offline) return { error: { code: -32000, message: "request_timed_out" } };
             if (options.gate) await options.gate.passed();
+            if (options.paged) {
+              const next = params.pageToken === "older";
+              return { result: { page: { ids: next ? [OLDER.id] : options.paged.map((r) => r.id), nextPageToken: next ? "" : "older", estimate: options.paged.length + 1 } } };
+            }
             return { result: { page: { ids: LIVE.map((r) => r.id), nextPageToken: "", estimate: LIVE.length } } };
           case "imap.messages":
-            return { result: { messages: LIVE.filter((r) => params.ids.includes(r.id)) } };
+            return { result: { messages: [...LIVE, ...(options.paged ?? []), OLDER].filter((r) => params.ids.includes(r.id)) } };
           case "message.summaries":
             return { result: { summaries: params.messages } };
           case "imap.modify":
@@ -263,4 +270,16 @@ test("the server reporting another address never leaves the old address's rows o
   await app.waitFor("text:Gmail did not answer in time");
   expect(app.shows("text:Painted for the old address")).toBe(false);
   expect(calls.some((c) => c.method === "cache.queryBind" && c.params.email === "jane.doe@example.com")).toBe(true);
+});
+
+test("after a refresh that failed, older messages still load", async () => {
+  const options: Options = { paged: Array.from({ length: 30 }, (_, i) => resource(`${i + 10}:INBOX`, `Recent ${i}`, i + 1)) };
+  const { app } = await start(options);
+  await app.waitFor("text:Recent 0");
+  options.offline = true;
+  await app.keyboard.press("F5");
+  await app.waitFor("text:The mail server took too long to answer");
+  options.offline = false;
+  await app.scroll("id:message-list", 5000);
+  await app.waitFor("text:The older one");
 });
