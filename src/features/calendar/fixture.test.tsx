@@ -281,3 +281,28 @@ for (const day of [new Date(2026, 10, 27, 11, 30), new Date(2026, 10, 28, 11, 30
     assertGuarded(guard);
   });
 }
+
+// Regression: the current-time line and its dot sit above events in the
+// timeline, so presses on them must pass through to the event underneath.
+test("a press on the current-time line or its dot over an event opens it", async () => {
+  const { app, guard } = await openGuarded("./testing/LightHarness.tsx", {
+    platform: "linux", width: 1100, height: 800, clock: { time: new Date(2026, 10, 25, 10, 30) },
+  });
+  await app.waitFor("id:calendar-view");
+  await app.press("text:Week");
+  await app.waitFor("id:calendar-week");
+  const cardSel = "id:calendar-event-google:jane@example.com\nf1";
+  await app.waitUntil(() => {
+    const box = app.layout(cardSel);
+    return !!box && !box.clipped && box.x > 0;
+  });
+  const card = app.layout(cardSel)!;
+  for (const position of [{ x: card.width / 2, y: card.height / 2 }, { x: 0, y: card.height / 2 }]) {
+    await app.press(cardSel, { position });
+    await app.waitFor("id:calendar-event-detail");
+    expect(app.shows("id:event-composer")).toBe(false);
+    await app.keyboard.press("escape");
+    await app.waitFor("id:calendar-event-detail", { state: "gone" });
+  }
+  assertGuarded(guard);
+});

@@ -372,7 +372,7 @@ export function TimeGrid() {
               )}
             </Each>
             <If when={nowRail() >= 0}>
-              <View class={cx("absolute right-1 px-1 justify-center bg-danger", buttonRadius(), sizedBox("h-[16px]", "h", 16))}
+              <View class={cx("absolute right-1 px-1 justify-center bg-danger pointer-events-none", buttonRadius(), sizedBox("h-[16px]", "h", 16))}
                 style={{ top: nowRail() - 8 }}>
                 <Text class={cx(TYPE.xs, "font-semibold text-primary-foreground tabular-nums whitespace-nowrap")}>
                   {Calendar.timeLabel(controller.nowMs(), localeHourCycle())}
@@ -558,8 +558,8 @@ function DayColumn(props: {
         )}
       </Each>
       <If when={now() >= 0}>
-        <View class="absolute left-0 right-0 h-[2px] bg-danger" style={{ top: now() - 1 }} />
-        <View class="absolute w-[7px] h-[7px] rounded-(--radius) bg-danger" style={{ top: now() - 3.5, left: -3.5 }} />
+        <View class="absolute left-0 right-0 h-[2px] bg-danger pointer-events-none" style={{ top: now() - 1 }} />
+        <View class="absolute w-[7px] h-[7px] rounded-(--radius) bg-danger pointer-events-none" style={{ top: now() - 3.5, left: -3.5 }} />
       </If>
     </View>
   );
