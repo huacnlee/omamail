@@ -150,7 +150,7 @@ export function ImapSetup(props: { context: SetupContext }) {
     <View class="gap-5">
       <Hero
         provider="imap"
-        title="Add a mailbox"
+        title="Add an IMAP mailbox"
         detail="Any mailbox that speaks IMAP — Fastmail, iCloud, Zoho, a server of your own. The address is usually all it takes."
       />
       <View class="gap-3">
