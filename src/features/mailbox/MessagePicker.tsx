@@ -125,7 +125,7 @@ function PickerDialog(props: {
         if (!e.open) props.onClose();
       }}
     >
-      <PickerKeys active={() => props.request !== null} onEscape={props.onClose} class={appleLook() ? "gap-3" : "gap-5"} count={() => matches().length} cursor={cursor} onChoose={() => choose(cursor())}>
+      <PickerKeys active={() => props.request !== null} onEscape={props.onClose} class={appleLook() ? "gap-3" : "gap-5"} count={() => matches().length} cursor={cursor} onStep={() => field?.focus()} onChoose={() => choose(cursor())}>
         <FinderPanel title="Filter" bodyClass={appleLook() ? "px-1 py-0.5" : "p-2"}>
           <Input
             variant="plain"
@@ -161,6 +161,7 @@ function PickerDialog(props: {
                   hue={label().id.toLowerCase() === "inbox" ? "blue" : labelHue(String(label().name || ""))}
                   depth={label().depth}
                   cursor={cursor() === index()}
+                  onFocus={() => cursor.set(index())}
                   onPress={(clicks) => {
                     cursor.set(index());
                     if (clicks === 0 || clicks >= 2) choose(index());

@@ -4,7 +4,7 @@
 import { hueOf, type Hue } from "../../ui";
 
 const MAILBOX_HUES: Record<string, Hue> = {
-  inbox: "blue", unread: "cyan", starred: "amber", drafts: "orange", sent: "mint", archive: "violet", all: "violet",
+  inbox: "blue", unread: "cyan", starred: "amber", drafts: "orange", sent: "mint", archive: "lime", all: "violet",
   spam: "rose", trash: "slate", later: "magenta", aside: "amber", feed: "mint", papertrail: "violet",
 };
 
