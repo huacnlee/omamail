@@ -74,6 +74,7 @@ export function Dialog(props: DialogProps) {
   return (
     <BaseDialog
       testID={props.testID}
+      backdropTestID={props.testID ? `${props.testID}-backdrop` : undefined}
       open={!!props.open}
       animation="fade"
       role={props.alert ? "alertdialog" : "dialog"}
@@ -84,17 +85,20 @@ export function Dialog(props: DialogProps) {
       onOpenChange={imeSafe((e) => props.onOpenChange?.({ open: e.open }))}
       onOpen={() => props.onOpen?.()}
       backdropClass={SCRIM}
-      class={cx("flex-1 items-center justify-center p-6")}
+      // This view fills the window over the scrim: a picker lets presses beside its card through to it.
+      class={cx("flex-1 items-center justify-center p-6", props.variant === "finder" && "pointer-events-none")}
     >
       <If when={props.variant === "finder"}>
         <View
-          class={cx("max-w-full shadow-lg", RADIUS, TEXT.body, CARD_MOTION)}
-          style={{ width: scaled(props.width ?? 420) }}
+          // Include the title above the border in the hit area without moving the card.
+          class="pointer-events-auto max-w-full"
+          style={{ width: scaled(props.width ?? 420), paddingTop: scaled(9), marginTop: -scaled(9) }}
         >
           <Titled
             testID={props.testID ? `${props.testID}-card` : undefined}
             title={props.title}
             surface="popover"
+            class={cx("shadow-lg", TEXT.body, CARD_MOTION)}
             // 12 at the sides and bottom; 20 above and between, so a titled
             // panel's title (9pt above its frame) clears the one above it.
             bodyClass={cx("gap-5 px-3 pb-3 pt-5")}

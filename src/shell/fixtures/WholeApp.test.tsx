@@ -68,6 +68,21 @@ test("side by side: the reader has no Back", async () => {
   assertGuarded(guard);
 });
 
+for (const width of [640, 900, 1280]) {
+  test(`${width} wide: a notice leaves the open message's buttons free`, async () => {
+    const { app } = await openGuarded("./WholeApp.tsx", { width, height: 800, platform: "linux" });
+    await app.waitFor("text:Ada Lovelace");
+    await app.keyboard.press("enter");
+    await app.keyboard.press("mod+shift+o");
+    await app.waitFor("id:reader-actions");
+    await app.keyboard.press("s");
+    await app.waitFor("text:Undo");
+    await app.wait(300);
+    const undo = app.layout("text:Undo")!;
+    expect(undo.y + undo.height).toBeLessThanOrEqual(app.layout("id:reader-actions")!.y);
+  });
+}
+
 test("the status line is 28 tall, holds the sidebar's toggle, and leaves the address to the sidebar", async () => {
   const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "macos" });
   await app.waitFor("text:Ada Lovelace");
@@ -144,17 +159,58 @@ test("a picture hidden with the reader leaves the arrows to the list", async () 
   expect(app.shows("id:image-viewer")).toBe(false);
 });
 
-for (const width of [640, 900, 1280]) {
-  test(`${width} wide: a notice leaves the open message's buttons free`, async () => {
-    const { app } = await openGuarded("./WholeApp.tsx", { width, height: 800, platform: "linux" });
-    await app.waitFor("text:Ada Lovelace");
-    await app.keyboard.press("enter");
-    await app.keyboard.press("mod+shift+o");
-    await app.waitFor("id:reader-actions");
-    await app.keyboard.press("s");
-    await app.waitFor("text:Undo");
-    await app.wait(300);
-    const undo = app.layout("text:Undo")!;
-    expect(undo.y + undo.height).toBeLessThanOrEqual(app.layout("id:reader-actions")!.y);
+const LIST = "id:message-list >> ";
+const ADA = LIST + "text:Ada Lovelace";
+const GRACE = LIST + "text:Grace Hopper";
+const MENU = "text:Report spam";
+
+/** The cursor on Ada's message, the menu open on Grace's. */
+async function openMenu() {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor(ADA);
+  await app.keyboard.press("enter");
+  await app.keyboard.press("escape");
+  await app.rightClick(GRACE);
+  await app.waitFor(MENU);
+  return app;
+}
+
+for (const key of ["e", "d", "mod+backspace"]) {
+  test(`${key} in a message's menu takes that message out of the list, not the cursor's`, async () => {
+    const app = await openMenu();
+    await app.keyboard.press(key);
+    await app.waitFor(GRACE, { state: "gone" });
+    await app.waitFor(MENU, { state: "gone" });
+    expect(app.shows(ADA)).toBe(true);
+    // Closed, the menu leaves the key to the list.
+    await app.keyboard.press(key);
+    await app.waitFor(ADA, { state: "gone" });
   });
 }
+
+test("a key whose row the menu lacks does not reach the cursor's message either", async () => {
+  const app = await openMenu();
+  await app.keyboard.press("escape");
+  await app.waitFor(MENU, { state: "gone" });
+  // Ada's unread, Grace's read: only Ada's menu has Mark as read.
+  await app.keyboard.press("shift+u");
+  await app.rightClick(GRACE);
+  await app.waitFor("text:Mark as unread");
+  await app.keyboard.press("shift+i");
+  expect(app.shows(MENU)).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitFor(MENU, { state: "gone" });
+  await app.rightClick(ADA);
+  await app.waitFor("text:Mark as read");
+});
+
+test("v in a message's menu opens Move to for that message, ready to type in", async () => {
+  const app = await openMenu();
+  await app.keyboard.press("v");
+  await app.waitFor("id:move-picker-field");
+  await app.waitFor(MENU, { state: "gone" });
+  await app.type("id:move-picker-field", "rec");
+  await app.keyboard.press("enter");
+  await app.waitFor(GRACE, { state: "gone" });
+  expect(app.shows(ADA)).toBe(true);
+});
