@@ -137,6 +137,17 @@ test("the keyboard reaches an event and opens it with Return or Space", async ()
   expect(writes(log)).toEqual([]);
 });
 
+type Named = { label?: string | null; children?: Named[] | null };
+
+/** The accessible name that starts with `title` in `node`. */
+function cardName(node: Named | null | undefined, title: string): string | undefined {
+  if (node?.label?.startsWith(title)) return node.label;
+  for (const child of node?.children ?? []) {
+    const name = cardName(child, title);
+    if (name) return name;
+  }
+}
+
 for (const [times, first, last] of [
   [["DTSTART;TZID=Europe/Berlin:20261105T170012", "DTEND;TZID=Europe/Berlin:20261105T174534"], "11-05T16:00", "11-05T16:45"],
   [["DTSTART;TZID=Europe/Berlin:20261105T170012", "DTEND;TZID=Europe/Berlin:20261105T170034"], "11-05T16:00", "11-05T16:00"],
@@ -157,8 +168,10 @@ for (const [times, first, last] of [
       clock: { time: start }, localeSettings: { hourCycle: "h23" } });
     await app.waitFor("id:calendar-view");
     await app.press("text:Week");
-    await app.waitFor("text:Interview");
-    await app.press("text:Interview");
+    // A card of a few seconds has no room for its title: find it by its name.
+    const card = () => cardName(app.accessibility("id:calendar-week"), "Interview");
+    await app.waitUntil(() => card() !== undefined);
+    await app.press("label:" + card());
     await app.waitFor("id:event-date-text");
     expect(app.texts().some(t => t.includes(localTime(start)))).toBe(true);
     await app.press("id:event-edit");
