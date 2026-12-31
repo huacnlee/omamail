@@ -1,7 +1,7 @@
 // A test entry: the sidebar alone in a window, on the accounts the backend
 // stand-in reports, with the keys the shell routes. Keeps the sidebar's tests
 // independent of the other panes.
-import { mount, signal, Text, View } from "nsh";
+import { keymap, mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { loadAccounts } from "../../../app/bootstrap";
 import { app } from "../../../app/store";
@@ -41,5 +41,8 @@ function Harness() {
 
 mount(() => {
   Omarchy.followSystem();
+  // What a pressed notification does behind an open picker: another account, another folder.
+  keymap.bind("mod+alt+1", () => app.openAccount(app.accounts()[1].id), { when: "always" });
+  keymap.bind("mod+alt+2", () => app.openMailbox("starred"), { when: "always" });
   return <Window id="main" title="Omamail">{() => <Harness />}</Window>;
 });
