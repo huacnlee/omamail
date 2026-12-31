@@ -58,6 +58,19 @@ test("one column: the reader shows Back, and Back returns to the list", async ()
   assertGuarded(guard);
 });
 
+test("one column: the message j reached is in view when Escape shows the list again", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 640, height: 360, platform: "linux" });
+  await app.waitFor("text:Ada Lovelace");
+  await app.keyboard.press("enter");
+  for (let i = 0; i < 5; i++) await app.keyboard.press("j");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:reader-back", { state: "gone" });
+  await app.waitUntil(() => {
+    const [list, row] = [app.layout("id:message-list"), app.layout("text:Spanning tree poem")];
+    return !!list && !!row && row.y >= list.y && row.y + row.height <= list.y + list.height;
+  });
+});
+
 test("side by side: the reader has no Back", async () => {
   const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "macos" });
   await app.waitFor("text:Ada Lovelace");
