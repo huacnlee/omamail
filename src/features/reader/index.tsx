@@ -6,7 +6,7 @@
 // ReaderNotice.qml, ReaderBlankSlate.qml, ReaderSkeleton.qml).
 import { cleanup, computed, effect, platform, reduceMotion, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
 import {
-  ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, Button, Tooltip, confirmAction, EmptyPane, Icon, Kbd,
+  ActionBar, appleLook, FLOATING_BAR_ROOM, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, Button, Tooltip, confirmAction, EmptyPane, Icon, Kbd,
   MenuButton, MenuItem, MenuLabel, MenuSeparator,
   NoticeStack, ReaderSkeleton, SegmentedControl, ToolButton, TEXT, LINE, RADIUS, cx, scaled, sizedBox, uiScale,
   type NoticeItem, type SegmentOption,
@@ -282,6 +282,8 @@ function Footer(props: { compact: boolean }) {
   });
   const caps = computed(() => listStore.capabilitiesFor(id()));
   const answering = () => summary()?.isDraft !== true;
+  // In Apple's look the bar is a glass capsule the message scrolls under.
+  const edge = () => (appleLook() ? "float" : "bottom");
   // Each button once, placed by the wide and the compact bar alike.
   const reply = () => <ToolButton label="Reply" icon="reply" iconOnly shortcut="r" onPress={() => reader.compose("reply")} />;
   const replyAll = () => <ToolButton label="Reply all" icon="replyAll" iconOnly shortcut="a" onPress={() => reader.compose("replyAll")} />;
@@ -326,7 +328,7 @@ function Footer(props: { compact: boolean }) {
   // how to show the message, its zoom and the browser go to a menu at the
   // end.
   const compactBar = () => (
-    <ActionBar label="Message actions" edge="bottom" testID="reader-actions">
+    <ActionBar label="Message actions" edge={edge()} testID="reader-actions">
       <If when={answering()}>
         {reply()}
         <ActionBarSpacer />
@@ -384,7 +386,7 @@ function Footer(props: { compact: boolean }) {
   );
   return (
     <If when={!props.compact} else={compactBar()}>
-      <ActionBar label="Message actions" edge="bottom" testID="reader-actions">
+      <ActionBar label="Message actions" edge={edge()} testID="reader-actions">
         <If when={answering()}>
           <ActionBarGroup label="Answer">
             {reply()}
@@ -502,7 +504,7 @@ function Message() {
           offset = e.offset.y;
           contentHeight = e.contentSize.height;
         }}
-        contentStyle={{ paddingHorizontal: inset(), paddingTop: inset(), paddingBottom: scaled(32) }}
+        contentStyle={{ paddingHorizontal: inset(), paddingTop: inset(), paddingBottom: scaled(appleLook() ? FLOATING_BAR_ROOM + 12 : 32) }}
       >
         <View class="gap-3">
           <If when={reader.summary()}>

@@ -16,9 +16,9 @@ import { Select as BaseSelect } from "nsh/base";
 import { controlHeight } from "./Controls";
 import { ControlFill, FieldLabel, PopupAlign } from "./Field";
 import { scaled } from "./font";
-import { GLASS, glassStyle, surfaceClass } from "./Glass";
+import { glassy, glassStyle, surfaceClass } from "./Glass";
 import { Icon } from "./Icon";
-import { cx, HEIGHT, RADIUS, TYPE, type Size } from "./tokens";
+import { cx, FILL, HEIGHT, RADIUS, TYPE, type Size } from "./tokens";
 
 export interface SelectItem {
   /** What choosing it sets the value to: unique among the items. */
@@ -109,7 +109,7 @@ export function Select(props: SelectProps) {
       align={props.align ?? rowAlign}
       offset={scaled(4)}
       popupClass={cx("p-1 text-foreground shadow-md", surfaceClass("border border-border bg-popover"), RADIUS)}
-      popupStyle={{ width: popupWidth(), ...(GLASS ? glassStyle(14) : {}) }}
+      popupStyle={{ width: popupWidth(), ...(glassy() ? glassStyle(14) : {}) }}
       listStyle={{ maxHeight: scaled(240) }}
       renderItem={(item) => (
         // One line: the label, then the check's lane at the row's end.
@@ -130,8 +130,8 @@ export function Select(props: SelectProps) {
         HEIGHT.medium,
         TYPE.md,
         "transition-colors duration-[120ms] motion-reduce:transition-none",
-        "hover:bg-surface-raised focus:bg-surface-raised",
-        "selected:bg-selection selected:text-bright",
+        FILL.cursor,
+        FILL.selectedState, "selected:text-bright",
         "disabled:text-text-faint disabled:opacity-60",
       )}
       groupClass={cx("px-3 pt-2 pb-1")}

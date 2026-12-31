@@ -5,7 +5,7 @@
 import { cleanup, signal, Text, View, type JSX } from "nsh";
 import { app } from "../app/store";
 import { hasCommand, keyReport, runCommand } from "../keys/commands";
-import { Button, cx, LINE, sizedBox, TEXT, TitleBar, ToolButton, Tooltip, uiScale } from "../ui";
+import { appleLook, Button, cx, GlassGroup, LINE, sizedBox, TEXT, TitleBar, ToolButton, Tooltip, uiScale } from "../ui";
 import { AppMenu } from "./AppMenu";
 import type { Mode } from "./layout";
 import { releaseSearchFocus, SearchBar } from "./SearchBar";
@@ -44,11 +44,13 @@ export function Header(props: HeaderProps) {
   const loading = () => keyReport().listLoading === true;
   return (
     <View onLayout={(e) => height.set(e.bounds.size.height)}>
-    <TitleBar title={props.mode === "compact" ? null : "Omamail"} class={cx(sizedBox("h-11", "h", 44), LINE.divider)}>
+    <TitleBar title={props.mode === "compact" ? null : "Omamail"} class={cx(sizedBox("h-11", "h", 44), appleLook() ? "border-transparent" : LINE.divider)}>
       <View class={cx("flex-1 flex-row items-center gap-3")}>
         <View class={cx("flex-row items-center gap-1")}>
           <ReleasesSearch>
-            <AppMenu canQuit={props.canQuit} onQuit={props.onQuit} />
+            <GlassGroup>
+              <AppMenu canQuit={props.canQuit} onQuit={props.onQuit} />
+            </GlassGroup>
           </ReleasesSearch>
         </View>
         <View class="flex-1 flex-row justify-center">
@@ -61,6 +63,7 @@ export function Header(props: HeaderProps) {
         <If when={mailTools()}>
           <View class={cx("flex-row items-center gap-2")}>
             <ReleasesSearch>
+              <GlassGroup>
               <ToolButton
                 icon="refresh"
                 iconOnly
@@ -70,11 +73,13 @@ export function Header(props: HeaderProps) {
                 shortcut="f5"
                 onPress={() => runCommand("refresh")}
               />
+              </GlassGroup>
             </ReleasesSearch>
             <ReleasesSearch>
               <Button
                 label="Compose"
                 size="small"
+                variant={appleLook() ? "primary" : "default"}
                 disabled={!ready()}
                 tooltip={<Tooltip label="Compose" shortcut="c" />}
                 onPress={() => {

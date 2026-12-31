@@ -13,7 +13,11 @@
 // Type: interface and message text are the system's sans (`font-sans` is
 // left to the system); key caps, times, counts and versions are `font-mono`,
 // which follows Omarchy's `[font] family` where shell.toml names one.
-import { cleanup, effect, setColorScheme, setTheme, signal, token, untracked } from "nsh";
+//
+// On macOS and iOS the System, Light and Dark modes draw Apple's look
+// (`appleLook()`): the system's neutrals and blue, rounder corners, and
+// Liquid Glass on what floats (Glass.tsx). Omarchy stays a choice there.
+import { cleanup, effect, platform, setColorScheme, setTheme, signal, token, untracked } from "nsh";
 import { Omarchy } from "nsh-omarchy";
 
 export type ThemeMode = "system" | "light" | "dark" | "omarchy";
@@ -21,6 +25,8 @@ export const THEME_MODES: ThemeMode[] = ["system", "light", "dark", "omarchy"];
 
 /** Corners of controls, panels and popups. */
 export const RADIUS_TOKEN = "2px";
+/** The same corners in Apple's look. */
+export const APPLE_RADIUS_TOKEN = "7px";
 /** The generic family `font-mono` ends in. */
 export const MONO_FALLBACK = "monospace";
 
@@ -154,6 +160,102 @@ export const PAPER: Palette = {
   "ansi-15": "#0F121A",
 };
 
+/** Dark in Apple's look: the system's dark grays and blue. */
+export const APPLE_DARK: Palette = {
+  ...INK,
+  background: "#1C1C1E",
+  foreground: "#EBEBF0",
+  muted: "#161618",
+  "muted-foreground": "#A1A1A8",
+  "surface-raised": "#2C2C2E",
+  border: "#38383B",
+  divider: "#2A2A2C",
+  "rule-strong": "#4A4A4F",
+  "text-faint": "#8E8E93",
+  primary: "#0A84FF",
+  "primary-hover": "#3395FF",
+  "primary-foreground": "#FFFFFF",
+  selection: "#1D3A5F",
+  destructive: "#FF6961",
+  danger: "#FF6961",
+  warning: "#FFD426",
+  success: "#30DB5B",
+  violet: "#DA8FFF",
+  orange: "#FFB340",
+  cyan: "#70D7FF",
+  card: "#1C1C1E",
+  "card-foreground": "#EBEBF0",
+  popover: "#262629",
+  "popover-foreground": "#EBEBF0",
+  secondary: "#2C2C2E",
+  "secondary-foreground": "#EBEBF0",
+  accent: "#2C2C2E",
+  "accent-foreground": "#EBEBF0",
+  input: "#38383B",
+  ring: "#0A84FF",
+  sidebar: "#161618",
+  "sidebar-foreground": "#EBEBF0",
+  surface: "#262629",
+  inset: "#161618",
+  bright: "#FFFFFF",
+  "on-accent": "#FFFFFF",
+  "text-secondary": "#A1A1A8",
+  "omarchy-accent": "#0A84FF",
+  "chart-1": "#0A84FF",
+  "chart-2": "#DA8FFF",
+  "chart-3": "#70D7FF",
+  "chart-4": "#FFD426",
+  "chart-5": "#30DB5B",
+};
+
+/** Light in Apple's look: white pages on the system's light grays. */
+export const APPLE_LIGHT: Palette = {
+  ...PAPER,
+  background: "#FFFFFF",
+  foreground: "#1D1D1F",
+  muted: "#F5F5F7",
+  "muted-foreground": "#65656A",
+  "surface-raised": "#ECECEF",
+  border: "#DCDCE0",
+  divider: "#E8E8EB",
+  "rule-strong": "#C3C3C8",
+  "text-faint": "#6C6C71",
+  primary: "#006EDB",
+  "primary-hover": "#005FBE",
+  "primary-foreground": "#FFFFFF",
+  selection: "#D9E8FB",
+  destructive: "#D70015",
+  danger: "#D70015",
+  warning: "#8A5A00",
+  success: "#1E7B34",
+  violet: "#8944AB",
+  orange: "#B63000",
+  cyan: "#006A99",
+  card: "#FFFFFF",
+  "card-foreground": "#1D1D1F",
+  popover: "#FFFFFF",
+  "popover-foreground": "#1D1D1F",
+  secondary: "#ECECEF",
+  "secondary-foreground": "#1D1D1F",
+  accent: "#ECECEF",
+  "accent-foreground": "#1D1D1F",
+  input: "#DCDCE0",
+  ring: "#006EDB",
+  sidebar: "#F5F5F7",
+  "sidebar-foreground": "#1D1D1F",
+  surface: "#FFFFFF",
+  inset: "#F5F5F7",
+  bright: "#000000",
+  "on-accent": "#FFFFFF",
+  "text-secondary": "#65656A",
+  "omarchy-accent": "#006EDB",
+  "chart-1": "#006EDB",
+  "chart-2": "#8944AB",
+  "chart-3": "#006A99",
+  "chart-4": "#8A5A00",
+  "chart-5": "#1E7B34",
+};
+
 /** Every role a palette has: the app reads only these. */
 export const ROLES = Object.keys(INK);
 
@@ -193,9 +295,15 @@ export const OMARCHY_FALLBACK: Record<string, string[]> = {
   cyan: ["ansi-6", "chart-3", "primary"],
 };
 
-/** The theme file of the app's own palettes (what theme.json holds). */
-export function ownTheme(mono: string): { cssVars: { theme: Palette; light: Palette; dark: Palette } } {
-  return { cssVars: { theme: { radius: RADIUS_TOKEN, "font-mono": mono }, light: { ...PAPER }, dark: { ...INK } } };
+/** The theme file of the app's own palettes: Ink and Paper (what theme.json holds), or with `apple` Apple's look. */
+export function ownTheme(mono: string, apple = false): { cssVars: { theme: Palette; light: Palette; dark: Palette } } {
+  return {
+    cssVars: {
+      theme: { radius: apple ? APPLE_RADIUS_TOKEN : RADIUS_TOKEN, "font-mono": mono },
+      light: { ...(apple ? APPLE_LIGHT : PAPER) },
+      dark: { ...(apple ? APPLE_DARK : INK) },
+    },
+  };
 }
 
 /**
@@ -241,6 +349,18 @@ export function themeMode(): ThemeMode {
   return chosen() ?? defaultThemeMode();
 }
 
+/** Whether this system's own style is Apple's: macOS and iOS. Fixed for the run. */
+const APPLE_SYSTEM = platform.os === "macos" || platform.os === "ios";
+
+/**
+ * Whether the app draws Apple's look (reactive): on macOS and iOS, unless the
+ * Theme setting is Omarchy. Elsewhere, and in the Omarchy mode, it is Omamail's
+ * flat one.
+ */
+export function appleLook(): boolean {
+  return APPLE_SYSTEM && themeMode() !== "omarchy";
+}
+
 /** Omarchy on an Omarchy desktop, System elsewhere (reactive). */
 export function defaultThemeMode(): ThemeMode {
   return omarchyDesktop() ? "omarchy" : "system";
@@ -278,6 +398,8 @@ function readColor(name: string): string | undefined {
 }
 
 let started = false;
+/** The tokens hold one of the app's own palettes, set here. */
+let ownTokens = false;
 const ready = signal(false);
 
 /**
@@ -312,10 +434,14 @@ export function startTheme(): void {
   const apply = (mode: ThemeMode, family: string) => {
     if (mode === "omarchy") {
       Omarchy.followSystem();
-      fillOmarchy();
+      // From one of the own palettes there is nothing of Omarchy's to fill yet:
+      // the watch below fills its palette as it arrives.
+      if (!ownTokens) fillOmarchy();
+      ownTokens = false;
     } else {
       Omarchy.stopFollowing();
-      setTheme(ownTheme(family));
+      setTheme(ownTheme(family, untracked(appleLook)));
+      ownTokens = true;
       setColorScheme(mode);
     }
   };
@@ -363,16 +489,21 @@ export function startTheme(): void {
   });
 }
 
-/** The tokens hold every role, Omamail's radius and the mono family. */
+/** The radius of the look being drawn. */
+function radiusToken(): string {
+  return untracked(appleLook) ? APPLE_RADIUS_TOKEN : RADIUS_TOKEN;
+}
+
+/** The tokens hold every role, the look's radius and the mono family. */
 function complete(raised: string | undefined, family: unknown, radius: unknown): boolean {
-  return !!raised && family === untracked(mono) && radius === 2;
+  return !!raised && family === untracked(mono) && radius === Number.parseFloat(radiusToken());
 }
 
 function fillOmarchy(): void {
   if (complete(readColor("surface-raised"), read("font-mono"), read("radius"))) return;
   // The tokens are an nsh-omarchy palette: keep its colors, fill the rest.
   const palette = completeOmarchy(readColor);
-  setTheme({ cssVars: { theme: { ...palette, radius: RADIUS_TOKEN, "font-mono": untracked(mono) } } });
+  setTheme({ cssVars: { theme: { ...palette, radius: radiusToken(), "font-mono": untracked(mono) } } });
 }
 
 /**

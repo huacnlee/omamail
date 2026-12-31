@@ -17,7 +17,7 @@ import { Dialog as BaseDialog, Sheet as BaseSheet } from "nsh/base";
 import { ToolButton } from "./ActionBar";
 import { Button } from "./Controls";
 import { scaled } from "./font";
-import { GLASS, glassStyle, surfaceClass } from "./Glass";
+import { glassy, glassStyle, surfaceClass } from "./Glass";
 import { Titled } from "./Titled";
 import { touchUI } from "./touch";
 import { cx, LINE, RADIUS, TEXT, TYPE } from "./tokens";
@@ -115,7 +115,7 @@ export function Dialog(props: DialogProps) {
       <View
         // On mobile the card is Liquid Glass, as iOS 26 draws an alert.
         class={cx("max-w-full gap-4 p-6 shadow-lg", surfaceClass(cx("bg-popover", LINE.border)), RADIUS, TEXT.body, CARD_MOTION)}
-        style={{ width: scaled(props.width ?? 420), ...(GLASS ? glassStyle(26) : {}) }}
+        style={{ width: scaled(props.width ?? 420), ...(glassy() ? glassStyle(26) : {}) }}
       >
         <View class="gap-1.5">
           <Text role="header" class={cx(TYPE.lg, "font-semibold text-bright")}>

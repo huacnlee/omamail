@@ -1,45 +1,94 @@
-// Liquid Glass on mobile. iOS 26 draws its floating chrome (bar buttons,
-// menus, popovers, alerts, banners) on a glass material rather than an opaque
-// fill; on a phone the app does the same so it reads as an iPhone app. Glass
-// is drawn on iOS 26 and macOS 26 and later; elsewhere nsh draws the blur in
-// `backdropFilter` instead, so every glass surface here carries one.
-// Desktops keep the Omarchy look: an opaque surface with one border.
-import { platform, token, View, type JSX } from "nsh";
+// What floats over the content (menus, popovers, dialogs, notices, the bars'
+// buttons) in Apple's look, and on phones and tablets whatever the theme:
+// Liquid Glass where the system draws it, its closest stand-in elsewhere.
+// Desktops outside Apple's look keep an opaque surface with one border.
+//
+// The rules (NSH's design guides, "Liquid Glass and macOS-style interfaces"):
+// - The color is the glass's tint. A fill over the glass turns it into a flat
+//   gray slab, so `liquid` has a clear background.
+// - The surface draws its own edge, a hairline and one soft shadow: the
+//   material has none on a white page. In dark the light line is an inset, as
+//   outside the edge the glass refracts it into smears.
+// - One layer: nothing on a glass surface is glass itself. Its controls are
+//   washes of the text color.
+// - The window, its panes and the message stay opaque.
+import { platform, token, View, type JSX, type ViewStyle } from "nsh";
 import { scaled } from "./font";
+import { appleLook } from "./theme";
 import { cx } from "./tokens";
 
-/** Whether the floating surfaces are glass: mobile (phones, tablets). Fixed for the run. */
-export const GLASS = !platform.desktop;
+/** Whether the floating surfaces are glass (reactive): Apple's look, and every phone and tablet. */
+export function glassy(): boolean {
+  return !platform.desktop || appleLook();
+}
 
-/** The fallback blur where the system has no glass. */
-const BLUR = "blur(24px)";
+/** What a system draws behind a floating surface: Liquid Glass, a blur, or a plain fill. */
+export type Material = "liquid" | "blur" | "opaque";
 
-/** The popover color at `alpha` (0-255), for a glass tint (`#rrggbbaa`; reactive: the appearance shown). */
-function popoverAt(alpha: number): string {
+/** The material of `os` at `version` (`platform.version`; a headless test has none, and gets the older system's). */
+export function materialOf(os: string, version: string): Material {
+  const major = Number.parseInt(version, 10) || 0;
+  if (os === "macos" || os === "ios") return major >= 26 ? "liquid" : "blur";
+  if (os === "android") return major >= 33 ? "liquid" : major >= 31 ? "blur" : "opaque";
+  return "opaque";
+}
+
+const MATERIAL = materialOf(platform.os, platform.version);
+
+/** The popover color (`#rrggbb`; reactive: the appearance shown). */
+function popoverColor(): string {
   const color = String((token as unknown as (name: string) => unknown)("popover") ?? "");
-  if (!/^#[0-9a-f]{8}$/i.test(color)) return color;
-  return color.slice(0, 7) + alpha.toString(16).padStart(2, "0");
+  return /^#[0-9a-f]{6}/i.test(color) ? color.slice(0, 7) : "#ffffff";
+}
+
+/** Whether `color` (`#rrggbb`) is a dark surface: an Omarchy palette does not follow the appearance. */
+function isDark(color: string): boolean {
+  const part = (at: number) => Number.parseInt(color.slice(at, at + 2), 16);
+  return 0.299 * part(1) + 0.587 * part(3) + 0.114 * part(5) < 128;
+}
+
+function withAlpha(color: string, alpha: number): string {
+  return color + Math.round(alpha * 255).toString(16).padStart(2, "0");
 }
 
 /**
- * The style of a glass surface with corners of `radius` points at base 14
- * (scaled); `full` for a capsule. A `panel` holds rows of text over whatever
- * scrolls behind it (a menu, a popover, an alert): its glass takes on the
- * popover color so the text stays legible, as iOS tints a menu's glass.
+ * A surface's color and edge on `material`, for the popover color `popover`.
+ * A `panel` holds rows of text over whatever is behind it (a menu, an alert),
+ * so it is tinted a little more than a `bar` of buttons.
  */
-export function glassStyle(radius: number | "full", kind: "bar" | "panel" = "panel") {
+export function glassSurface(popover: string, kind: "bar" | "panel", material: Material): ViewStyle {
+  const dark = isDark(popover);
+  const boxShadow = dark
+    ? "0 0 0 0.5px rgba(0,0,0,0.48), 0 6px 20px rgba(0,0,0,0.42), inset 0 0 0 0.5px rgba(255,255,255,0.14)"
+    : "0 0 0 0.5px rgba(0,0,0,0.16), 0 6px 20px rgba(0,0,0,0.10)";
+  const shape = { borderWidth: 0, boxShadow } as const;
+  switch (material) {
+    case "liquid":
+      return {
+        ...shape,
+        backgroundColor: "transparent",
+        glassEffect: "regular",
+        glassTintColor: withAlpha(popover, dark ? (kind === "panel" ? 0.55 : 0.42) : kind === "panel" ? 0.44 : 0.32),
+      };
+    case "blur":
+      return { ...shape, backgroundColor: withAlpha(popover, 0.78), backdropFilter: "blur(24px) saturate(1.6)" };
+    case "opaque":
+      return { ...shape, backgroundColor: popover };
+  }
+}
+
+/** The style of a glass surface with corners of `radius` points at base 14 (scaled); `full` for a capsule. */
+export function glassStyle(radius: number | "full", kind: "bar" | "panel" = "panel"): ViewStyle {
   return {
-    glassEffect: "regular" as const,
-    glassTintColor: kind === "panel" ? popoverAt(0xb0) : undefined,
-    backdropFilter: BLUR,
+    ...glassSurface(popoverColor(), kind, MATERIAL),
     borderRadius: radius === "full" ? 9999 : scaled(radius),
-    borderCurve: "continuous" as const,
+    borderCurve: radius === "full" ? "circular" : "continuous",
   };
 }
 
-/** The surface classes of a floating panel: glass on mobile (no fill, no border), else `opaque`. */
+/** The surface classes of a floating panel: none on glass (no fill, no border), else `opaque`. */
 export function surfaceClass(opaque: string): string {
-  return GLASS ? "" : opaque;
+  return glassy() ? "" : opaque;
 }
 
 export interface GlassGroupProps {
@@ -50,15 +99,16 @@ export interface GlassGroupProps {
 }
 
 /**
- * Bar buttons on one glass capsule, as iOS 26 groups a bar's buttons. On a
- * desktop it is a plain row: the buttons draw their own hover and press.
+ * Bar buttons on one glass capsule, as iOS 26 and macOS 26 group a bar's
+ * buttons. Without glass it is a plain row: the buttons draw their own hover
+ * and press.
  */
 export function GlassGroup(props: GlassGroupProps) {
   return (
     <View
       testID={props.testID}
       class={cx("flex-row items-center", props.class)}
-      style={GLASS ? glassStyle("full", "bar") : undefined}
+      style={glassy() ? glassStyle("full", "bar") : undefined}
     >
       {props.children}
     </View>

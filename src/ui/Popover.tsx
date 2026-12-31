@@ -8,7 +8,7 @@ import { HoverCard as BaseHoverCard, Popover as BasePopover } from "nsh/base";
 import { signal, type JSX } from "nsh";
 import { escapeMayClose, imeSafe, trackOverlay } from "./overlays-stack";
 import { scaled } from "./font";
-import { GLASS, glassStyle, surfaceClass } from "./Glass";
+import { glassy, glassStyle, surfaceClass } from "./Glass";
 import { Titled } from "./Titled";
 import { cx, LINE, RADIUS, TEXT } from "./tokens";
 
@@ -72,7 +72,7 @@ export function Popover(props: PopoverProps) {
       )}
       popupStyle={{
         ...(props.width != null ? { width: scaled(props.width) } : { minWidth: scaled(200), maxWidth: scaled(320) }),
-        ...(GLASS && !props.title ? glassStyle(14) : {}),
+        ...(glassy() && !props.title ? glassStyle(14) : {}),
       }}
       popupStartingClass={HIDDEN}
       popupEndingClass="opacity-0"
@@ -120,8 +120,8 @@ export function HoverCard(props: HoverCardProps) {
       margin={scaled(8)}
       onOpenChange={(e) => props.onOpenChange?.({ open: e.open })}
       trigger={props.trigger}
-      popupClass={cx("p-3 gap-2 bg-popover shadow-md", RADIUS, LINE.border, TEXT.body, MOTION)}
-      popupStyle={{ width: scaled(280) }}
+      popupClass={cx("p-3 gap-2 shadow-md", surfaceClass(cx("bg-popover", RADIUS, LINE.border)), TEXT.body, MOTION)}
+      popupStyle={{ width: scaled(280), ...(glassy() ? glassStyle(14) : {}) }}
       popupStartingClass={HIDDEN}
       popupEndingClass="opacity-0"
     >
