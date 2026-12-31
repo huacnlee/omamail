@@ -113,7 +113,7 @@ export function Dialog(props: DialogProps) {
       </If>
       <If when={props.variant !== "finder"}>
       <View
-        // On mobile the card is Liquid Glass, as iOS 26 draws an alert.
+        // On mobile and in Apple's look the card is Liquid Glass, as iOS 26 draws an alert.
         class={cx("max-w-full gap-4 p-6 shadow-lg", surfaceClass(cx("bg-popover", LINE.border)), RADIUS, TEXT.body, CARD_MOTION)}
         style={{ width: scaled(props.width ?? 420), ...(glassy() ? glassStyle(26) : {}) }}
       >

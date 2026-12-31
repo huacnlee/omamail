@@ -46,13 +46,13 @@ export function menuIsSheet(): boolean {
   return !platform.desktop && horizontalSizeClass() === "compact";
 }
 
-/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding (glass on mobile); as a sheet, a clear frame the full width holding a floating glass card (`SheetCard`). */
+/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding (glass on mobile and in Apple's look); as a sheet, a clear frame the full width holding a floating glass card (`SheetCard`). */
 export function menuPopupClass(): string {
   if (menuIsSheet()) return cx("w-full px-2 pb-[calc(env(safe-area-inset-bottom)+8px)]", TEXT.body);
   return cx("min-w-[200px] p-1 shadow-md", surfaceClass(cx("bg-popover", RADIUS, LINE.border)), TEXT.body, MOTION);
 }
 
-/** The popup's glass on mobile (a popup, not a sheet: the sheet's card carries its own). */
+/** The popup's glass (a popup, not a sheet: the sheet's card carries its own). */
 export function menuPopupStyle() {
   return glassy() && !menuIsSheet() ? glassStyle(14) : undefined;
 }

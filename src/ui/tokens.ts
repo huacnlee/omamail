@@ -5,7 +5,8 @@
 // look follows docs/DESIGN.md "Visual language v2: after NsVim": flat, 2pt
 // corners, depth from three ink steps and hairlines, hover `surface-raised`,
 // selection the `selection` fill with brighter semibold text, the keyboard
-// focus a 1pt primary ring inset on the item (no leading-edge bars).
+// focus a 1pt primary ring inset on the item (no leading-edge bars). On macOS
+// and iOS `appleLook()` picks the rounder, borderless variant.
 //
 // Features use TEXT for the text they lay out themselves; FILL, LINE and
 // SIZE are for the ui layer's own components.

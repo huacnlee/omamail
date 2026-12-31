@@ -547,7 +547,7 @@ export function ListRow(props: ListRowProps) {
             row is hovered, selected or holds the focus; hidden, they take no
             press, so a click there is the row's. */}
         <View
-          class={cx("absolute top-0 bottom-0 justify-center", sizedBox("right-[15px]", "right", 15))}
+          class={cx("absolute top-0 bottom-0 justify-center", inset() ? sizedBox("right-[7px]", "right", 7) : sizedBox("right-[15px]", "right", 15))}
           style={{ pointerEvents: "box-none" }}
         >
           <View

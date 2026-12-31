@@ -9,6 +9,7 @@ import { signal, type JSX } from "nsh";
 import { escapeMayClose, imeSafe, trackOverlay } from "./overlays-stack";
 import { scaled } from "./font";
 import { glassy, glassStyle, surfaceClass } from "./Glass";
+import { appleLook } from "./theme";
 import { Titled } from "./Titled";
 import { cx, LINE, RADIUS, TEXT } from "./tokens";
 
@@ -62,11 +63,12 @@ export function Popover(props: PopoverProps) {
       popupClass={cx(
         // Titled: the frame is the Titled panel's own (its title on the
         // border), so the popup draws no border or padding of its own.
-        // On mobile an untitled popover is Liquid Glass (Glass.tsx).
+        // Untitled, it is Liquid Glass where the look has it (Glass.tsx).
         props.title ? "" : cx(props.padded === false ? "" : "p-3", "gap-2", surfaceClass(LINE.border)),
         props.title ? "bg-popover" : surfaceClass("bg-popover"),
         "shadow-md",
-        RADIUS,
+        // The corners of the frame it holds.
+        props.title && appleLook() ? "rounded-[14px]" : RADIUS,
         TEXT.body,
         MOTION,
       )}
@@ -120,8 +122,8 @@ export function HoverCard(props: HoverCardProps) {
       margin={scaled(8)}
       onOpenChange={(e) => props.onOpenChange?.({ open: e.open })}
       trigger={props.trigger}
-      popupClass={cx("p-3 gap-2 shadow-md", surfaceClass(cx("bg-popover", RADIUS, LINE.border)), TEXT.body, MOTION)}
-      popupStyle={{ width: scaled(280), ...(glassy() ? glassStyle(14) : {}) }}
+      popupClass={cx("p-3 gap-2 shadow-md", appleLook() ? "" : cx("bg-popover", RADIUS, LINE.border), TEXT.body, MOTION)}
+      popupStyle={{ width: scaled(280), ...(appleLook() ? glassStyle(14) : {}) }}
       popupStartingClass={HIDDEN}
       popupEndingClass="opacity-0"
     >

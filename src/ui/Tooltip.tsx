@@ -4,8 +4,9 @@
 // as the platform writes it (`mod-s` is `cmd` `s` on macOS). At most 320
 // wide. Every size scales with the base size.
 import { Text, View } from "nsh";
-import { glassy, glassStyle, surfaceClass } from "./Glass";
+import { glassStyle } from "./Glass";
 import { KeyCaps } from "./Menu";
+import { appleLook } from "./theme";
 import { cx, LINE, RADIUS, sizedBox, TYPE } from "./tokens";
 
 export interface TooltipProps {
@@ -24,10 +25,10 @@ export function Tooltip(props: TooltipProps) {
       class={cx(
         "flex-row items-center gap-2 px-2 py-1 shadow-md",
         sizedBox("max-w-[320px]", "max-w", 320),
-        surfaceClass(cx("bg-surface", RADIUS, LINE.border)),
+        appleLook() ? "" : cx("bg-surface", RADIUS, LINE.border),
         TYPE.sm,
       )}
-      style={glassy() ? glassStyle(8) : undefined}
+      style={appleLook() ? glassStyle(8) : undefined}
     >
       <Text class="text-foreground">{props.label}</Text>
       <If when={props.shortcut != null && props.shortcut !== ""}>

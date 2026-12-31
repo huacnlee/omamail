@@ -326,7 +326,7 @@ export function ListItem(props: ListItemProps) {
     cx(
       "rounded-none text-foreground",
       RING.rest,
-      rest.selected ? cx(FILL.selected, SELECTED_TEXT, "hover:bg-selection") : cx("bg-transparent", FILL.hover),
+      rest.selected ? cx(FILL.selected, SELECTED_TEXT, appleLook() ? "" : "hover:bg-selection") : cx("bg-transparent", FILL.hover),
       FILL.pressed,
       RING.focus,
       controlHeight("medium"),

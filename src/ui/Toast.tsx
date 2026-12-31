@@ -266,7 +266,7 @@ function Notice(props: { entry: () => ToastEntry }) {
       transitionStatus={props.entry().status}
       accessibilityLabel={spoken()}
       onDismissRequest={() => dismissKey(key)}
-      // On mobile a banner of Liquid Glass, as iOS 26 draws one.
+      // On mobile and in Apple's look a banner of Liquid Glass, as iOS 26 draws one.
       class={cx("flex-row w-full shadow-md text-foreground transition-all duration-[140ms]", surfaceClass("border border-border rounded-(--radius) bg-surface"))}
       style={glassy() ? glassStyle(20) : undefined}
       startingClass={cx("opacity-0 translate-y-2")}

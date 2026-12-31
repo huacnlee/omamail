@@ -37,6 +37,11 @@ function ReleasesSearch(props: { children: JSX.Element }) {
   );
 }
 
+/** Apple's look puts a bar's buttons on glass; elsewhere they sit on the bar. */
+function HeaderGlass(props: { children: JSX.Element }) {
+  return <If when={appleLook()} else={props.children}><GlassGroup>{props.children}</GlassGroup></If>;
+}
+
 export function Header(props: HeaderProps) {
   cleanup(() => height.set(0));
   const mailTools = () => !app.showPage() && !app.composing() && !app.calendarVisible();
@@ -48,9 +53,9 @@ export function Header(props: HeaderProps) {
       <View class={cx("flex-1 flex-row items-center gap-3")}>
         <View class={cx("flex-row items-center gap-1")}>
           <ReleasesSearch>
-            <GlassGroup>
+            <HeaderGlass>
               <AppMenu canQuit={props.canQuit} onQuit={props.onQuit} />
-            </GlassGroup>
+            </HeaderGlass>
           </ReleasesSearch>
         </View>
         <View class="flex-1 flex-row justify-center">
@@ -63,7 +68,7 @@ export function Header(props: HeaderProps) {
         <If when={mailTools()}>
           <View class={cx("flex-row items-center gap-2")}>
             <ReleasesSearch>
-              <GlassGroup>
+              <HeaderGlass>
               <ToolButton
                 icon="refresh"
                 iconOnly
@@ -73,7 +78,7 @@ export function Header(props: HeaderProps) {
                 shortcut="f5"
                 onPress={() => runCommand("refresh")}
               />
-              </GlassGroup>
+              </HeaderGlass>
             </ReleasesSearch>
             <ReleasesSearch>
               <Button

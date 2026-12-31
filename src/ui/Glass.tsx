@@ -79,10 +79,16 @@ export function glassSurface(popover: string, kind: "bar" | "panel", material: M
 
 /** The style of a glass surface with corners of `radius` points at base 14 (scaled); `full` for a capsule. */
 export function glassStyle(radius: number | "full", kind: "bar" | "panel" = "panel"): ViewStyle {
+  const corners: ViewStyle = { borderRadius: radius === "full" ? 9999 : scaled(radius), borderCurve: "continuous" };
+  return { ...(appleLook() ? glassSurface(popoverColor(), kind, MATERIAL) : plainGlass(kind)), ...corners };
+}
+
+/** The glass of a phone or tablet outside Apple's look (Android, the Omarchy theme): the material alone, a panel's tinted. */
+function plainGlass(kind: "bar" | "panel"): ViewStyle {
   return {
-    ...glassSurface(popoverColor(), kind, MATERIAL),
-    borderRadius: radius === "full" ? 9999 : scaled(radius),
-    borderCurve: radius === "full" ? "circular" : "continuous",
+    glassEffect: "regular",
+    glassTintColor: kind === "panel" ? withAlpha(popoverColor(), 0xb0 / 255) : undefined,
+    backdropFilter: "blur(24px)",
   };
 }
 

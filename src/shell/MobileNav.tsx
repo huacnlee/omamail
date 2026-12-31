@@ -150,7 +150,7 @@ export function MobileNavBar(props: MobileNavBarProps) {
               <ToolButton testID="mobile-selection-done" label="Done" size="large" onPress={() => listStore.clearChecks()} />
             </GlassGroup>
           </If>
-          <GlassGroup class={selecting() ? "hidden" : ""}>
+          <GlassGroup class={selecting() || !(listTools() || roots() || !ready()) ? "hidden" : ""}>
           <If when={listTools()}>
             <ToolButton
               testID="mobile-search"

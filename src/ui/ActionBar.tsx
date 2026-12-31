@@ -27,12 +27,12 @@ const FLOATING_BAR_ROOM = ACTION_BAR_HEIGHT + 2 * FLOAT_GUTTER;
 
 /** On a phone the bar clears the home indicator, whose room its pane does not leave (`toolbarFloats`); elsewhere the gutter. */
 function floatBottom(): string {
-  return toolbarFloats() ? "bottom-[env(safe-area-inset-bottom)]" : `bottom-[${scaled(FLOAT_GUTTER)}px]`;
+  return toolbarFloats() ? "bottom-0 mb-[env(safe-area-inset-bottom)]" : `bottom-[${scaled(FLOAT_GUTTER)}px]`;
 }
 
-/** The end padding (a class) of content that scrolls under a floating bar. */
-export function floatingBarRoom(): string {
-  const room = scaled(FLOATING_BAR_ROOM);
+/** The end padding (a class) of content that scrolls under a floating bar, and under `more` points above it. */
+export function floatingBarRoom(more = 0): string {
+  const room = scaled(FLOATING_BAR_ROOM + more);
   return toolbarFloats() ? `pb-[calc(env(safe-area-inset-bottom)+${room}px)]` : `pb-[${room}px]`;
 }
 
