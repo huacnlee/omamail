@@ -6,6 +6,9 @@
 // is plain text, at caption size in muted text, 12pt in from the left.
 import { context, Text, View, type AccessibilityRole, type JSX } from "nsh";
 import { scaled } from "./font";
+import { glassStyle } from "./Glass";
+import type { Hue } from "./hue";
+import { Icon, type IconKey } from "./Icon";
 import { appleLook } from "./theme";
 import { cx, RADIUS, TEXT, TYPE } from "./tokens";
 
@@ -33,6 +36,9 @@ export interface TitledProps {
    * knockout never reads as a chip of another shade.
    */
   surface?: TitledSurface;
+  /** In Apple's look, a glyph before the title that names what the panel holds, and its color. */
+  icon?: IconKey;
+  hue?: Hue;
   /** Its frame turns primary while the keyboard focus is inside (a finder's filter field: the one focus border). */
   focusWithin?: boolean;
   /** Content on the top edge at the right, 12pt in, on the same knockout (an "N / M" count). */
@@ -94,18 +100,25 @@ export function Titled(props: TitledProps) {
 
 /**
  * The panel in Apple's look: the outer one a rounded surface with a heading, one
- * inside it (a finder's field, its results) a caption over a hairline group.
+ * inside it a caption over a hairline group. A list with its count (a finder's
+ * results) draws no group: its rows are what bounds it.
  */
 function ApplePanel(props: TitledProps & { nested: boolean }) {
   const corners = () => (props.nested ? RADIUS : "rounded-[14px]");
+  // On a floating surface (a finder's card, a titled popover) the glass is the surface's.
+  const floats = () => props.surface === "popover" && !props.nested;
   return (
     <View
-      class={cx("group", props.nested ? "" : cx(FILLS[props.surface ?? "background"], corners(), "border border-border"), props.class ?? "")}
+      class={cx("group", props.nested ? "" : floats() ? "" : cx(FILLS[props.surface ?? "background"], corners(), "border border-border"), props.class ?? "")}
+      style={floats() ? glassStyle(14) : undefined}
       testID={props.testID}
       role={props.role}
       accessibilityLabel={props.role ? props.title : undefined}
     >
       <View class={cx("flex-row items-center gap-2", props.nested ? "px-1 pb-1" : "px-4 pt-3")}>
+        <If when={props.icon && !props.nested}>
+          <Icon name={props.icon!} hue={props.hue} size={16} />
+        </If>
         <Text
           testID={props.testID ? `${props.testID}-title` : undefined}
           class={cx("flex-1 line-clamp-1", props.nested ? cx(TYPE.sm, "text-text-secondary") : cx(TYPE.md, "font-semibold text-bright"))}
@@ -118,7 +131,7 @@ function ApplePanel(props: TitledProps & { nested: boolean }) {
       </View>
       <View class={cx("flex-1", props.bodyClass ?? "")}>
         <SurfaceContext.Provider value={() => props.surface ?? "background"}>{props.children}</SurfaceContext.Provider>
-        <If when={props.nested}>
+        <If when={props.nested && !props.trailing}>
           <View
             testID={props.testID ? `${props.testID}-frame` : undefined}
             class={cx("absolute inset-0 z-10 border border-border pointer-events-none", props.focusWithin ? "group-focus-within:border-primary" : "", corners())}

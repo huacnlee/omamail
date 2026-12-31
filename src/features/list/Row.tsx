@@ -91,6 +91,7 @@ export function MessageRow(props: MessageRowProps) {
         label: starVerb() === "unstar" ? "Unstar" : "Star",
         icon: "star",
         selected: row().starred,
+        onClass: "text-star",
         shortcut: "s",
         onPerform: () => listStore.act(untracked(starVerb), [untracked(id)]),
       });

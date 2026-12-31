@@ -50,6 +50,8 @@ export interface InitialAvatarProps {
   icon?: IconKey;
   /** `small` 18pt, `medium` 22pt (default, the switcher's), `large` 32pt. */
   size?: AvatarSize;
+  /** It lies on a selected row: the page's color alone, as a wash would sink into the fill. */
+  onFill?: boolean;
   /** Hidden from screen readers: the name is beside it. */
   decorative?: boolean;
   testID?: string;
@@ -71,7 +73,7 @@ export function InitialAvatar(props: InitialAvatarProps) {
       accessibilityLabel={label()}
       class={cx(corners(), "overflow-hidden", appleLook() ? "bg-background" : "", BOX[size()])}
       imageClass="size-full transition-opacity duration-[180ms] motion-reduce:transition-none"
-      fallbackClass={cx("size-full items-center justify-center", appleLook() ? HUE_WASH[hue()] : cx("border border-border", FILL.raised), corners())}
+      fallbackClass={cx("size-full items-center justify-center", appleLook() ? (props.onFill ? "" : HUE_WASH[hue()]) : cx("border border-border", FILL.raised), corners())}
       fallback={
         <View class="size-full items-center justify-center">
           {props.icon ? (

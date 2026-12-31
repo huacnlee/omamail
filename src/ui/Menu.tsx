@@ -36,7 +36,7 @@ import { glassy, glassStyle, surfaceClass } from "./Glass";
 import { HUE_TEXT, type Hue } from "./hue";
 import { icons, washedGlyph, type IconKey } from "./Icon";
 import { appleLook } from "./theme";
-import { cx, FILL, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
+import { scrimClass, cx, FILL, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
 
 type Placement = "top" | "bottom" | "left" | "right";
 type Align = "start" | "center" | "end";
@@ -92,9 +92,6 @@ export interface MenuProps {
   class?: string;
 }
 
-/** The scrim behind a sheet, as the dialogs' (Dialog.tsx): the window taken toward `muted`. */
-const SCRIM = "bg-muted/70";
-
 /** The top of a sheet: a grab handle, and the menu's title when it has one. */
 function SheetHead(props: { title?: string | null }) {
   return (
@@ -129,7 +126,7 @@ export function Menu(props: MenuProps) {
       popupStyle={menuPopupStyle()}
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
-      backdropClass={SCRIM}
+      backdropClass={scrimClass()}
       onOpenChange={(e) => setOpen(e.open)}
       trigger={props.trigger}
     >
@@ -178,7 +175,7 @@ export function ContextMenu(props: ContextMenuProps) {
       popupStyle={menuPopupStyle()}
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
-      backdropClass={SCRIM}
+      backdropClass={scrimClass()}
       onOpenChange={(e) => setOpen(e.open)}
       trigger={<View class={props.class ?? "w-full"}>{props.children}</View>}
     >

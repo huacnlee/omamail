@@ -9,7 +9,7 @@
 import { Text, View, createAnimatedValue, effect, reduceMotion, signal } from "nsh";
 import * as Calendar from "../../mail/calendar/calendar";
 import { formatDate, WEEKDAYS } from "../../mail/calendar/format";
-import { CLASS, HoverCard, Icon, LINE, cx, TEXT, sizedBox, TYPE, scaled } from "../../ui";
+import { buttonRadius, CLASS, HoverCard, Icon, LINE, cx, TEXT, sizedBox, TYPE, scaled } from "../../ui";
 import { eventLabel, eventTitle, eventTone, EventLine, isAllDay, rangeLabel, startLabel } from "./parts";
 import { controller, eventKey, view } from "./service";
 import { localeHourCycle } from "./time";
@@ -200,7 +200,7 @@ function MonthCell(props: {
         "focus-visible:border focus-visible:border-primary")}
     >
       <View class="flex-row items-center justify-between px-2" style={{ height: CELL_HEAD() }}>
-        <View class={cx(sizedBox("min-w-[20px]", "min-w", 20), sizedBox("h-[18px]", "h", 18), "px-1 items-center justify-center rounded-(--radius)",
+        <View class={cx(sizedBox("min-w-[20px]", "min-w", 20), sizedBox("h-[18px]", "h", 18), "px-1 items-center justify-center", buttonRadius(),
           today() ? "bg-primary" : "")}>
           <Text class={cx(TYPE.sm, TEXT.mono, today() ? "text-primary-foreground font-semibold"
             : props.day.inMonth ? "text-foreground" : "text-text-secondary")}>

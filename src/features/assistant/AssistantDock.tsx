@@ -10,7 +10,7 @@ import { COMMAND_LABELS, commandMatches, historyLabel, historyParts, isActive, p
 import { app } from "../../app/store";
 import { registerCommand, registerEscape, reportKeyState } from "../../keys/commands";
 import {
-  Button, EmptyPane, Icon, IconButton, ListItem, RADIUS, SPLIT_HIT, SplitHandle, TEXT, Textarea, ToolButton, cx, DURATION, DISTANCE, enterRise,
+  appleLook, Button, cardClass, EmptyPane, Icon, IconButton, ListItem, RADIUS, SPLIT_HIT, SplitHandle, TEXT, Textarea, ToolButton, cx, DURATION, DISTANCE, enterRise,
   KeyHints, LINE, scaled, sizedBox, type KeyHint, type TextareaRef,
 } from "../../ui";
 import { ChatText } from "./ChatText";
@@ -299,7 +299,7 @@ export function AssistantDock(props: AssistantDockProps) {
             <If when={assistant.historyMode()}>
               <ToolButton testID="agent-history-back" icon="back" label="Chat" onPress={() => assistant.leaveHistory()} />
             </If>
-            <Icon name="agent" size={16} class={TEXT.secondary} />
+            <Icon name={appleLook() ? "sparkles" : "agent"} hue="violet" size={16} class={appleLook() ? "" : TEXT.secondary} />
             <Text class={cx(TEXT.title, "line-clamp-1 flex-1")}>{assistant.title()}</Text>
             <If when={!assistant.historyMode()}>
               <ToolButton icon="clock" iconOnly label="History..." onPress={() => assistant.showHistory()} />
@@ -375,6 +375,7 @@ export function AssistantDock(props: AssistantDockProps) {
                   <EmptyPane
                     layout="inline"
                     icon="sparkles"
+                    hue="violet"
                     title={assistant.available() ? "Ask about this mail" : runner.availabilityError()}
                     description={assistant.available() ? "Summaries, replies and questions stay in this panel until you send them." : undefined}
                   />
@@ -436,7 +437,7 @@ export function AssistantDock(props: AssistantDockProps) {
 
               {/* Commands */}
               <If when={commandsOpen()}>
-                <View class={cx(RADIUS, "mx-4 mt-2 border border-border bg-surface p-1")} role="menu">
+                <View class={cx("mx-4 mt-2 p-1", cardClass())} role="menu">
                   <Each of={matches()}>
                     {(command, index) => (
                       <ListItem selected={index() === commandIndex()} accessibilityLabel={COMMAND_LABELS[command()]} onPress={() => {
@@ -444,7 +445,7 @@ export function AssistantDock(props: AssistantDockProps) {
                         void assistant.submit();
                       }}>
                         <View class="flex-row items-center gap-3">
-                          <Text class={cx(TEXT.body, TEXT.mono)}>{command()}</Text>
+                          <Text class={cx(TEXT.body, TEXT.code)}>{command()}</Text>
                           <Text class={cx(TEXT.caption, "flex-1 line-clamp-1")}>{COMMAND_LABELS[command()]}</Text>
                         </View>
                       </ListItem>

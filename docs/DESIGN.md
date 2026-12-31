@@ -50,6 +50,12 @@ Borrow its materials and proportions; Omamail stays a mail client.
   - Outside this look `hue` is ignored.
 - **People are circles in their hue**: the message list (`ListRow person`), the open message's sender and the account switcher.
 - **Settings are cards**: each section is a heading with its glyph over one rounded card on `muted`, its rows parted by hairlines. What a section is about (`SettingSection hint`) stands outside the card.
+- **A page of cards** lies on `muted` (`pageClass()`, `cardClass()`): Settings and adding a mailbox.
+- **Compose** is a letter, not a form: From, To and Subject are lines between hairlines, and the body has no box. The caret shows the focus.
+- **Behind a dialog or a sheet** the window is dimmed (`scrimClass()`), so its colors stay; it is never washed out.
+- **Figures** (times, counts, dates, key caps) are in the system's face with digits of one width. Only code and commands are mono (`TEXT.code`).
+- **What names a kind also has its hue** outside the sidebar: an empty pane's glyph (`EmptyPane hue`), a card's heading (`Titled icon hue`), a label in a picker (`PickerRow hue`), the AI panel in violet. A calendar's color is one of the hues.
+- **On a selected row** an avatar is its letter on the page's color, and a star keeps its amber.
 - **States** are washes of the text color, so they read on glass and on a page. An open message's row keeps the `selection` fill.
 - **Titled panels** set their title inside, as a heading, rather than on the border.
 

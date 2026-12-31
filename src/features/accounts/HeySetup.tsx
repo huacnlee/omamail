@@ -3,7 +3,7 @@
 // Port of components/HeySetupPage.qml and providers/HeyAuth.qml.
 import { cleanup, Clipboard, signal, Text, untracked, View } from "nsh";
 import * as Accounts from "../../mail/accounts";
-import { Button, cx, RADIUS, TEXT, toast } from "../../ui";
+import { cardClass, Button, cx, RADIUS, TEXT, toast } from "../../ui";
 import { listStore } from "../list/store";
 import type { SetupContext } from "./context";
 import { Abort, heyProfileEmail, heyProgram, heySignedIn, heySignIn, heySignOut, openExternal } from "./flows";
@@ -105,7 +105,7 @@ export function HeySetup(props: { context: SetupContext }) {
         <Progress text="Checking for the HEY CLI…" />
       </If>
       <If when={checked() && program() === ""}>
-        <View class={cx("gap-3 p-4 border border-border bg-surface", RADIUS)}>
+        <View class={cx("gap-3 p-4", cardClass())}>
           <View class="flex-row items-center gap-1">
             <Text class={cx(TEXT.body, "font-semibold")}>Install the</Text>
             <Button size="small" variant="ghost" label="HEY CLI..." onPress={() => void openExternal(CLI_URL)} />
@@ -113,7 +113,7 @@ export function HeySetup(props: { context: SetupContext }) {
           <Text class={TEXT.caption}>Run this in a terminal:</Text>
           <View class={cx("flex-row items-center gap-2 px-3 py-2 border border-border bg-inset", RADIUS)}>
             <View selectable class="flex-1">
-              <Text class={cx(TEXT.body, TEXT.mono)}>
+              <Text class={cx(TEXT.body, TEXT.code)}>
                 {INSTALL}
               </Text>
             </View>
@@ -126,7 +126,7 @@ export function HeySetup(props: { context: SetupContext }) {
         </View>
       </If>
       <If when={checked() && program() !== "" && !signedIn()}>
-        <View class={cx("gap-3 p-4 border border-border bg-surface", RADIUS)}>
+        <View class={cx("gap-3 p-4", cardClass())}>
           <Text class={cx(TEXT.body, "font-semibold")}>Sign in to HEY</Text>
           <Note text="This opens HEY in your browser. The token comes back to the HEY CLI, which keeps it in your keyring and refreshes it — Omamail never holds it and never asks for your HEY password." />
           <View class="flex-row items-center gap-3">
@@ -141,7 +141,7 @@ export function HeySetup(props: { context: SetupContext }) {
         </View>
       </If>
       <If when={signedIn()}>
-        <View class={cx("gap-1 p-4 border border-border bg-surface", RADIUS)}>
+        <View class={cx("gap-1 p-4", cardClass())}>
           <Text class={cx(TEXT.body, "font-semibold")}>Connected</Text>
           <Text class={TEXT.caption}>
             {address() !== "" ? address() + " — signed in through the HEY CLI." : "Signed in through the HEY CLI."}

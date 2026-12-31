@@ -156,8 +156,10 @@ export const TEXT = {
   secondary: "text-text-secondary",
   faint: "text-text-faint",
   bright: "text-bright",
-  /** Key caps, times, counts and versions. */
-  mono: "font-mono tabular-nums",
+  /** Key caps, times, counts and versions: digits of one width, in Apple's look in the system's own face. */
+  get mono(): string { return appleLook() ? "tabular-nums" : "font-mono tabular-nums"; },
+  /** Code and commands: the mono face everywhere. */
+  code: "font-mono tabular-nums",
   danger: "text-danger",
   warning: "text-warning",
   success: "text-success",
@@ -169,6 +171,24 @@ export const RADIUS = "rounded-(--radius)";
 /** A button's corners: a capsule in Apple's look, else `RADIUS`. */
 export function buttonRadius(): string {
   return appleLook() ? "rounded-full" : RADIUS;
+}
+
+/** A panel that holds a group on a page: a borderless card in Apple's look (on `pageClass()`), else a hairline box. */
+export function cardClass(): string {
+  return appleLook() ? "rounded-[14px] bg-surface" : `border border-border bg-surface ${RADIUS}`;
+}
+/** The page such cards lie on. */
+export function pageClass(): string {
+  return appleLook() ? "bg-muted" : "bg-background";
+}
+
+/**
+ * Behind a dialog or a sheet: the window taken toward `muted` (below the
+ * background on Ink and Paper alike); in Apple's look it is dimmed, as the
+ * system does, so what is behind keeps its colors.
+ */
+export function scrimClass(): string {
+  return appleLook() ? "bg-black/20 dark:bg-black/45" : "bg-muted/70";
 }
 
 /** Control heights, after nsh-omarchy's `ControlSize`; all scale with the base size. */

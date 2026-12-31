@@ -257,7 +257,7 @@ export function NavRow(props: NavRowProps) {
                 ? "text-text-secondary opacity-60"
                 : props.unread
                   ? "text-foreground font-semibold"
-                  : "text-text-secondary",
+                  : appleLook() ? "text-foreground" : "text-text-secondary",
           )}
         >
           {props.label}
@@ -373,6 +373,8 @@ export interface RowQuickAction {
   icon: IconKey;
   /** The keymap's chord, shown in the tooltip ("e"). */
   shortcut?: string;
+  /** Its color while on, in Apple's look (a star's). */
+  onClass?: string;
   /** A toggle that is on (a filled star). */
   selected?: boolean;
   onPerform: () => void;
@@ -421,7 +423,7 @@ function LaneAction(props: { action: RowQuickAction; testID?: string }) {
         props.action.selected ? "text-bright" : "text-foreground hover:text-bright",
       )}
     >
-      <Icon name={props.action.icon} filled={props.action.selected} size={LANE_GLYPH} />
+      <Icon name={props.action.icon} filled={props.action.selected} size={LANE_GLYPH} class={props.action.selected && appleLook() ? props.action.onClass : undefined} />
     </View>
   );
 }
@@ -498,7 +500,7 @@ export function ListRow(props: ListRowProps) {
     >
       <If when={avatar()}>
         <View testID={props.testID ? `${props.testID}-avatar` : undefined} class="shrink-0 self-center" style={{ marginRight: scaled(10) }}>
-          <InitialAvatar name={props.person?.name} email={props.person?.email} size="large" decorative />
+          <InitialAvatar name={props.person?.name} email={props.person?.email} size="large" onFill={!!props.selected} decorative />
         </View>
       </If>
       <View class={cx("flex-1 min-w-0 gap-1.5")}>

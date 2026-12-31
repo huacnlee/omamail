@@ -5,7 +5,7 @@
 // flows.ts and the pages.
 import { Clipboard, createMotion, Image, reduceMotion, Scroll, Text, View, type JSX } from "nsh";
 import * as Registry from "../../mail/providers/registry";
-import { Button, cx, DISTANCE, enterRise, Icon, Input, Notice, RADIUS, scaled, sizedBox, TEXT, toast } from "../../ui";
+import { appleLook, Button, cardClass, cx, DISTANCE, enterRise, Icon, Input, Notice, pageClass, RADIUS, scaled, sizedBox, TEXT, toast } from "../../ui";
 import { openExternal } from "./flows";
 
 /** The page frame: a column of readable width that rises in when it opens (DESIGN.md "NSH accounts & settings"). */
@@ -13,7 +13,7 @@ export function SetupFrame(props: { testID?: string; children: JSX.Element }) {
   const motion = createMotion({ initial: reduceMotion() ? {} : { opacity: 0, translateY: DISTANCE.page } });
   if (!reduceMotion()) void motion.play(enterRise(DISTANCE.page));
   return (
-    <Scroll class="flex-1 bg-background" contentClass="items-center px-6 py-8">
+    <Scroll class={cx("flex-1", pageClass())} contentClass="items-center px-6 py-8">
       <View testID={props.testID} style={motion.style} class={cx("w-full gap-5", sizedBox("max-w-[560px]", "max-w", 560))}>
         {props.children}
       </View>
@@ -30,11 +30,11 @@ export function ProviderMark(props: { provider: string; size?: number }) {
       when={mark()}
       else={
         <View
-          class={cx("items-center justify-center bg-foreground/8 text-foreground", RADIUS)}
+          class={cx("items-center justify-center text-foreground", appleLook() ? "rounded-[7px] bg-surface" : cx("bg-foreground/8", RADIUS))}
           style={{ width: scaled(size()), height: scaled(size()) }}
           accessibilityLabel={Registry.get(props.provider).name}
         >
-          <Icon class="text-foreground" name={props.provider === "jmap" ? "at" : "mail"} size={Math.round(size() * 0.55)} />
+          <Icon class={appleLook() ? "" : "text-foreground"} hue={props.provider === "jmap" ? "violet" : "blue"} name={props.provider === "jmap" ? "at" : "mail"} size={Math.round(size() * 0.55)} />
         </View>
       }
     >
@@ -105,16 +105,16 @@ export function Step(props: {
   testID?: string;
 }) {
   return (
-    <View testID={props.testID} class={cx("gap-3 p-4 border border-border bg-surface", RADIUS)}>
+    <View testID={props.testID} class={cx("gap-3 p-4", cardClass())}>
       <View class="flex-row items-center gap-3">
         <View
           class={cx(
             "size-6 items-center justify-center",
-            RADIUS,
-            props.done ? "bg-success/18" : "bg-foreground/8",
+            appleLook() ? "rounded-full" : RADIUS,
+            props.done ? "bg-success/18" : appleLook() ? "bg-primary/12" : "bg-foreground/8",
           )}
         >
-          <If when={props.done} else={<Text class={cx(TEXT.captionStrong, TEXT.mono)}>{props.number}</Text>}>
+          <If when={props.done} else={<Text class={cx(TEXT.captionStrong, TEXT.mono, appleLook() ? "text-primary font-semibold" : "")}>{props.number}</Text>}>
             <Icon name="check" size={14} label="Done" />
           </If>
         </View>
@@ -156,12 +156,12 @@ export function DeviceCodeBox(props: { code: string; uri: string; instructions: 
     else toast({ title: "Code copied", kind: "success" });
   }
   return (
-    <View class={cx("gap-3 p-4 border border-border bg-inset", RADIUS)} accessibilityLiveRegion="polite">
+    <View class={cx("gap-3 p-4", appleLook() ? cardClass() : cx("border border-border bg-inset", RADIUS))} accessibilityLiveRegion="polite">
       <Text class={TEXT.caption}>{props.instructions}</Text>
       <View class="flex-row items-center gap-3">
         <View class={cx("px-3 py-1.5 border border-foreground/40 bg-surface", RADIUS)}>
           <View selectable>
-            <Text class={cx(sizedBox("text-lg", "text", 18), "text-bright font-semibold tracking-widest", TEXT.mono)}>
+            <Text class={cx(sizedBox("text-lg", "text", 18), "text-bright font-semibold tracking-widest", TEXT.code)}>
               {props.code}
             </Text>
           </View>
@@ -172,7 +172,7 @@ export function DeviceCodeBox(props: { code: string; uri: string; instructions: 
       </View>
       <If when={props.showUri}>
         <View selectable>
-          <Text class={cx(TEXT.caption, TEXT.mono)}>
+          <Text class={cx(TEXT.caption, TEXT.code)}>
             {props.uri}
           </Text>
         </View>

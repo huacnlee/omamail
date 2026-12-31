@@ -3,7 +3,7 @@
 import { cleanup, signal, Text, untracked, View } from "nsh";
 import * as Accounts from "../../mail/accounts";
 import * as M365 from "../../mail/providers/m365";
-import { Button, cx, RADIUS, TEXT } from "../../ui";
+import { cardClass, Button, cx, TEXT } from "../../ui";
 import { settings } from "../settings/store";
 import type { SetupContext } from "./context";
 import { Abort, m365SignedIn, m365SignIn, m365SignOut, openExternal, type DeviceCode } from "./flows";
@@ -131,7 +131,7 @@ export function M365Setup(props: { context: SetupContext }) {
       </If>
       <ErrorLine text={error()} />
       <If when={!signedIn() && !busy()}>
-        <View class={cx("gap-3 p-4 border border-border bg-surface", RADIUS)}>
+        <View class={cx("gap-3 p-4", cardClass())}>
           <Text class={cx(TEXT.body, "font-semibold")}>One-time Microsoft app setup</Text>
           <NumberedList items={M365.SETUP_STEPS} />
           <Note text="If your organization does not let people approve apps themselves, an administrator has to approve this one before the sign-in works." />
@@ -167,7 +167,7 @@ export function M365Setup(props: { context: SetupContext }) {
         />
       </If>
       <If when={signedIn()}>
-        <View class={cx("gap-1 p-4 border border-border bg-surface", RADIUS)}>
+        <View class={cx("gap-1 p-4", cardClass())}>
           <Text class={cx(TEXT.body, "font-semibold")}>{"Signed in · " + (props.context.account()?.email ?? "")}</Text>
           <Note text="Mail and calendar use this one sign-in. Signing out removes it from this computer." />
         </View>

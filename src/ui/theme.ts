@@ -241,6 +241,13 @@ export const APPLE_DARK: Palette = {
   "hue-violet": "#B79BFF",
   "hue-slate": "#A3B1D1",
   star: "#F9C04F",
+  // A calendar's color is one of the hues.
+  "ansi-1": "#FF7AA5",
+  "ansi-2": "#5FD6A2",
+  "ansi-3": "#F9C04F",
+  "ansi-4": "#5EA8FF",
+  "ansi-5": "#E38BEC",
+  "ansi-6": "#5CCBEB",
 };
 
 /** Light in Apple's look: white pages on the system's light grays. */
@@ -300,6 +307,13 @@ export const APPLE_LIGHT: Palette = {
   "hue-violet": "#7044D6",
   "hue-slate": "#56658E",
   star: "#B96F00",
+  // A calendar's color is one of the hues.
+  "ansi-1": "#C41B55",
+  "ansi-2": "#0F774A",
+  "ansi-3": "#985B00",
+  "ansi-4": "#0066CC",
+  "ansi-5": "#A032A8",
+  "ansi-6": "#00708B",
 };
 
 /** Every role a palette has: the app reads only these. */
