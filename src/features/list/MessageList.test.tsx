@@ -23,13 +23,21 @@ const DRAFT = {
   bodyText: "Saved body",
 };
 
-type Options = { paged?: boolean; failModify?: boolean; unread?: number[]; provider?: "imap" | "outlook"; gmail?: "only" | "mixed" };
+type Options = {
+  paged?: boolean;
+  failModify?: boolean;
+  unread?: number[];
+  provider?: "imap" | "outlook";
+  gmail?: "only" | "mixed";
+  gmailList?: (query: string) => { ids: string[]; nextPageToken?: string; estimate?: number };
+  gmailRow?: Record<string, unknown>;
+};
 
 function backend(options: Options = {}) {
   const calls: { method: string; params: any }[] = [];
   const numbers = options.paged ? Array.from({ length: 50 }, (_, i) => i + 1) : [1, 2, 3];
   const rows = numbers.map((n) => resource(n, options.unread ? { unread: options.unread.includes(n) } : {}));
-  const gmailRow = resource(0, { id: "gmail1", subject: "Recent Gmail message", unread: false });
+  const gmailRow = resource(0, { id: "gmail1", subject: "Recent Gmail message", unread: false, ...options.gmailRow });
   const primary = { ...ACCOUNT, provider: options.provider ?? ACCOUNT.provider };
   const accounts = options.gmail === "only" ? [GMAIL] : options.gmail === "mixed" ? [GMAIL, primary] : [primary];
   const modules = {
@@ -39,11 +47,21 @@ function backend(options: Options = {}) {
         switch (method) {
           case "accounts.read":
             return { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } };
-          case "gmail.list":
-            return { result: { ids: [gmailRow.id], nextPageToken: "", estimate: 1 } };
+          case "gmail.list": {
+            const page = options.gmailList?.(params.query);
+            return {
+              result: {
+                ids: page ? page.ids : [gmailRow.id],
+                nextPageToken: page?.nextPageToken ?? "",
+                estimate: page?.estimate ?? (page ? page.ids.length : 1),
+              },
+            };
+          }
           case "gmail.read":
-            return { result: gmailRow };
+            return { result: { ...gmailRow, ...options.gmailRow } };
           case "gmail.modify":
+          case "gmail.trash":
+          case "gmail.untrash":
             return { result: {} };
           case "imap.list": {
             if (options.paged) {
@@ -247,6 +265,82 @@ test("a Gmail-only archive offers Undo for the stable ID", async () => {
   await app.keyboard.press("F5");
   await app.waitUntil(() => calls.slice(before).some((c) => c.method === "gmail.read"));
   expect(app.shows("text:Recent Gmail message")).toBe(true);
+});
+
+test("restoring a trashed Gmail message lets it show again in one-page and paged Inboxes", async () => {
+  for (const paged of [false, true]) {
+    let inInbox = true;
+    const { app, calls } = await start({
+      gmail: "only",
+      gmailList: (query) => {
+        if (query === "in:trash") return { ids: inInbox ? [] : ["gmail1"] };
+        return { ids: inInbox ? ["gmail1"] : [], nextPageToken: paged ? "older" : "", estimate: paged ? 60 : inInbox ? 1 : 0 };
+      },
+    });
+    await app.keyboard.press("j");
+    await app.keyboard.press("d");
+    await app.waitFor("text:Recent Gmail message", { state: "gone" });
+    await app.waitUntil(() => calls.some((c) => c.method === "gmail.trash"));
+    inInbox = false;
+    if (paged) {
+      const refreshBefore = calls.length;
+      await app.keyboard.press("F5");
+      await app.waitUntil(() => calls.slice(refreshBefore).some((c) => c.method === "gmail.list" && c.params.query === "in:inbox"));
+    }
+    await app.press("id:mailbox-trash");
+    await app.waitFor("text:Recent Gmail message");
+    await app.keyboard.press("j");
+    await app.keyboard.press("d");
+    await app.waitFor("text:Recent Gmail message", { state: "gone" });
+    await app.waitUntil(() => calls.some((c) => c.method === "gmail.untrash"));
+    inInbox = true;
+    await app.press("id:mailbox-inbox");
+    await app.waitFor("text:Recent Gmail message");
+    const again = calls.length;
+    await app.keyboard.press("F5");
+    await app.waitUntil(() => calls.slice(again).some((c) => c.method === "gmail.read"));
+    expect(app.shows("text:Recent Gmail message")).toBe(true);
+  }
+});
+
+test("flag changes in All mail do not unhide an archived message, but Move to Inbox does", async () => {
+  const rowState: Record<string, unknown> = { inInbox: true, unread: true };
+  const { app, calls } = await start({ gmail: "only", gmailRow: rowState });
+  await app.keyboard.press("j");
+  await app.keyboard.press("e");
+  await app.waitFor("text:Recent Gmail message", { state: "gone" });
+  await app.waitUntil(() => calls.some((c) => c.method === "gmail.modify"));
+  rowState.inInbox = false;
+  // Open in All mail (auto-marks read) and star it: still archived, so stale Inbox stays clear.
+  await app.press("id:mailbox-all");
+  await app.waitFor("text:Recent Gmail message");
+  await app.press("id:message-row-0");
+  await app.keyboard.press("s");
+  await app.waitUntil(() => calls.filter((c) => c.method === "gmail.modify").length >= 3);
+  const staleInbox = calls.length;
+  await app.press("id:mailbox-inbox");
+  await app.waitUntil(() => calls.slice(staleInbox).some((c) => c.method === "gmail.read"));
+  expect(app.shows("text:Recent Gmail message")).toBe(false);
+  // Move to Inbox from All mail ends the Inbox removal.
+  await app.press("id:mailbox-all");
+  await app.waitFor("text:Recent Gmail message");
+  await app.rightClick("id:message-row-0");
+  await app.press("text:Move to Inbox");
+  await app.waitUntil(() => calls.some((c) => c.method === "gmail.modify" && c.params.addLabelIds?.includes("INBOX")));
+  await app.press("id:mailbox-inbox");
+  await app.waitFor("text:Recent Gmail message");
+});
+
+test("a stale refresh does not bring back a message reported as spam", async () => {
+  const { app, calls } = await start({ gmail: "only" });
+  await app.rightClick("id:message-row-0");
+  await app.press("text:Report spam");
+  await app.waitFor("text:Recent Gmail message", { state: "gone" });
+  await app.waitUntil(() => calls.some((c) => c.method === "gmail.modify" && c.params.addLabelIds?.includes("SPAM")));
+  const before = calls.length;
+  await app.keyboard.press("F5");
+  await app.waitUntil(() => calls.slice(before).some((c) => c.method === "gmail.read"));
+  expect(app.shows("text:Recent Gmail message")).toBe(false);
 });
 
 test("a mixed archive does not offer a partial Undo when Gmail is first", async () => {

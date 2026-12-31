@@ -23,12 +23,18 @@ export class PendingRemovals {
 
   settle(change: Removal, failed: readonly string[], now = Date.now()) {
     for (const id of failed) change.ids.delete(id);
-    if (!change.ids.size) this.drop(change);
+    if (!change.ids.size) this.changes.delete(change);
     change.accepted = now;
   }
 
-  drop(change: Removal) {
-    this.changes.delete(change);
+  /** End earlier removals for `ids` in `account`, in every query. */
+  clear(account: string, ids: readonly string[]) {
+    if (!this.changes.size || !ids.length) return;
+    for (const change of this.changes) {
+      if (change.account !== account) continue;
+      for (const id of ids) change.ids.delete(id);
+      if (!change.ids.size) this.changes.delete(change);
+    }
   }
 
   /** Only a complete listing requested after the move can confirm an absence.
@@ -40,7 +46,7 @@ export class PendingRemovals {
     for (const change of this.changes) {
       const { ids, accepted } = change;
       if (accepted !== undefined && now - accepted > MAX_AGE) {
-        this.drop(change);
+        this.changes.delete(change);
         continue;
       }
       if (account !== change.account || query !== change.query) continue;
@@ -52,7 +58,7 @@ export class PendingRemovals {
         } else if (row.thread?.count === count) hidden.add(id);
         else ids.delete(id);
       }
-      if (!ids.size) this.drop(change);
+      if (!ids.size) this.changes.delete(change);
     }
     return hidden.size ? rows.filter((row) => !hidden.has(row.id)) : rows;
   }

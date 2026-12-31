@@ -503,9 +503,11 @@ export function act(action: string, ids?: readonly string[], options: ActOptions
       if (!options.stay && !M.survivesAction(view.mailboxKey || "label", action, view.rawQuery, labels, source, after)) leaving.push(row.id);
     }
   }
-  if (leaving.length && !previewRows && (action === "archive" || action === "trash" || M.labelTarget(action))) {
+  if (!previewRows && isMoveAction(action)) {
     const gone = new Set(leaving);
-    for (const group of before) {
+    for (let i = 0; i < before.length; i++) {
+      const group = before[i];
+      removals.clear(group.accountId, groups[i].ids.map((id) => sourceRowId(group.accountId, id)));
       const rows = group.rows.filter((row) => gone.has(row.id));
       if (rows.length) group.removal = removals.add(group.accountId, untracked(() => sourceOf(group.accountId)).query, rows);
     }
@@ -532,6 +534,12 @@ export function act(action: string, ids?: readonly string[], options: ActOptions
   const results = groups.map((group, index) => dispatch(group.accountId, before[index].rows, group.ids, action, labelId));
   void Promise.all(results).then((outcomes) => settle(action, label, before, outcomes, options, labelId));
   return true;
+}
+
+/** Verbs that move a message between folders or labels, not flag-only changes. */
+function isMoveAction(action: string): boolean {
+  return action === "archive" || action === "unarchive" || action === "trash"
+    || action === "untrash" || action === "spam" || M.labelTarget(action) !== "";
 }
 
 function sourceRowId(accountId: string, id: string): string {
@@ -646,7 +654,7 @@ function undo(inverse: string, before: Pending[], labelId: string) {
   batch(() => {
     for (const group of before) {
       const ids = group.rows.map((r) => sourceRowId(group.accountId, r.id));
-      if (group.removal) removals.drop(group.removal);
+      if (isMoveAction(inverse)) removals.clear(group.accountId, ids);
       pendingFlags.add(group.accountId, ids, inverse, Date.now(), group.rows);
       patchSource(group.accountId, (s) => ({ rows: M.restoreRows(s.rows, group.all, ids) }));
     }
