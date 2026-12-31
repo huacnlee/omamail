@@ -21,7 +21,7 @@ import { SettingsPage, settings } from "../features/settings";
 import { keyReport, registerCommand } from "../keys/commands";
 import { keyContext, mouseBack, useKeyRouter } from "../keys/router";
 import { isApple } from "../keys/labels";
-import { ACTION_BAR_HEIGHT, ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, touchUI, uiScale } from "../ui";
+import { ACTION_BAR_HEIGHT, appleLook, ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, toolbarFloats, touchUI, uiScale } from "../ui";
 import { Header } from "./Header";
 import { EdgeSwipeBack, MobileNavBar, MobileToolbar } from "./MobileNav";
 import { migrateLegacyMailClient, startLaunchLinks } from "./launch";
@@ -112,6 +112,9 @@ export function Shell(props: ShellProps) {
   // keeps the desktop's chrome; a Linux phone opts in (ui/touch.ts).
   const phone = () => touchUI() && compact();
 
+  // The list and the open message run to the screen's bottom edge under the floating toolbar.
+  const underToolbar = () => phone() && toolbarFloats() && (body() === "list" || body() === "reader");
+
   // The phone's screens slide as a navigation stack does: a pushed screen
   // (the reader, Settings) comes in from the trailing edge, and going back
   // brings the screen underneath in from the leading side. The edge swipe
@@ -162,7 +165,7 @@ export function Shell(props: ShellProps) {
 
   return (
     <View
-      class={cx("flex-1 bg-background", touchUI() && SAFE_AREA)}
+      class={cx("flex-1 bg-background", touchUI() && SAFE_AREA, touchUI() && !underToolbar() && SAFE_BOTTOM)}
       onKeyDown={(e) => onKey(e, true)}
       onKeyUp={(e) => onKey(e, false)}
       onMouseUp={(e) => {
@@ -232,12 +235,12 @@ export function Shell(props: ShellProps) {
         </View>
       </View>
       <If when={phone()} else={<StatusBar mode={mode()} sidebarToggle={sidebarVisible(state())} />}>
-        <MobileToolbar actions={body() === "list" || body() === "calendar"} />
+        <MobileToolbar actions={body() === "list" || body() === "calendar"} float={underToolbar()} overBar={body() === "reader"} />
       </If>
       <ShortcutHelp />
       {/* Reminders, the event composer and delete confirm, on every page. */}
       <CalendarService />
-      <Toaster bottomInset={bottomActions() ? STATUS_BAR_HEIGHT + ACTION_BAR_HEIGHT : 0} />
+      <Toaster bottomInset={bottomActions() ? STATUS_BAR_HEIGHT + ACTION_BAR_HEIGHT + (appleLook() ? 12 : 0) : 0} />
       {/* Where ui confirm() asks: the main window only, not compose's. */}
       <ConfirmHost />
     </View>
@@ -250,7 +253,10 @@ export function Shell(props: ShellProps) {
  * fills the edges). Desktops keep the edge: the TitleBar already reserves
  * their title band, which they also report as safe area. */
 const SAFE_AREA =
-  "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]";
+  "pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]";
+
+/** The home indicator's room, except where the list scrolls under it. */
+const SAFE_BOTTOM = "pb-[env(safe-area-inset-bottom)]";
 
 /** The list and the reader: side by side with a stored split, or in compact
  * mode one at a time. On a phone the navigation bar holds Back and the

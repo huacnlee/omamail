@@ -32,7 +32,7 @@ import { Icon as NshIcon } from "nsh-icon";
 import * as L from "nsh-icon-lucide";
 import { Omarchy, type IconName } from "nsh-omarchy";
 import { scaled } from "./font";
-import { GLASS, glassStyle, surfaceClass } from "./Glass";
+import { glassy, glassStyle, surfaceClass } from "./Glass";
 import { icons, type IconKey } from "./Icon";
 import { cx, FILL, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
 
@@ -46,21 +46,21 @@ export function menuIsSheet(): boolean {
   return !platform.desktop && horizontalSizeClass() === "compact";
 }
 
-/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding (glass on mobile); as a sheet, a clear frame the full width holding a floating glass card (`SheetCard`). */
+/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding (glass on mobile and in Apple's look); as a sheet, a clear frame the full width holding a floating glass card (`SheetCard`). */
 export function menuPopupClass(): string {
   if (menuIsSheet()) return cx("w-full px-2 pb-[calc(env(safe-area-inset-bottom)+8px)]", TEXT.body);
   return cx("min-w-[200px] p-1 shadow-md", surfaceClass(cx("bg-popover", RADIUS, LINE.border)), TEXT.body, MOTION);
 }
 
-/** The popup's glass on mobile (a popup, not a sheet: the sheet's card carries its own). */
+/** The popup's glass (a popup, not a sheet: the sheet's card carries its own). */
 export function menuPopupStyle() {
-  return GLASS && !menuIsSheet() ? glassStyle(14) : undefined;
+  return glassy() && !menuIsSheet() ? glassStyle(14) : undefined;
 }
 
 /** A sheet's floating card: iOS 26's Liquid Glass with continuous corners, inset from the screen's edges. */
 function SheetCard(props: { children?: JSX.Element }) {
   return (
-    <View class={cx("px-2 pt-2 pb-2", GLASS ? "" : cx("bg-popover border", LINE.border))} style={glassStyle(28)}>
+    <View class={cx("px-2 pt-2 pb-2", glassy() ? "" : cx("bg-popover border", LINE.border))} style={glassStyle(28)}>
       {props.children}
     </View>
   );
@@ -242,7 +242,7 @@ export function MenuItem(props: MenuItemProps) {
         RADIUS,
         tone(),
         "transition-colors duration-[120ms] motion-reduce:transition-none",
-        "hover:bg-surface-raised focus:bg-surface-raised",
+        FILL.cursor,
         FILL.pressed,
         "disabled:bg-transparent disabled:text-text-secondary disabled:opacity-60",
         props.class ?? "",
@@ -296,7 +296,7 @@ export function MenuSubmenu(props: MenuSubmenuProps) {
       sheet() ? cx("gap-3 px-3", sizedBox("h-11", "h", 44)) : cx("gap-2 px-2", sizedBox("h-[30px]", "h", 30)),
       RADIUS,
       "transition-colors duration-[120ms] motion-reduce:transition-none",
-      "hover:bg-surface-raised focus:bg-surface-raised",
+      FILL.cursor,
       FILL.pressed,
     );
   const size = () => scaled(sheet() ? 18 : 14);

@@ -321,3 +321,23 @@ test("a question in the mail window leaves a draft's own window its keys", async
   await app.keyboard.press("mod+enter");
   await app.waitFor("text:Write something before sending");
 });
+
+test("on an iPhone the message scrolls under its bar, which stands above the home indicator", async () => {
+  const safeArea = { top: 59, bottom: 34 };
+  const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 402, height: 874, platform: "ios", safeArea });
+  await app.waitFor("text:Ada Lovelace");
+  // The fixture starts in the Omarchy theme, whose bars stay in the layout.
+  await app.keyboard.press("mod+shift+p");
+  const bottom = (id: string) => {
+    const box = app.layout(id)!;
+    return Math.round(box.y + box.height);
+  };
+  await app.waitUntil(() => bottom("id:list-pane") === 874);
+  expect(bottom("id:mobile-toolbar")).toBe(874 - safeArea.bottom);
+  await app.keyboard.press("enter");
+  await app.keyboard.press("mod+shift+o");
+  await app.waitFor("id:reader-actions");
+  await app.waitUntil(() => bottom("id:reader-actions") === 874 - safeArea.bottom);
+  expect(app.layout("id:reader-actions")!.height >= 44).toBe(true);
+  assertGuarded(guard);
+});
