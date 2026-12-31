@@ -216,7 +216,7 @@ the port does instead.
   (`tokens::CONTROL_*`, `TEXT_*`, `SPACE_*`), and NSH's own text scale
   (`set_font_scale`) belongs to the embedding host, not the app.
 - **Port:** `src/ui/font.ts` reads shell.toml through `Backend.omarchyFont()`
-  (while the app has the focus) and scales by base-size / 14: `TYPE` / `TEXT`,
+  (while the app has the focus) and scales by base-size / 12, Omarchy's default: `TYPE` / `TEXT`,
   control heights, `Icon`, every 4pt spacing class built with `cx`; the ui
   wrappers of nsh-omarchy's Button, IconButton, Input, Textarea, NumberInput,
   ListItem and TitleBar (`src/ui/Controls.tsx`, sizes as host classes; the
