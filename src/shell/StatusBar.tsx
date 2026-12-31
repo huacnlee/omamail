@@ -14,6 +14,9 @@ import { Button, cx, FILL, Kbd, LINE, sizedBox, StatusButton, TEXT, TYPE } from 
 import { AccountMenu } from "./AccountMenu";
 import type { Mode } from "./layout";
 
+/** The status line's height at base size 14. */
+export const STATUS_BAR_HEIGHT = 28;
+
 /** "3 selected", as the Qt bar said it. */
 export function selectionStatus(count: number): string {
   return count === 1 ? "1 selected" : count + " selected";
@@ -44,7 +47,7 @@ export function StatusBar(props: StatusBarProps) {
   return (
     <View
       testID="status-bar"
-      class={cx(sizedBox("h-7", "h", 28), "flex-row items-center gap-2 border-t pr-3", LINE.divider, FILL.inset)}
+      class={cx(sizedBox("h-7", "h", STATUS_BAR_HEIGHT), "flex-row items-center gap-2 border-t pr-3", LINE.divider, FILL.inset)}
       onLayout={(e) => barWidth.set(e.bounds.size.width)}
     >
       {/* The sidebar's toggle at the window's corner (its one home), then

@@ -68,6 +68,21 @@ test("side by side: the reader has no Back", async () => {
   assertGuarded(guard);
 });
 
+for (const width of [640, 900, 1280]) {
+  test(`${width} wide: a notice leaves the open message's buttons free`, async () => {
+    const { app } = await openGuarded("./WholeApp.tsx", { width, height: 800, platform: "linux" });
+    await app.waitFor("text:Ada Lovelace");
+    await app.keyboard.press("enter");
+    await app.keyboard.press("mod+shift+o");
+    await app.waitFor("id:reader-actions");
+    await app.keyboard.press("s");
+    await app.waitFor("text:Undo");
+    await app.wait(300);
+    const undo = app.layout("text:Undo")!;
+    expect(undo.y + undo.height).toBeLessThanOrEqual(app.layout("id:reader-actions")!.y);
+  });
+}
+
 test("the status line is 28 tall, holds the sidebar's toggle, and leaves the address to the sidebar", async () => {
   const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "macos" });
   await app.waitFor("text:Ada Lovelace");
