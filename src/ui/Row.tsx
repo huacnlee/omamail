@@ -17,7 +17,9 @@ import type { RovingFocus } from "./roving";
 import { chordLabel, Kbd } from "./Kbd";
 import { Tooltip as OmTooltip } from "./Tooltip";
 import { CountBadge, badgeText, UnreadDot } from "./Counts";
+import type { Hue } from "./hue";
 import { Icon, type IconKey } from "./Icon";
+import { InitialAvatar } from "./InitialAvatar";
 import { scaled } from "./font";
 import { NAV } from "./sidebar";
 import { CLASS } from "./motion";
@@ -31,6 +33,8 @@ export interface NavRowProps {
   /** The destination's name. Plain text: provider folders are named by servers. */
   label: string;
   icon?: IconKey;
+  /** The color of the kind the icon names, drawn in Apple's look only (`Icon hue`). */
+  hue?: Hue;
   /** The open destination: the selected fill, the label in the foreground and bold. */
   selected?: boolean;
   /** A count worth showing in the suffix lane (unread in a label the user made); 0 shows none. */
@@ -231,8 +235,9 @@ export function NavRow(props: NavRowProps) {
           <Icon
             name={props.icon!}
             size={NAV.icon}
+            hue={props.hue}
             class={cx(
-              appleLook() ? "text-primary" : props.selected ? "text-bright" : "text-text-secondary",
+              appleLook() ? (props.hue ? "" : "text-primary") : props.selected ? "text-bright" : "text-text-secondary",
               props.dimmed && !props.selected ? "opacity-60" : "",
             )}
           />
@@ -292,6 +297,8 @@ export interface ListRowProps {
   role?: "button" | "row" | "option";
   /** The first line: who it is from. */
   overline?: string;
+  /** Who it is from, drawn as an avatar before the text in Apple's look only. */
+  person?: { name?: string | null; email?: string | null };
   /** Beside the overline, before the time: a mailbox name. Named in words, never a tint alone. */
   meta?: JSX.Element;
   /** Messages in the thread (shown from 2): a count chip of its own before the time, so it never reads as part of it. */
@@ -427,10 +434,13 @@ export function listRowHeight(hasDetail: boolean): number {
 /** The lead before a row's text (ring and padding), 16 as on every side: the unread dot is centred in it. */
 const LEAD = 16;
 const DOT = 5;
+/** The large `InitialAvatar`, with 10 after it. */
+const AVATAR = 32;
 
 /** A message summary: overline and time, title, detail; the unread lane at the lead. */
 export function ListRow(props: ListRowProps) {
   const quick = () => props.quickActions ?? [];
+  const avatar = () => props.person !== undefined && appleLook();
   const inset = () => props.flush === true && platform.desktop && appleLook();
   const laneActions = () => quick().length > 0 && !props.laneHidden;
   const a11y = () => quickActionsA11y(quick());
@@ -486,13 +496,19 @@ export function ListRow(props: ListRowProps) {
         CLASS.wash,
       )}
     >
+      <If when={avatar()}>
+        <View testID={props.testID ? `${props.testID}-avatar` : undefined} class="shrink-0 self-center" style={{ marginRight: scaled(10) }}>
+          <InitialAvatar name={props.person?.name} email={props.person?.email} size="large" decorative />
+        </View>
+      </If>
       <View class={cx("flex-1 min-w-0 gap-1.5")}>
         <View class={cx("relative flex-row items-baseline gap-2")}>
-          {/* The dot centred in its lane before the text, on the overline's line. */}
+          {/* The dot centred in its lane before the text, on the overline's line; with an
+              avatar, in the row's leading lane before it. */}
           <View
             testID={props.testID ? `${props.testID}-dot` : undefined}
             class="absolute top-0 bottom-0 justify-center"
-            style={{ left: -(scaled(LEAD) + DOT) / 2 }}
+            style={{ left: -(scaled(LEAD) + DOT) / 2 - (avatar() ? scaled(AVATAR + 10) : 0) }}
           >
             <UnreadDot unread={!!props.unread} size="small" />
           </View>

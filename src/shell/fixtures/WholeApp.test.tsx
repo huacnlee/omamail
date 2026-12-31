@@ -341,3 +341,20 @@ test("on an iPhone the message scrolls under its bar, which stands above the hom
   expect(app.layout("id:reader-actions")!.height >= 44).toBe(true);
   assertGuarded(guard);
 });
+
+test("Apple's look colors what has a kind: people in the list, sections of Settings", async () => {
+  const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1120, height: 720, platform: "macos" });
+  await app.waitFor("text:Ada Lovelace");
+  // The fixture starts in the Omarchy theme: no avatars, and Settings' rail has names only.
+  expect(app.layout("id:message-row-0-avatar") ?? null).toBe(null);
+  await app.keyboard.press("mod+shift+p");
+  await app.waitFor("id:message-row-0-avatar");
+  // The unread dot keeps its lane before the avatar, and the text starts after it.
+  const avatar = app.layout("id:message-row-0-avatar")!;
+  const dot = app.layout("id:message-row-0-dot")!;
+  expect(dot.x + dot.width <= avatar.x).toBe(true);
+  expect(app.layout("text:Ada Lovelace")!.x >= avatar.x + avatar.width).toBe(true);
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-section-appearance");
+  assertGuarded(guard);
+});

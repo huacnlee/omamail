@@ -5,7 +5,7 @@
 // chevron beside the sender opens them (To, Cc, Bcc, each clamped to two lines
 // until asked, and the full time), and the choice is remembered.
 import { Clipboard, computed, signal, Text, View, effect, untracked } from "nsh";
-import { ContextMenuArea, MenuItem, ToolButton, FILL, TEXT, cx } from "../../ui";
+import { appleLook, ContextMenuArea, InitialAvatar, MenuItem, ToolButton, FILL, TEXT, cx } from "../../ui";
 import { readerPrefs } from "./prefs";
 import * as Mime from "../../mail/message/mime";
 import * as Direction from "../../mail/message/direction";
@@ -141,6 +141,9 @@ export function Header(props: HeaderProps) {
         </View>
       </View>
       <View class="flex-row items-center gap-2">
+        <If when={appleLook() && from() !== ""}>
+          <InitialAvatar name={(props.summary.from as Mime.Address)?.display} email={(props.summary.from as Mime.Address)?.email} size="medium" decorative />
+        </If>
         <View class="flex-1 min-w-0">
           <ContextMenuArea
             menu={<MenuItem label="Copy address" icon="copy" onSelect={() => copy(String((props.summary.from as any)?.email || from()), "Address", props.note)} />}

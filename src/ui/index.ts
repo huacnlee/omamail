@@ -22,6 +22,7 @@ export { DatePicker, dateLabel, type DatePickerProps } from "./DatePicker";
 export { Toaster, toast, dismissToast, TOAST_TIMEOUT, type Toast, type ToastKind, type ToastOptions } from "./Toast";
 export { confirm, ConfirmHost, type ConfirmOptions } from "./Confirm";
 export { Icon, icons, iconKeyFor, type IconKey } from "./Icon";
+export { HUES, hueOf, type Hue } from "./hue";
 export * from "./motion";
 
 // App-owned components: what nsh-omarchy lacks, built on nsh/base with the
@@ -77,7 +78,7 @@ export {
   type OmarchyFont,
 } from "./font";
 export { OverlayPanel, type OverlayPanelProps } from "./OverlayPanel";
-export { SettingSection, SettingRow, Hint, Disclosure, type SettingSectionProps, type SettingRowProps, type HintProps, type DisclosureProps } from "./Settings";
+export { SettingSection, SettingRow, settingBlock, Hint, Disclosure, type SettingSectionProps, type SettingRowProps, type HintProps, type DisclosureProps } from "./Settings";
 export { Popover, HoverCard, type PopoverProps, type HoverCardProps } from "./Popover";
 export { ScrollBox, type ScrollBoxProps } from "./ScrollBox";
 export { Menu, ContextMenu, MenuItem, MenuLabel, MenuSeparator, MenuSubmenu, KeyCaps, type MenuProps, type ContextMenuProps, type MenuItemProps, type MenuSubmenuProps } from "./Menu";

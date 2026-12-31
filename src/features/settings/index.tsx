@@ -9,7 +9,7 @@ import { createMotion, platform, reduceMotion, Scroll, signal, Text, View, type 
 import { app } from "../../app/store";
 import { pushKeyLayer } from "../../keys/commands";
 import { startAccounts } from "../accounts/startup";
-import { Button, cx, DISTANCE, enterRise, LINE, NavList, NavRow, scaled, useRovingFocus, SettingSection, sizedBox, TEXT, touchUI } from "../../ui";
+import { appleLook, Button, cx, DISTANCE, enterRise, LINE, NavList, NavRow, scaled, useRovingFocus, SettingSection, sizedBox, TEXT, touchUI, type Hue, type IconKey } from "../../ui";
 import { IdentityFields, MailboxList, SignatureFields } from "./mailboxes";
 import {
   AiSection,
@@ -31,23 +31,30 @@ import { ContactsSettings } from "./ContactsSettings";
 
 export { settings } from "./store";
 
+// Each section has a glyph and a color of its own in Apple's look; neighbours never share one.
 const SECTIONS = [
-  { id: "general", title: "General" },
-  { id: "mailClient", title: "Default mail client" },
-  { id: "appearance", title: "Appearance" },
-  { id: "reading", title: "Reading" },
-  { id: "notifications", title: "Notifications" },
-  { id: "writing", title: "Writing" },
-  { id: "mailboxes", title: "Mailboxes" },
-  { id: "calendars", title: "Calendars" },
-  { id: "contacts", title: "Contacts" },
-  { id: "oauth", title: "Google OAuth client" },
-  { id: "ai", title: "AI" },
-  { id: "privacy", title: "Privacy" },
-  { id: "keyboard", title: "Keyboard" },
-] as const;
+  { id: "general", title: "General", icon: "settings", hue: "slate" },
+  { id: "mailClient", title: "Default mail client", icon: "mail", hue: "blue" },
+  { id: "appearance", title: "Appearance", icon: "palette", hue: "magenta" },
+  { id: "reading", title: "Reading", icon: "book", hue: "cyan" },
+  { id: "notifications", title: "Notifications", icon: "bell", hue: "amber" },
+  { id: "writing", title: "Writing", icon: "edit", hue: "orange" },
+  { id: "mailboxes", title: "Mailboxes", icon: "inbox", hue: "blue" },
+  { id: "calendars", title: "Calendars", icon: "calendar", hue: "rose" },
+  { id: "contacts", title: "Contacts", icon: "people", hue: "lime" },
+  { id: "oauth", title: "Google OAuth client", icon: "key", hue: "amber" },
+  { id: "ai", title: "AI", icon: "sparkles", hue: "violet" },
+  { id: "privacy", title: "Privacy", icon: "shield", hue: "mint" },
+  { id: "keyboard", title: "Keyboard", icon: "keyboard", hue: "slate" },
+] as const satisfies readonly { id: string; title: string; icon: IconKey; hue: Hue }[];
 
 type SectionId = (typeof SECTIONS)[number]["id"];
+
+/** A section's glyph and color. */
+function glyphOf(id: SectionId): { icon: IconKey; hue: Hue } {
+  const { icon, hue } = SECTIONS.find((s) => s.id === id)!;
+  return { icon, hue };
+}
 
 export function SettingsPage() {
   startAccounts();
@@ -85,11 +92,11 @@ export function SettingsPage() {
   // header across the page; under it the sections' rail on `muted` with a
   // hairline on its inner edge, and the rows in one scrolling column, px-6.
   return (
-    <View testID="settings-page" class="flex-1 bg-background" onLayout={(e) => {
+    <View testID="settings-page" class={cx("flex-1", appleLook() ? "bg-muted" : "bg-background")} onLayout={(e) => {
         wide.set(e.bounds.size.width >= scaled(760));
         narrow.set(e.bounds.size.width < scaled(560));
       }}>
-      <View class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-3 px-4 border-b", LINE.divider)}>
+      <View class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-3 px-4 border-b bg-background", LINE.divider)}>
         <If when={app.nav().length > 1}>
           <Button testID="settings-back" size={touchUI() ? "large" : "small"} variant="ghost" icon="arrow-left" label="Back" onPress={() => app.back()} />
         </If>
@@ -111,6 +118,8 @@ export function SettingsPage() {
                   testID={"settings-rail-" + section().id}
                   rovingKey={section().id}
                   label={section().title}
+                  icon={appleLook() ? section().icon : undefined}
+                  hue={section().hue}
                   selected={current() === section().id}
                   onPress={() => go(section().id)}
                 />
@@ -121,28 +130,28 @@ export function SettingsPage() {
         </If>
         <Scroll class="flex-1 min-w-0" contentClass={cx(narrow() ? "px-4" : "px-6", "pb-6")}>
           <View class={cx("w-full", sizedBox("max-w-[720px]", "max-w", 720))} style={motion.style}>
-          <SettingSection testID="settings-section-general" title="General" viewRef={ref("general")}>
+          <SettingSection testID="settings-section-general" title="General" {...glyphOf("general")} viewRef={ref("general")}>
             <GeneralSection />
           </SettingSection>
           <If when={hasMailClient}>
-            <SettingSection testID="settings-section-mailClient" title="Default mail client" viewRef={ref("mailClient")}>
+            <SettingSection testID="settings-section-mailClient" title="Default mail client" {...glyphOf("mailClient")} viewRef={ref("mailClient")}>
               <MailClientSection />
             </SettingSection>
           </If>
-          <SettingSection testID="settings-section-appearance" title="Appearance" viewRef={ref("appearance")}>
+          <SettingSection testID="settings-section-appearance" title="Appearance" {...glyphOf("appearance")} viewRef={ref("appearance")}>
             <AppearanceSection />
           </SettingSection>
-          <SettingSection testID="settings-section-reading" title="Reading" viewRef={ref("reading")}>
+          <SettingSection testID="settings-section-reading" title="Reading" {...glyphOf("reading")} viewRef={ref("reading")}>
             <ReadingSection />
           </SettingSection>
-          <SettingSection testID="settings-section-notifications" title="Notifications" viewRef={ref("notifications")}>
+          <SettingSection testID="settings-section-notifications" title="Notifications" {...glyphOf("notifications")} viewRef={ref("notifications")}>
             <NotificationsSection />
           </SettingSection>
-          <SettingSection testID="settings-section-writing" title="Writing" viewRef={ref("writing")}>
+          <SettingSection testID="settings-section-writing" title="Writing" {...glyphOf("writing")} viewRef={ref("writing")}>
             <UndoSendRow />
             <SignatureFields />
           </SettingSection>
-          <SettingSection testID="settings-section-mailboxes" title="Mailboxes" viewRef={ref("mailboxes")}>
+          <SettingSection testID="settings-section-mailboxes" title="Mailboxes" {...glyphOf("mailboxes")} viewRef={ref("mailboxes")}>
             <IdentityFields />
             <MailboxList />
           </SettingSection>
@@ -154,16 +163,16 @@ export function SettingsPage() {
           <View testID="settings-section-contacts" ref={ref("contacts")}>
             <ContactsSettings />
           </View>
-          <SettingSection testID="settings-section-oauth" title="Google OAuth client" viewRef={ref("oauth")}>
+          <SettingSection testID="settings-section-oauth" title="Google OAuth client" {...glyphOf("oauth")} viewRef={ref("oauth")}>
             <GoogleClientSection />
           </SettingSection>
-          <SettingSection testID="settings-section-ai" title="AI" viewRef={ref("ai")}>
+          <SettingSection testID="settings-section-ai" title="AI" {...glyphOf("ai")} viewRef={ref("ai")}>
             <AiSection />
           </SettingSection>
-          <SettingSection testID="settings-section-privacy" title="Privacy" viewRef={ref("privacy")}>
+          <SettingSection testID="settings-section-privacy" title="Privacy" {...glyphOf("privacy")} viewRef={ref("privacy")}>
             <AnalyticsSetting />
           </SettingSection>
-          <SettingSection testID="settings-section-keyboard" title="Keyboard" viewRef={ref("keyboard")}>
+          <SettingSection testID="settings-section-keyboard" title="Keyboard" {...glyphOf("keyboard")} viewRef={ref("keyboard")}>
             <KeyboardSection />
           </SettingSection>
           </View>

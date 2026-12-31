@@ -15,6 +15,7 @@ export { MailboxDialogs, MailboxSidebar } from "./Sidebar";
 export { MailboxTabs } from "./MailboxTabs";
 export { LabelPicker, MovePicker, openLabelPicker, openMovePicker, pickerRefusal } from "./MessagePicker";
 export { AccountSwitcher, UNIFIED_LABEL, chosenName, accountDetail } from "./AccountSwitcher";
+export { labelHue, mailboxHue } from "./hues";
 export { switcherOpen } from "./popups";
 export { messageDrag, dropView, type DropTarget } from "./drag";
 export { mailboxStore, SLOT_LIMIT } from "./store";

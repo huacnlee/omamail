@@ -95,6 +95,17 @@ export const INK: Palette = {
   "ansi-13": "#D5B8FF",
   "ansi-14": "#86E2E2",
   "ansi-15": "#D6DAE4",
+  // hue.ts: one color for each kind of thing, never for a state.
+  "hue-blue": "#6C9EFF",
+  "hue-cyan": "#5ED3D3",
+  "hue-mint": "#7FD6A0",
+  "hue-lime": "#A7D46F",
+  "hue-amber": "#E5C07B",
+  "hue-orange": "#FFA266",
+  "hue-rose": "#F2777A",
+  "hue-magenta": "#E08FE0",
+  "hue-violet": "#C39BFF",
+  "hue-slate": "#8B93A6",
 };
 
 /** Light "paper": NsVim's editor theme, light. */
@@ -158,6 +169,16 @@ export const PAPER: Palette = {
   "ansi-13": "#9058DC",
   "ansi-14": "#178A8A",
   "ansi-15": "#0F121A",
+  "hue-blue": "#2F5FD0",
+  "hue-cyan": "#0E7575",
+  "hue-mint": "#1D7550",
+  "hue-lime": "#39761D",
+  "hue-amber": "#8A6200",
+  "hue-orange": "#AB5019",
+  "hue-rose": "#B83A3E",
+  "hue-magenta": "#9A3A9A",
+  "hue-violet": "#7A3FC8",
+  "hue-slate": "#5B6273",
 };
 
 /** Dark in Apple's look: the system's dark grays and blue. */
@@ -206,6 +227,16 @@ export const APPLE_DARK: Palette = {
   "chart-3": "#70D7FF",
   "chart-4": "#FFD426",
   "chart-5": "#30DB5B",
+  "hue-blue": "#5EA8FF",
+  "hue-cyan": "#5CCBEB",
+  "hue-mint": "#5FD6A2",
+  "hue-lime": "#A9D66B",
+  "hue-amber": "#F9C04F",
+  "hue-orange": "#FF9A5C",
+  "hue-rose": "#FF7AA5",
+  "hue-magenta": "#E38BEC",
+  "hue-violet": "#B79BFF",
+  "hue-slate": "#A3B1D1",
 };
 
 /** Light in Apple's look: white pages on the system's light grays. */
@@ -254,6 +285,16 @@ export const APPLE_LIGHT: Palette = {
   "chart-3": "#006A99",
   "chart-4": "#8A5A00",
   "chart-5": "#1E7B34",
+  "hue-blue": "#0066CC",
+  "hue-cyan": "#00708B",
+  "hue-mint": "#0F774A",
+  "hue-lime": "#4D730F",
+  "hue-amber": "#A66300",
+  "hue-orange": "#B33F0E",
+  "hue-rose": "#C41B55",
+  "hue-magenta": "#A032A8",
+  "hue-violet": "#7044D6",
+  "hue-slate": "#56658E",
 };
 
 /** Every role a palette has: the app reads only these. */
@@ -293,6 +334,16 @@ export const OMARCHY_FALLBACK: Record<string, string[]> = {
   violet: ["ansi-5", "chart-2", "primary"],
   orange: ["ansi-11", "warning"],
   cyan: ["ansi-6", "chart-3", "primary"],
+  "hue-blue": ["ansi-4", "primary"],
+  "hue-cyan": ["cyan"],
+  "hue-mint": ["success"],
+  "hue-lime": ["ansi-10", "success"],
+  "hue-amber": ["warning"],
+  "hue-orange": ["orange"],
+  "hue-rose": ["danger"],
+  "hue-magenta": ["ansi-13", "violet"],
+  "hue-violet": ["violet"],
+  "hue-slate": ["text-secondary"],
 };
 
 /** The theme file of the app's own palettes: Ink and Paper (what theme.json holds), or with `apple` Apple's look. */

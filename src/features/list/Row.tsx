@@ -12,7 +12,7 @@ import { app } from "../../app/store";
 import type { Summary } from "../../mail/listModel";
 import * as M from "../../mail/listModel";
 import { rowIsConversation } from "../../mail/unified";
-import { Checkbox, Icon, ControlledContextMenu, ListRow, listRowHeight, cx, scaled, ShortcutTooltip, SwipeRow, touchUI, type RowQuickAction, type SwipeAction, TEXT } from "../../ui";
+import { appleLook, Checkbox, Icon, ControlledContextMenu, ListRow, listRowHeight, cx, scaled, ShortcutTooltip, SwipeRow, touchUI, type RowQuickAction, type SwipeAction, TEXT } from "../../ui";
 import { messageDrag } from "../mailbox/drag";
 import { localeHourCycle } from "../calendar/time";
 import { RowMenu } from "./RowMenu";
@@ -167,6 +167,7 @@ export function MessageRow(props: MessageRowProps) {
       // every row, always shown; otherwise `quickActions` overlay the metadata.
       accessibilityLabel={label()}
       overline={M.senderText(row())}
+      person={{ name: M.senderText(row()), email: row().from?.email }}
       meta={
         <>
           <If when={app.unified() && !!row().sourceLabel}>
@@ -182,7 +183,7 @@ export function MessageRow(props: MessageRowProps) {
           {/* A starred row keeps a quiet mark on the trailing spine, named for screen
               readers (as Qt, not while ticking rows). */}
           <If when={caps().star && row().starred && !selectionMode()}>
-            <Icon name="star" filled size={scaled(12)} label="Starred" class="text-primary" />
+            <Icon name="star" filled size={scaled(12)} label="Starred" class={appleLook() ? "text-hue-amber" : "text-primary"} />
           </If>
         </>
       }

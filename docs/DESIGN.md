@@ -43,6 +43,13 @@ Borrow its materials and proportions; Omamail stays a mail client.
   - One layer only: a control on a glass surface is a wash of the text color, never glass itself.
   - Before macOS 26 and iOS 26 the surface is a blur with a stronger fill.
 - **The open message's actions** float over the end of the message as one capsule. A phone's toolbar does the same over the list. The content under a floating bar ends with `floatingBarRoom()`, so its last line scrolls clear.
+- **Color for kinds** (`src/ui/hue.ts`): ten hues of one weight name what has a kind and no state of its own.
+  - Each mailbox, menu row and section of Settings has its own; a label takes one from its top level's name, a person from their address, the same one everywhere.
+  - The glyph is a line over a wash of its own color (`Icon hue`, `NavRow hue`, `MenuItem hue`), with no tile behind it.
+  - A hue never stands for a state, and a control (a toolbar button, a chevron) stays plain. Unread, errors and the selection keep their own roles, and the name is always beside the color.
+  - Outside this look `hue` is ignored.
+- **People are circles in their hue**: the message list (`ListRow person`), the open message's sender and the account switcher.
+- **Settings are cards**: each section is a heading with its glyph over one rounded card on `muted`, its rows parted by hairlines. What a section is about (`SettingSection hint`) stands outside the card.
 - **States** are washes of the text color, so they read on glass and on a page. An open message's row keeps the `selection` fill.
 - **Titled panels** set their title inside, as a heading, rather than on the border.
 

@@ -8,7 +8,7 @@ import { app } from "../app/store";
 import { hasCommand, keyReport, pushKeyLayer, registerEscape, runCommand } from "../keys/commands";
 import { chordLabel } from "../keys/labels";
 import type { IconName } from "nsh-omarchy";
-import { keyCapLabel, keyCapParts, Menu, MenuItem, MenuSeparator, NavRow, Popover, Separator, sizedBox, TEXT, ToolButton, touchUI, TYPE, type IconKey, cx } from "../ui";
+import { keyCapLabel, keyCapParts, Menu, MenuItem, MenuSeparator, NavRow, Popover, Separator, sizedBox, TEXT, ToolButton, touchUI, TYPE, type Hue, type IconKey, cx } from "../ui";
 import { nextSelectable } from "./menuCursor";
 import { checkForUpdates } from "./updates";
 
@@ -36,6 +36,8 @@ interface Row {
   id: string;
   label: string;
   icon?: IconKey;
+  /** The glyph's color in Apple's look. */
+  hue?: Hue;
   /** The same glyph by its Lucide name, for the touch menu's rows. */
   glyph?: IconName;
   /** The key that does the same from anywhere, as the keymap writes it. */
@@ -52,35 +54,35 @@ export function AppMenu(props: AppMenuProps) {
   const cursor = signal(-1);
   const signedIn = () => app.accounts().length > 0;
   const rows = (): Row[] => [
-    { id: "inbox", label: "Inbox", icon: "inbox", glyph: "inbox", visible: !props.touch, enabled: true, run: () => app.openMailbox("inbox") },
+    { id: "inbox", label: "Inbox", icon: "inbox", hue: "blue", glyph: "inbox", visible: !props.touch, enabled: true, run: () => app.openMailbox("inbox") },
     {
-      id: "calendar", label: "Calendar", icon: "calendar", glyph: "calendar", visible: keyReport().calendarAvailable !== false,
+      id: "calendar", label: "Calendar", icon: "calendar", hue: "rose", glyph: "calendar", visible: keyReport().calendarAvailable !== false,
       enabled: true, run: () => app.openPage("calendar"),
     },
     {
-      id: "markRead", label: "Mark these read", icon: "read", glyph: "check", visible: true, separated: true,
+      id: "markRead", label: "Mark these read", icon: "read", hue: "mint", glyph: "check", visible: true, separated: true,
       enabled: signedIn() && hasCommand("markAllRead"), run: () => runCommand("markAllRead"),
     },
     {
-      id: "web", label: "Open web inbox...", icon: "browser", glyph: "external-link", visible: keyReport().canOpenWebInbox === true,
+      id: "web", label: "Open web inbox...", icon: "browser", hue: "cyan", glyph: "external-link", visible: keyReport().canOpenWebInbox === true,
       enabled: signedIn(), run: () => runCommand("openWebInbox"),
     },
     {
-      id: "switch", label: "Switch account...", icon: "people", glyph: "user", keys: "Alt+A", visible: app.accounts().length > 1,
+      id: "switch", label: "Switch account...", icon: "people", hue: "violet", glyph: "user", keys: "Alt+A", visible: app.accounts().length > 1,
       enabled: true, run: () => runCommand("switchAccount"),
     },
-    { id: "settings", label: "Settings...", icon: "settings", glyph: "settings", keys: "Ctrl+,", visible: true, enabled: true, run: () => app.openPage("settings") },
+    { id: "settings", label: "Settings...", icon: "settings", hue: "slate", glyph: "settings", keys: "Ctrl+,", visible: true, enabled: true, run: () => app.openPage("settings") },
     {
-      id: "keyboard", label: "Keyboard...", icon: "keyboard", keys: "?", visible: !touchUI(), enabled: true, separated: true,
+      id: "keyboard", label: "Keyboard...", icon: "keyboard", hue: "magenta", keys: "?", visible: !touchUI(), enabled: true, separated: true,
       run: () => app.openOverlay("shortcuts"),
     },
-    { id: "github", label: "GitHub...", icon: "code", glyph: "external-link", visible: true, enabled: true, run: () => void openExternal(PROJECT_URL) },
-    { id: "twitter", label: "Twitter...", icon: "browser", glyph: "external-link", visible: true, enabled: true, run: () => void openExternal(AUTHOR_URL) },
+    { id: "github", label: "GitHub...", icon: "code", hue: "slate", glyph: "external-link", visible: true, enabled: true, run: () => void openExternal(PROJECT_URL) },
+    { id: "twitter", label: "Twitter...", icon: "browser", hue: "cyan", glyph: "external-link", visible: true, enabled: true, run: () => void openExternal(AUTHOR_URL) },
     {
-      id: "updates", label: "Check for Updates...", icon: "refresh", visible: platform.desktop, enabled: true, separated: true,
+      id: "updates", label: "Check for Updates...", icon: "refresh", hue: "blue", visible: platform.desktop, enabled: true, separated: true,
       run: () => checkForUpdates(),
     },
-    { id: "quit", label: "Quit", icon: "logout", visible: props.canQuit && platform.desktop, enabled: true, separated: true, run: () => props.onQuit() },
+    { id: "quit", label: "Quit", icon: "logout", hue: "slate", visible: props.canQuit && platform.desktop, enabled: true, separated: true, run: () => props.onQuit() },
   ];
   const setOpen = (value: boolean) =>
     batch(() => {
@@ -115,6 +117,7 @@ export function AppMenu(props: AppMenuProps) {
                 testID={"app-menu-" + row().id}
                 label={row().label}
                 icon={row().glyph ?? null}
+                hue={row().hue}
                 disabled={!row().enabled}
                 onSelect={() => choose(row())}
               />
@@ -154,6 +157,7 @@ export function AppMenu(props: AppMenuProps) {
                   testID={"app-menu-" + row().id}
                   label={row().label}
                   icon={row().icon}
+                  hue={row().hue}
                   selected={cursor() === index()}
                   dimmed={!row().enabled}
                   trailing={row().keys ? (

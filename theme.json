@@ -63,7 +63,17 @@
       "ansi-12": "#4A78E0",
       "ansi-13": "#9058DC",
       "ansi-14": "#178A8A",
-      "ansi-15": "#0F121A"
+      "ansi-15": "#0F121A",
+      "hue-blue": "#2F5FD0",
+      "hue-cyan": "#0E7575",
+      "hue-mint": "#1D7550",
+      "hue-lime": "#39761D",
+      "hue-amber": "#8A6200",
+      "hue-orange": "#AB5019",
+      "hue-rose": "#B83A3E",
+      "hue-magenta": "#9A3A9A",
+      "hue-violet": "#7A3FC8",
+      "hue-slate": "#5B6273"
     },
     "dark": {
       "background": "#0E1016",
@@ -124,7 +134,17 @@
       "ansi-12": "#8DB4FF",
       "ansi-13": "#D5B8FF",
       "ansi-14": "#86E2E2",
-      "ansi-15": "#D6DAE4"
+      "ansi-15": "#D6DAE4",
+      "hue-blue": "#6C9EFF",
+      "hue-cyan": "#5ED3D3",
+      "hue-mint": "#7FD6A0",
+      "hue-lime": "#A7D46F",
+      "hue-amber": "#E5C07B",
+      "hue-orange": "#FFA266",
+      "hue-rose": "#F2777A",
+      "hue-magenta": "#E08FE0",
+      "hue-violet": "#C39BFF",
+      "hue-slate": "#8B93A6"
     }
   }
 }

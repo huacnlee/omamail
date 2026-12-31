@@ -33,7 +33,9 @@ import * as L from "nsh-icon-lucide";
 import { Omarchy, type IconName } from "nsh-omarchy";
 import { scaled } from "./font";
 import { glassy, glassStyle, surfaceClass } from "./Glass";
-import { icons, type IconKey } from "./Icon";
+import { HUE_TEXT, type Hue } from "./hue";
+import { icons, washedGlyph, type IconKey } from "./Icon";
+import { appleLook } from "./theme";
 import { cx, FILL, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
 
 type Placement = "top" | "bottom" | "left" | "right";
@@ -199,6 +201,8 @@ export interface MenuItemProps {
   icon?: IconName | null;
   /** A glyph before the label from ui's own set (`Icon`'s names), in place of `icon`. */
   glyph?: IconKey | null;
+  /** The color of the kind the glyph names (a mailbox), drawn in Apple's look only. */
+  hue?: Hue | null;
   /** A shortcut at the row's end, as the keymap writes it: `"mod-s"` reads `cmd-s` on macOS. */
   shortcut?: string | null;
   /** A checkable row: an accent check at its end while `true`. Left out, the row is not checkable. */
@@ -227,6 +231,8 @@ export function lucide(name: string): string | undefined {
 /** A menu row. */
 export function MenuItem(props: MenuItemProps) {
   const checkable = () => props.checked !== undefined && props.checked !== null;
+  const svg = () => (props.glyph ? icons[props.glyph] : props.icon ? lucide(props.icon) : undefined);
+  const hue = () => (appleLook() && !props.disabled ? props.hue : null);
   const tone = () => (props.danger && !props.disabled ? "text-danger" : "text-foreground");
   return (
     <BaseMenuItem
@@ -248,9 +254,9 @@ export function MenuItem(props: MenuItemProps) {
         props.class ?? "",
       )}
     >
-      <If when={props.glyph ? icons[props.glyph] : props.icon && lucide(props.icon)}>
-        <View class={menuIsSheet() && !props.danger ? "text-text-secondary" : ""}>
-          <NshIcon icon={props.glyph ? icons[props.glyph] : lucide(props.icon!)!} size={scaled(menuIsSheet() ? 18 : 14)} />
+      <If when={svg()}>
+        <View class={hue() ? HUE_TEXT[hue()!] : menuIsSheet() && !props.danger ? "text-text-secondary" : ""}>
+          <NshIcon icon={hue() ? washedGlyph(svg()!) : svg()!} size={scaled(menuIsSheet() ? 18 : 14)} />
         </View>
       </If>
       <Text class={cx(menuIsSheet() ? TYPE.body : TYPE.md, "flex-1 line-clamp-1")}>{props.label}</Text>

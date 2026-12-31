@@ -54,8 +54,8 @@ export function ContactsSettings() {
   const mailboxSources = () => sources().filter((s) => s.id !== "local");
 
   return (
-    <SettingSection title="Contacts">
-      <Hint text="People suggested when you address a message or invite guests. Address books are only read, never changed." />
+    <SettingSection title="Contacts" icon="people" hue="lime"
+        hint="People suggested when you address a message or invite guests. Address books are only read, never changed.">
       <SettingRow
         testID="contact-source-local"
         title="On this computer"
