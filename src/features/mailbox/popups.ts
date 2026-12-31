@@ -48,14 +48,21 @@ export function closeLabelPopups() {
   });
 }
 
+/** Closes the message pickers: they hold ids of the list they were opened over. */
+export function closeMessagePickers() {
+  batch(() => {
+    movePick.set(null);
+    labelPick.set(null);
+  });
+}
+
 /** Closes whichever of this feature's popups is open; false when none was. */
 export function closeMailboxPopups(): boolean {
   const open = namePrompt() !== null || labelMove() !== null || movePick() !== null || labelPick() !== null || switcherOpen();
   if (!open) return false;
   batch(() => {
     closeLabelPopups();
-    movePick.set(null);
-    labelPick.set(null);
+    closeMessagePickers();
     switcherOpen.set(false);
   });
   return true;

@@ -71,10 +71,10 @@ test("the handle drags, steps by key and resets", async () => {
 });
 
 test("the dock's default width grows with Omarchy's base size", async () => {
-  const { app, guard } = await openGuarded(PREVIEW, { width: 1400, height: 760 }, { omarchyFont: { family: null, baseSize: 18 } });
+  const { app, guard } = await openGuarded(PREVIEW, { width: 1400, height: 760 }, { omarchyFont: { family: null, baseSize: 15 } });
   await app.waitFor("Send email");
-  // 420 at base 14 is 540 at 18 (under 45% of 1400). Only the guarded run
+  // 420 at Omarchy's default 12 is 525 at 15 (under 45% of 1400). Only the guarded run
   // sets the size; on a real platform it is the machine's.
-  if (guard.guarded) expect(width(app)).toBe(540);
+  if (guard.guarded) expect(width(app)).toBe(525);
   assertGuarded(guard);
 });

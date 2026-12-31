@@ -5,11 +5,13 @@
 // look follows docs/DESIGN.md "Visual language v2: after NsVim": flat, 2pt
 // corners, depth from three ink steps and hairlines, hover `surface-raised`,
 // selection the `selection` fill with brighter semibold text, the keyboard
-// focus a 1pt primary ring inset on the item (no leading-edge bars).
+// focus a 1pt primary ring inset on the item (no leading-edge bars). On macOS
+// and iOS `appleLook()` picks the rounder, borderless variant.
 //
 // Features use TEXT for the text they lay out themselves; FILL, LINE and
 // SIZE are for the ui layer's own components.
 import { scaled, uiScale } from "./font";
+import { appleLook } from "./theme";
 
 /**
  * Interaction fills (Visual language v2): hover is `surface-raised`, the
@@ -19,14 +21,20 @@ import { scaled, uiScale } from "./font";
  */
 export const FILL = {
   rest: "bg-background",
-  hover: "hover:bg-surface-raised",
-  pressed: "active:bg-selection",
-  selected: "bg-selection",
+  // In Apple's look the states are washes of the text color, so they read on
+  // glass and on a plain page alike.
+  get hover(): string { return appleLook() ? "hover:bg-foreground/6" : "hover:bg-surface-raised"; },
+  /** A menu's or a list's row under the pointer or the keyboard. */
+  get cursor(): string {
+    return appleLook() ? "hover:bg-foreground/10 focus:bg-foreground/10" : "hover:bg-surface-raised focus:bg-surface-raised";
+  },
+  get pressed(): string { return appleLook() ? "active:bg-foreground/14" : "active:bg-selection"; },
+  get selected(): string { return appleLook() ? "bg-foreground/10" : "bg-selection"; },
   /** A list row's selection: a half-strength fill, so a wide row next to the
    * sidebar's hairline does not swallow it (the rail keeps the full fill). */
-  rowSelected: "bg-selection/50",
+  get rowSelected(): string { return appleLook() ? "bg-selection" : "bg-selection/50"; },
   /** The selected fill as a Button's `selected:` state. */
-  selectedState: "selected:bg-selection",
+  get selectedState(): string { return appleLook() ? "selected:bg-foreground/12" : "selected:bg-selection"; },
   /** Popups, dialogs, toasts and tooltips. */
   surface: "bg-surface",
   /** Deep wells: sidebars, the status line, inset fields. */
@@ -93,8 +101,8 @@ export const LINE = {
 } as const;
 
 /**
- * Text sizes, drawn at Omarchy's base size 14 and scaled with `uiScale()`
- * (shell.toml `base-size`). Each reads the scale, so a class built in a
+ * Text sizes, drawn at base 14 (Omarchy's default size) and scaled with
+ * `uiScale()` (shell.toml `base-size`). Each reads the scale, so a class built in a
  * binding follows a change; at the default scale they are the plain classes.
  */
 export const TYPE = {
@@ -156,8 +164,12 @@ export const TEXT = {
   accent: "text-primary",
 };
 
-/** The one radius token: 2pt, controls, panels and popups. */
+/** The one radius token: controls, panels and popups (2pt; 7pt in Apple's look). */
 export const RADIUS = "rounded-(--radius)";
+/** A button's corners: a capsule in Apple's look, else `RADIUS`. */
+export function buttonRadius(): string {
+  return appleLook() ? "rounded-full" : RADIUS;
+}
 
 /** Control heights, after nsh-omarchy's `ControlSize`; all scale with the base size. */
 export type Size = "small" | "medium" | "large";

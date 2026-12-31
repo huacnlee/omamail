@@ -15,13 +15,13 @@ import { AssistantDock } from "../features/assistant";
 import { CalendarService, CalendarView } from "../features/calendar";
 import { ComposeSurface, openCompose } from "../features/compose";
 import { MessageList } from "../features/list";
-import { MailboxSidebar, MailboxTabs, mailboxStore } from "../features/mailbox";
+import { MailboxDialogs, MailboxSidebar, MailboxTabs, mailboxStore } from "../features/mailbox";
 import { Reader } from "../features/reader";
 import { SettingsPage, settings } from "../features/settings";
 import { keyReport, registerCommand } from "../keys/commands";
 import { keyContext, mouseBack, useKeyRouter } from "../keys/router";
 import { isApple } from "../keys/labels";
-import { ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, touchUI, uiScale } from "../ui";
+import { ACTION_BAR_HEIGHT, appleLook, ConfirmHost, cx, DURATION, FILL, SplitPane, SplitPanel, Toaster, toolbarFloats, touchUI, uiScale } from "../ui";
 import { Header } from "./Header";
 import { EdgeSwipeBack, MobileNavBar, MobileToolbar } from "./MobileNav";
 import { migrateLegacyMailClient, startLaunchLinks } from "./launch";
@@ -29,7 +29,7 @@ import { bodyFor, LIST, listWidthFor, modeFor, SIDEBAR, sidebarVisible, sidebarW
 import { useMenuBar } from "./menuBar";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { hidesOnClose } from "./windowFocus";
-import { StatusBar } from "./StatusBar";
+import { STATUS_BAR_HEIGHT, StatusBar } from "./StatusBar";
 import { checkForUpdatesQuietly } from "./updates";
 
 export interface ShellProps {
@@ -106,9 +106,17 @@ export function Shell(props: ShellProps) {
   });
   const body = () => bodyFor(state());
   const compact = () => mode() === "compact";
+  // The open message's or the draft's buttons, along the bottom above the status line.
+  const bottomActions = () => body() === "compose" || body() === "reader" || (body() === "split" && app.selectedId() !== "");
   // A phone: one column and touch. A tablet or a desktop window this narrow
   // keeps the desktop's chrome; a Linux phone opts in (ui/touch.ts).
   const phone = () => touchUI() && compact();
+  // Its navigation bar, which names a page and holds its Back. A draft hides
+  // it, also while a page opened over the draft is what shows.
+  const phoneBar = () => phone() && !app.composing();
+
+  // The list and the open message run to the screen's bottom edge under the floating toolbar.
+  const underToolbar = () => phone() && toolbarFloats() && (body() === "list" || body() === "reader");
 
   // The phone's screens slide as a navigation stack does: a pushed screen
   // (the reader, Settings) comes in from the trailing edge, and going back
@@ -160,7 +168,7 @@ export function Shell(props: ShellProps) {
 
   return (
     <View
-      class={cx("flex-1 bg-background", touchUI() && SAFE_AREA)}
+      class={cx("flex-1 bg-background", touchUI() && SAFE_AREA, touchUI() && !underToolbar() && SAFE_BOTTOM)}
       onKeyDown={(e) => onKey(e, true)}
       onKeyUp={(e) => onKey(e, false)}
       onMouseUp={(e) => {
@@ -176,8 +184,8 @@ export function Shell(props: ShellProps) {
       <View class="flex-1 flex-row">
         <View class="flex-1" style={phone() ? { transform: [{ translateX: slide }] } : undefined}>
           <If when={body() === "page"}>
-            <If when={app.navPage().kind === "settings"} else={<AccountSetup />}>
-              <SettingsPage />
+            <If when={app.navPage().kind === "settings"} else={<AccountSetup titled={phoneBar()} />}>
+              <SettingsPage titled={phoneBar()} />
             </If>
           </If>
           <If when={body() === "compose"}>
@@ -218,6 +226,7 @@ export function Shell(props: ShellProps) {
                 </If>
               </SplitPanel>
             </SplitPane>
+            <MailboxDialogs />
           </If>
           <If when={pushed()}>
             <EdgeSwipeBack slide={slide} width={windowSize().width} onBack={() => app.back()} />
@@ -229,12 +238,12 @@ export function Shell(props: ShellProps) {
         </View>
       </View>
       <If when={phone()} else={<StatusBar mode={mode()} sidebarToggle={sidebarVisible(state())} />}>
-        <MobileToolbar actions={body() === "list" || body() === "calendar"} />
+        <MobileToolbar actions={body() === "list" || body() === "calendar"} float={underToolbar()} overBar={body() === "reader"} />
       </If>
       <ShortcutHelp />
       {/* Reminders, the event composer and delete confirm, on every page. */}
       <CalendarService />
-      <Toaster />
+      <Toaster bottomInset={bottomActions() ? STATUS_BAR_HEIGHT + ACTION_BAR_HEIGHT + (appleLook() ? 12 : 0) : 0} />
       {/* Where ui confirm() asks: the main window only, not compose's. */}
       <ConfirmHost />
     </View>
@@ -247,7 +256,10 @@ export function Shell(props: ShellProps) {
  * fills the edges). Desktops keep the edge: the TitleBar already reserves
  * their title band, which they also report as safe area. */
 const SAFE_AREA =
-  "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]";
+  "pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]";
+
+/** The home indicator's room, except where the list scrolls under it. */
+const SAFE_BOTTOM = "pb-[env(safe-area-inset-bottom)]";
 
 /** The list and the reader: side by side with a stored split, or in compact
  * mode one at a time. On a phone the navigation bar holds Back and the

@@ -18,6 +18,7 @@ import { Checkbox as BaseCheckbox, Switch as BaseSwitch } from "nsh/base";
 import { Icon } from "./Icon";
 import { scaled } from "./font";
 import { FieldLabel } from "./Field";
+import { appleLook } from "./theme";
 import { cx, RADIUS } from "./tokens";
 
 type HostProps = { testID?: string; class?: string };
@@ -56,7 +57,8 @@ function Wash() {
 function boxClass(on: boolean): string {
   return cx(
     "shrink-0 items-center justify-center border transition-colors duration-[120ms] ease-out motion-reduce:transition-none",
-    RADIUS,
+    // A 14pt box with the look's own corners would be a circle.
+    appleLook() ? "rounded-[4px]" : RADIUS,
     on ? "border-primary bg-primary" : "border-rule-strong bg-background",
   );
 }
@@ -189,7 +191,7 @@ export function Switch(props: SwitchProps) {
         <View
           class={cx(
             "rounded-full transition-transform duration-[120ms] ease-out motion-reduce:transition-none",
-            value.get() ? "bg-primary-foreground" : "bg-foreground",
+            value.get() ? "bg-primary-foreground" : appleLook() ? "bg-white shadow-sm" : "bg-foreground",
           )}
           style={{ width: scaled(12), height: scaled(12), transform: [{ translateX: value.get() ? travel() : 0 }] }}
         />

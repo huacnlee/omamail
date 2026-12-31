@@ -28,11 +28,11 @@ export * from "./motion";
 // tokens below. Each takes variants, sizes, states and slots, never colors.
 export * from "./tokens";
 export {
-  setThemeMode, themeMode, themeReady, defaultThemeMode, isOmarchyDesktop, setOmarchyDesktop, monoFamily,
+  setThemeMode, themeMode, appleLook, themeReady, defaultThemeMode, isOmarchyDesktop, setOmarchyDesktop, monoFamily,
   THEME_MODES, INK, PAPER, type ThemeMode,
 } from "./theme";
-export { touchUI, phoneDisplays, PHONE_DISPLAY } from "./touch";
-export { GLASS, GlassGroup, glassStyle, surfaceClass, type GlassGroupProps } from "./Glass";
+export { toolbarFloats, touchUI, phoneDisplays, PHONE_DISPLAY } from "./touch";
+export { glassy, GlassGroup, glassStyle, surfaceClass, type GlassGroupProps } from "./Glass";
 export { Kbd, KeyHints, keyCapLabel, keyCapParts, chordKeystroke, chordLabel, keyCaps, isApple, type KbdProps, type KeyHint, type KeyHintsProps } from "./Kbd";
 export { CountBadge, UnreadDot, badgeText, type CountBadgeProps, type UnreadDotProps } from "./Counts";
 export { SectionHeading, type SectionHeadingProps } from "./Section";
@@ -40,7 +40,7 @@ export { InitialAvatar, initialOf, type InitialAvatarProps, type AvatarSize } fr
 export { Notice, NoticeStack, type NoticeProps, type NoticeAction, type NoticeItem, type NoticeStackProps } from "./Notice";
 export { Skeleton, SkeletonBar, ListSkeleton, ReaderSkeleton, LIST_ROW_WIDTHS, READER_BODY_WIDTHS, type SkeletonProps, type SkeletonBarProps, type ListSkeletonProps } from "./Skeleton";
 export { SplitPane, SplitPanel, isResetPress, SPLIT_HIT, type SplitPaneProps, type SplitPanelProps } from "./SplitPane";
-export { ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, ToolButton, type ActionBarProps, type ToolButtonProps } from "./ActionBar";
+export { ACTION_BAR_HEIGHT, floatingBarRoom, ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, ToolButton, type ActionBarProps, type ToolButtonProps } from "./ActionBar";
 export { Spinner, LoadingRow, type SpinnerProps, type LoadingRowProps } from "./Spinner";
 export { NavRow, NavList, ListRow, listRowHeight, ThreadCount, ROW_INDENT, type NavRowProps, type NavListProps, type NavListStep, type ListRowProps, type ThreadCountProps } from "./Row";
 export { ChipInput, ChipTokenView, entriesOnChange, splitEntries, type ChipInputProps, type ChipToken } from "./ChipInput";
@@ -94,6 +94,6 @@ export { imeComposing, textInputActive, trackTextField } from "./ime";
 export type { CompositionEvent, TextFieldIme } from "./ime";
 export { restingIndex, rovingMove, useRovingFocus } from "./roving";
 export type { RovingFocus, RovingFocusOptions, RovingKey, RovingKeyBinder, RovingMove, RovingTarget } from "./roving";
-export { closeTopOverlay, escapeMayClose, imeSafe, overlayOpen, trackOverlay, useEscapeToClose } from "./overlays-stack";
+export { closeTopOverlay, dialogWindows, escapeMayClose, imeSafe, overlayOpen, PaneShown, trackOverlay, useEscapeToClose } from "./overlays-stack";
 export { quickActionsA11y, slotChord, type RowQuickAction } from "./Row";
 export { StatusButton, type StatusButtonProps } from "./StatusButton";

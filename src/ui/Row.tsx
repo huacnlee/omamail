@@ -12,7 +12,7 @@
 // Selected wins over hover. Fills extend to the row's edges. In a
 // virtualized list, pass the row's data as expressions (`title={row().subject}`)
 // so a recycled cell follows its new item.
-import { cleanup, context, effect, Text, untracked, View, type JSX, type KeyEvent, type ViewRef } from "nsh";
+import { cleanup, context, effect, platform, Text, untracked, View, type JSX, type KeyEvent, type ViewRef } from "nsh";
 import type { RovingFocus } from "./roving";
 import { chordLabel, Kbd } from "./Kbd";
 import { Tooltip as OmTooltip } from "./Tooltip";
@@ -21,6 +21,7 @@ import { Icon, type IconKey } from "./Icon";
 import { scaled } from "./font";
 import { NAV } from "./sidebar";
 import { CLASS } from "./motion";
+import { appleLook } from "./theme";
 import { sizedBox, cx, FILL, RADIUS, RING, SELECTED_TEXT, TEXT, TYPE } from "./tokens";
 
 /** Points each level of a nested row steps in. */
@@ -230,7 +231,10 @@ export function NavRow(props: NavRowProps) {
           <Icon
             name={props.icon!}
             size={NAV.icon}
-            class={props.selected ? "text-bright" : props.dimmed ? "text-text-secondary opacity-60" : "text-text-secondary"}
+            class={cx(
+              appleLook() ? "text-primary" : props.selected ? "text-bright" : "text-text-secondary",
+              props.dimmed && !props.selected ? "opacity-60" : "",
+            )}
           />
         </If>
       </View>
@@ -427,6 +431,7 @@ const DOT = 5;
 /** A message summary: overline and time, title, detail; the unread lane at the lead. */
 export function ListRow(props: ListRowProps) {
   const quick = () => props.quickActions ?? [];
+  const inset = () => props.flush === true && platform.desktop && appleLook();
   const laneActions = () => quick().length > 0 && !props.laneHidden;
   const a11y = () => quickActionsA11y(quick());
   const shown = () => !!props.selected || !!props.actionsShown;
@@ -463,12 +468,14 @@ export function ListRow(props: ListRowProps) {
         // 16pt from the sides to the content (the 1pt ring, then 15): the
         // unread dot sits centred in the leading 16, as far from the edge as
         // from the text; a fixed row leaves 8 above and below, so two rows' text is 16 apart, as at the sides.
-        "group relative w-full flex-row",
-        sizedBox("px-[15px]", "px", 15),
+        "group relative flex-row",
+        // Apple's look on a desktop: the row's fill is a rounded shape 8pt in from
+        // the pane's edges, its content where it was.
+        inset() ? cx("self-stretch mx-2 rounded-[10px]", sizedBox("px-[7px]", "px", 7)) : cx("w-full", sizedBox("px-[15px]", "px", 15)),
         props.fixedHeight
           ? cx(props.detail ? sizedBox("h-[80px]", "h", 80) : sizedBox("h-[58px]", "h", 58), "items-center")
           : sizedBox("py-[15px]", "py", 15),
-        props.flush ? "" : RADIUS,
+        props.flush || inset() ? "" : RADIUS,
         RING.rest,
         RING.focus,
         // Selected wins over hover: the selection fill, never the hover wash.
@@ -540,7 +547,7 @@ export function ListRow(props: ListRowProps) {
             row is hovered, selected or holds the focus; hidden, they take no
             press, so a click there is the row's. */}
         <View
-          class={cx("absolute top-0 bottom-0 justify-center", sizedBox("right-[15px]", "right", 15))}
+          class={cx("absolute top-0 bottom-0 justify-center", inset() ? sizedBox("right-[7px]", "right", 7) : sizedBox("right-[15px]", "right", 15))}
           style={{ pointerEvents: "box-none" }}
         >
           <View

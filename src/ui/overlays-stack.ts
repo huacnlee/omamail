@@ -56,6 +56,24 @@ export function overlayOpen(): boolean {
   return open().length > 0;
 }
 
+/** The windows with a dialog open, one id per dialog. */
+const dialogs = signal<string[]>([]);
+
+/** Notes a dialog in the calling component's window as open while `isOpen()` is. */
+export function trackDialog(isOpen: () => boolean): void {
+  const window = windowHere();
+  effect(() => {
+    if (!isOpen()) return;
+    untracked(() => dialogs.update((list) => [...list, window]));
+    return () => dialogs.update((list) => list.filter((_, at) => at !== list.indexOf(window)));
+  });
+}
+
+/** The ids of the windows with a dialog open (reactive). */
+export function dialogWindows(): readonly string[] {
+  return dialogs();
+}
+
 /** Whether Escape may close an overlay now: not while an input method composes (reactive). */
 export function escapeMayClose(): boolean {
   return !imeComposing();

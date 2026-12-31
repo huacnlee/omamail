@@ -59,6 +59,8 @@ interface Source {
   warning: string;
   /** The query this list was made with, so a stale answer can be told. */
   query: string;
+  /** Painted from the query cache, and not answered by the server since. */
+  cached: boolean;
 }
 
 const sourcesSignal = signal<Record<string, Source>>({});
@@ -117,7 +119,7 @@ const viewKey = computed(() => JSON.stringify([viewAccounts().map((a) => a.id + 
 function sourceOf(accountId: string): Source {
   return sourcesSignal()[accountId] ?? {
     accountId, rows: [], nextPageToken: "", estimate: 0, loading: false, loaded: false,
-    loadingMore: false, error: "", warning: "", query: "",
+    loadingMore: false, error: "", warning: "", query: "", cached: false,
   };
 }
 
@@ -237,6 +239,9 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
   }
   const epoch = refusals.get(account.id) ?? 0;
   const before = untracked(() => sourceOf(account.id));
+  // What is listed came from the server: the cache has nothing newer to paint,
+  // and its next page still holds if this load fails. No query: never listed.
+  const answered = before.loaded && !before.cached && before.query !== "";
   const client = clientOf(account);
   if (!append) client.cancel();
   patchSource(account.id, append ? { loadingMore: true } : { loading: true });
@@ -261,9 +266,9 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
         painting = true;
         void listCache.preview(account.id, query, pageSize, search).then((cached) => {
           painting = false;
-          if (!cached || stale() || live) return;
+          if (!cached || stale() || live || answered) return;
           const painted = { ...cached, summaries: pendingFlags.apply(account.id, cached.summaries, flagSource(account), Date.now(), false) };
-          patchSource(account.id, (s) => cachedFields(s, painted, query, failed));
+          patchSource(account.id, (s) => ({ ...cachedFields(s, painted, query, failed), cached: true }));
           afterReload();
         });
       };
@@ -292,7 +297,7 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
       return {
         rows: !append && M.sameSummaries(s.rows, merged) ? s.rows : merged,
         nextPageToken: page.nextPageToken, estimate: page.estimate, query,
-        loading: false, loadingMore: false, loaded: true, error: "", warning: page.warning || read.warning,
+        loading: false, loadingMore: false, loaded: true, cached: false, error: "", warning: page.warning || read.warning,
       };
     });
     reportSignedIn(account.id, true);
@@ -307,8 +312,9 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
     failed = true;
     signOutOn(account, error, epoch);
     const text = errorCode(error) || "Could not load messages";
-    // A cached continuation was never revalidated: paging with it could skip rows.
-    patchSource(account.id, append
+    // A cached continuation was never revalidated: paging with it could skip
+    // rows. One the server gave before this reload still holds.
+    patchSource(account.id, append || answered
       ? { loading: false, loadingMore: false, error: friendly(account, text) }
       : { loading: false, loadingMore: false, nextPageToken: "", error: friendly(account, text) });
   }

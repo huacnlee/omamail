@@ -14,7 +14,7 @@
 import { Overlay, Text, View, cleanup, signal, untracked, type Signal } from "nsh";
 import { Button as BaseButton, Toast as BaseToast, ToastManager, ToastStack, type ToastEntry, type ToastMotion } from "nsh/base";
 import { scaled } from "./font";
-import { GLASS, glassStyle, surfaceClass } from "./Glass";
+import { glassy, glassStyle, surfaceClass } from "./Glass";
 import { Icon, type IconKey } from "./Icon";
 import { touchUI } from "./touch";
 import { cx } from "./tokens";
@@ -197,6 +197,8 @@ function motion(): ToastMotion {
 
 export interface ToasterProps {
   testID?: string;
+  /** The height of the bars along the window's bottom, which hold buttons the notices must not cover (points at base size 14; default 0). */
+  bottomInset?: number;
 }
 
 /**
@@ -233,7 +235,7 @@ export function Toaster(props: ToasterProps) {
         touch
           ? // Its safe-area padding lies over the toolbar: only the toasts take touches.
             { left: PHONE_GUTTER, right: PHONE_GUTTER, bottom: PHONE_TOOLBAR + PHONE_GUTTER, pointerEvents: "box-none" }
-          : { right: scaled(16), bottom: scaled(16), width: scaled(WIDTH), maxWidth: "100%" }
+          : { right: scaled(16), bottom: scaled(16 + (props.bottomInset ?? 0)), width: scaled(WIDTH), maxWidth: "100%" }
       }
     >
       <ToastStack
@@ -264,9 +266,9 @@ function Notice(props: { entry: () => ToastEntry }) {
       transitionStatus={props.entry().status}
       accessibilityLabel={spoken()}
       onDismissRequest={() => dismissKey(key)}
-      // On mobile a banner of Liquid Glass, as iOS 26 draws one.
+      // On mobile and in Apple's look a banner of Liquid Glass, as iOS 26 draws one.
       class={cx("flex-row w-full shadow-md text-foreground transition-all duration-[140ms]", surfaceClass("border border-border rounded-(--radius) bg-surface"))}
-      style={GLASS ? glassStyle(20) : undefined}
+      style={glassy() ? glassStyle(20) : undefined}
       startingClass={cx("opacity-0 translate-y-2")}
       endingClass={cx("opacity-0 translate-x-4")}
       swipingClass="transition-none"
@@ -341,7 +343,7 @@ function PhoneNotice(props: { entry: () => ToastEntry }) {
       accessibilityLabel={spoken()}
       onDismissRequest={() => dismissKey(key)}
       class={cx("flex-row items-center w-full shadow-md text-foreground transition-all duration-[140ms]", surfaceClass("border border-border rounded-(--radius) bg-surface"))}
-      style={{ ...(GLASS ? glassStyle(22) : {}), minHeight: 52, paddingLeft: 16, paddingRight: 6, gap: 10 }}
+      style={{ ...(glassy() ? glassStyle(22) : {}), minHeight: 52, paddingLeft: 16, paddingRight: 6, gap: 10 }}
       startingClass="opacity-0 translate-y-2"
       endingClass="opacity-0 translate-y-2"
       swipingClass="transition-none"

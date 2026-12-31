@@ -10,7 +10,7 @@ import { Button, cx, scaled, setOmarchyFont, setThemeMode, themeMode, Toaster, T
 import { startTheme } from "../../../ui/theme";
 import { openLabelPicker, openMovePicker } from "../MessagePicker";
 import { MailboxTabs } from "../MailboxTabs";
-import { MailboxSidebar } from "../Sidebar";
+import { MailboxDialogs, MailboxSidebar } from "../Sidebar";
 import { seedMailboxPreview } from "../store";
 
 // The window's prefs live in memory: a preview never reads or writes window.json.
@@ -64,6 +64,7 @@ mount(() => {
             <View class="bg-muted border-r border-border" style={{ width: scaled(app.sidebarCollapsed() ? 44 : narrow() ? 140 : 184) }}>
               <MailboxSidebar />
             </View>
+            <MailboxDialogs />
             <View class="flex-1 gap-3">
               <MailboxTabs />
               <View class="flex-row flex-wrap justify-end gap-2 px-3">
