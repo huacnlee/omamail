@@ -17,15 +17,12 @@ import { Dialog as BaseDialog, Sheet as BaseSheet } from "nsh/base";
 import { ToolButton } from "./ActionBar";
 import { Button } from "./Controls";
 import { scaled } from "./font";
-import { GLASS, glassStyle, surfaceClass } from "./Glass";
+import { glassy, glassStyle, surfaceClass } from "./Glass";
+import { appleLook } from "./theme";
 import { Titled } from "./Titled";
 import { touchUI } from "./touch";
-import { cx, LINE, RADIUS, TEXT, TYPE } from "./tokens";
+import { cx, LINE, RADIUS, scrimClass, TEXT, TYPE } from "./tokens";
 
-// The scrim takes the window toward `muted` (below the background on Ink and
-// Paper alike), so the card on the popover surface, its hairline and shadow
-// read as raised above it: modal, with the page still legible behind.
-const SCRIM = "bg-muted/70";
 const CARD_MOTION = "transition duration-[180ms] ease-out motion-reduce:transition-none";
 
 export interface DialogProps {
@@ -85,7 +82,7 @@ export function Dialog(props: DialogProps) {
       closeOnBackdropPress={props.closeOnBackdropPress ?? !props.alert}
       onOpenChange={imeSafe((e) => props.onOpenChange?.({ open: e.open }))}
       onOpen={() => props.onOpen?.()}
-      backdropClass={SCRIM}
+      backdropClass={scrimClass()}
       // This view fills the window over the scrim: a picker lets presses beside its card through to it.
       class={cx("flex-1 items-center justify-center p-6", props.variant === "finder" && "pointer-events-none")}
     >
@@ -99,10 +96,10 @@ export function Dialog(props: DialogProps) {
             testID={props.testID ? `${props.testID}-card` : undefined}
             title={props.title}
             surface="popover"
-            class={cx("shadow-lg", TEXT.body, CARD_MOTION)}
+            class={cx(appleLook() ? "" : "shadow-lg", TEXT.body, CARD_MOTION)}
             // 12 at the sides and bottom; 20 above and between, so a titled
             // panel's title (9pt above its frame) clears the one above it.
-            bodyClass={cx("gap-5 px-3 pb-3 pt-5")}
+            bodyClass={cx(appleLook() ? "gap-3 p-3" : "gap-5 px-3 pb-3 pt-5")}
           >
             {props.children}
             <If when={props.footer}>
@@ -113,9 +110,9 @@ export function Dialog(props: DialogProps) {
       </If>
       <If when={props.variant !== "finder"}>
       <View
-        // On mobile the card is Liquid Glass, as iOS 26 draws an alert.
+        // On mobile and in Apple's look the card is Liquid Glass, as iOS 26 draws an alert.
         class={cx("max-w-full gap-4 p-6 shadow-lg", surfaceClass(cx("bg-popover", LINE.border)), RADIUS, TEXT.body, CARD_MOTION)}
-        style={{ width: scaled(props.width ?? 420), ...(GLASS ? glassStyle(26) : {}) }}
+        style={{ width: scaled(props.width ?? 420), ...(glassy() ? glassStyle(26) : {}) }}
       >
         <View class="gap-1.5">
           <Text role="header" class={cx(TYPE.lg, "font-semibold text-bright")}>
@@ -263,7 +260,7 @@ export function Sheet(props: SheetProps) {
       accessibilityLabel={props.title}
       closeOnEscape={escapeMayClose()}
       onOpenChange={imeSafe((e) => props.onOpenChange?.({ open: e.open }))}
-      backdropClass={SCRIM}
+      backdropClass={scrimClass()}
       popupClass={cx("bg-popover shadow-lg", edge(), TEXT.body, props.fill && touchUI() ? FILL_SAFE_AREA : "")}
       popupStyle={place()}
     >

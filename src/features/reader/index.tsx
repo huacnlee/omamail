@@ -6,18 +6,17 @@
 // ReaderNotice.qml, ReaderBlankSlate.qml, ReaderSkeleton.qml).
 import { cleanup, computed, effect, platform, reduceMotion, Scroll, signal, Text, untracked, View, type ScrollRef } from "nsh";
 import {
-  ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, Button, Tooltip, confirmAction, EmptyPane, Icon, Kbd,
+  ACTION_BAR_HEIGHT, ActionBar, appleLook, floatingBarRoom, toolbarFloats, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, Button, Tooltip, confirmAction, EmptyPane, Icon, Kbd, keyCaps,
   MenuButton, MenuItem, MenuLabel, MenuSeparator,
   NoticeStack, ReaderSkeleton, SegmentedControl, ToolButton, TEXT, LINE, RADIUS, cx, scaled, sizedBox, uiScale,
   type NoticeItem, type SegmentOption,
 } from "../../ui";
 import { app } from "../../app/store";
-import { registerCommand } from "../../keys/commands";
-import { openMovePicker } from "../mailbox";
+import { keyReport, registerCommand } from "../../keys/commands";
+import { mailboxStore, openMovePicker } from "../mailbox";
 import * as Keys from "../../keys/keymap";
 import { listStore } from "../list/store";
 import { actionName } from "../../mail/listModel";
-import { mailboxes } from "../../mail/providers/registry";
 import * as Images from "../../mail/message/images";
 import { formatSize } from "../../mail/message/mime";
 import type { BodyMode } from "../../mail/message/html";
@@ -209,10 +208,9 @@ function Attachments(props: { onOpen: (attachment: Images.Attachment) => void })
 // ------------------------------------------------------------------ blank slate
 
 function mailboxLabel(): string {
-  const account = app.account() ?? app.accounts()[0];
   const key = app.mailbox() || "inbox";
   if (key.startsWith("label:")) return "Label";
-  const found = mailboxes(account?.provider ?? "gmail").find((box) => box.key === key);
+  const found = mailboxStore.mailboxes().find((box) => box.key === key);
   return found ? found.label : "Inbox";
 }
 
@@ -249,13 +247,18 @@ function BlankSlate() {
         title={title()}
         description={blankSubtitle({ loading: listStore.loading(), count: count(), searching: searching() })}
         icon={searching() ? "search" : "mail"}
+        hue={searching() ? "slate" : "blue"}
       />
       <If when={!empty()}>
         <View class="gap-1.5" accessibilityLabel="Keyboard shortcuts">
           <Each of={legend()} key={(row) => row.key}>
             {(row) => (
               <View class="flex-row items-center gap-3">
-                <View class={cx(sizedBox("w-24", "w", 96), "items-end")}><Kbd keys={row().key} /></View>
+                <View class={cx(sizedBox("w-24", "w", 96), "items-end")}>
+                  <If when={appleLook()} else={<Kbd keys={row().key} />}>
+                    <View class="flex-row gap-1"><Each of={keyCaps(row().key.replace(" or ", ", "))} key="index">{(cap) => <Kbd keys={cap()} />}</Each></View>
+                  </If>
+                </View>
                 <Text class={TEXT.caption}>{row().action}</Text>
               </View>
             )}
@@ -282,6 +285,8 @@ function Footer(props: { compact: boolean }) {
   });
   const caps = computed(() => listStore.capabilitiesFor(id()));
   const answering = () => summary()?.isDraft !== true;
+  // In Apple's look the bar is a glass capsule the message scrolls under.
+  const edge = () => (appleLook() ? "float" : "bottom");
   // Each button once, placed by the wide and the compact bar alike.
   const reply = () => <ToolButton label="Reply" icon="reply" iconOnly shortcut="r" onPress={() => reader.compose("reply")} />;
   const replyAll = () => <ToolButton label="Reply all" icon="replyAll" iconOnly shortcut="a" onPress={() => reader.compose("replyAll")} />;
@@ -326,7 +331,7 @@ function Footer(props: { compact: boolean }) {
   // how to show the message, its zoom and the browser go to a menu at the
   // end.
   const compactBar = () => (
-    <ActionBar label="Message actions" edge="bottom" testID="reader-actions">
+    <ActionBar label="Message actions" edge={edge()} testID="reader-actions">
       <If when={answering()}>
         {reply()}
         <ActionBarSpacer />
@@ -384,7 +389,7 @@ function Footer(props: { compact: boolean }) {
   );
   return (
     <If when={!props.compact} else={compactBar()}>
-      <ActionBar label="Message actions" edge="bottom" testID="reader-actions">
+      <ActionBar label="Message actions" edge={edge()} testID="reader-actions">
         <If when={answering()}>
           <ActionBarGroup label="Answer">
             {reply()}
@@ -502,7 +507,9 @@ function Message() {
           offset = e.offset.y;
           contentHeight = e.contentSize.height;
         }}
-        contentStyle={{ paddingHorizontal: inset(), paddingTop: inset(), paddingBottom: scaled(32) }}
+        // On a phone a notice floats above the bar: the last line scrolls clear of it too.
+        contentClass={appleLook() ? floatingBarRoom(toolbarFloats() && (app.notice() !== "" || (keyReport().lastError ?? "") !== "") ? ACTION_BAR_HEIGHT : 0) : `pb-[${scaled(32)}px]`}
+        contentStyle={{ paddingHorizontal: inset(), paddingTop: inset() }}
       >
         <View class="gap-3">
           <If when={reader.summary()}>

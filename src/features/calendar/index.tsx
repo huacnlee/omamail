@@ -82,6 +82,7 @@ export function CalendarView() {
           <EmptyPane
             testID="calendar-empty"
             icon="calendar"
+            hue="rose"
             title="No calendars"
             description="Sign in to a Google or Microsoft account, or add a CalDAV calendar, to see events here."
             actions={<Button label="Calendar settings..." onPress={() => app.openPage("settings")} />}

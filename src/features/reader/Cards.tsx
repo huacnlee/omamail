@@ -74,7 +74,7 @@ export function InviteCard(props: InviteCardProps) {
   const attendees = computed<any[]>((): any[] => (Array.isArray(props.invite.attendees) ? props.invite.attendees : []));
   const meet = computed(() => String(props.invite.meetLink || ""));
   return (
-    <Titled testID="eventCard" role="group" title={String(Calendar.headline(props.invite) || "Event")} bodyClass={BODY}>
+    <Titled testID="eventCard" role="group" icon="calendar" hue="rose" title={String(Calendar.headline(props.invite) || "Event")} bodyClass={BODY}>
       <Text testID="invite-title" class={TEXT.title}>{String(props.invite.summary || "(no title)")}</Text>
       <If when={when() !== ""}>
         <Text class={TEXT.body}>{when()}</Text>
@@ -183,7 +183,7 @@ export function SuggestionsCard(props: SuggestionsCardProps) {
     untracked(() => expanded.set(false));
   });
   return (
-    <Titled testID="eventSuggestions" role="group" title="Agent" bodyClass="px-2 pt-3 pb-2 gap-1.5">
+    <Titled testID="eventSuggestions" role="group" icon="sparkles" hue="violet" title="Agent" bodyClass="px-2 pt-3 pb-2 gap-1.5">
       <Button
         testID="suggestionHeader"
         label={suggestionHeading(props.suggestions.length)}
@@ -232,7 +232,7 @@ export function threadDraftHeading(count: number): string {
  * reader shows the thread's drafts under the message, as Gmail does. */
 export function ThreadDraftsCard(props: ThreadDraftsCardProps) {
   return (
-    <Titled testID="threadDrafts" role="group" title={threadDraftHeading(props.drafts.length)} bodyClass="px-4 pt-3 pb-3 gap-3">
+    <Titled testID="threadDrafts" role="group" icon="edit" hue="orange" title={threadDraftHeading(props.drafts.length)} bodyClass="px-4 pt-3 pb-3 gap-3">
       <Each of={props.drafts} key={(d) => d.id}>
         {(draft) => (
           <View class="gap-1.5">

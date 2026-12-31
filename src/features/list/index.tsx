@@ -7,7 +7,7 @@ import { app } from "../../app/store";
 import * as M from "../../mail/listModel";
 import { registerCommand, reportKeyState } from "../../keys/commands";
 import {
-  ActionBar, ActionBarGroup, ActionBarSpacer, Button, EmptyPane, LINE, ListSkeleton, LoadingRow, Notice, PaneShown, TEXT, ToolButton, cx, scaled, sizedBox, touchUI,
+  ActionBar, ActionBarGroup, ActionBarSpacer, Button, EmptyPane, LINE, ListSkeleton, LoadingRow, Notice, PaneShown, TEXT, ToolButton, cx, scaled, sizedBox, touchUI, floatingBarRoom, toolbarFloats,
 } from "../../ui";
 import { hoveredId, listWidth, MessageRow, rowHeight, rowHeightOf } from "./Row";
 import { listStore } from "./store";
@@ -163,7 +163,8 @@ export function MessageList() {
             listWidth.set(e.bounds.size.width);
           }}
           class="flex-1"
-          contentClass={sizedBox("pb-2", "pb", LIST_PAD)}
+          // A phone's toolbar floats over the list's end in Apple's look: the last row scrolls clear of it.
+          contentClass={toolbarFloats() ? floatingBarRoom() : sizedBox("pb-2", "pb", LIST_PAD)}
           each={list()}
           keyExtractor={(row) => row.id}
           estimatedItemSize={rowHeight()}
@@ -189,6 +190,7 @@ export function MessageList() {
                 <EmptyPane
                   instant
                   icon={searching() ? "search" : "inbox"}
+                  hue={searching() ? "slate" : "blue"}
                   title={listStore.hasMore() ? "No messages on this page" : searching() ? "Nothing matches that search" : "Nothing here"}
                   actions={listStore.hasMore() ? <More /> : undefined}
                 />

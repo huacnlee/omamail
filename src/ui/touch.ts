@@ -9,8 +9,9 @@
 //
 // Liquid Glass (Glass.tsx) and nsh/base's bottom-sheet menus stay with the
 // platform: the system draws them, not the layout.
-import { platform } from "nsh";
+import { horizontalSizeClass, platform } from "nsh";
 import { displays } from "nsh/desktop";
+import { appleLook } from "./theme";
 
 /** A display whose shorter side is under this (points) is a phone's or a small tablet's. */
 export const PHONE_DISPLAY = 600;
@@ -25,4 +26,12 @@ export function touchUI(): boolean {
   if (!platform.desktop) return true;
   if (platform.idiom === "terminal") return false;
   return phoneDisplays(displays().map((d) => d.bounds.size));
+}
+
+/**
+ * A phone's bottom toolbar floats over the message list, which runs to the
+ * screen's edge under it (reactive): an iPhone in Apple's look.
+ */
+export function toolbarFloats(): boolean {
+  return !platform.desktop && appleLook() && horizontalSizeClass() === "compact";
 }

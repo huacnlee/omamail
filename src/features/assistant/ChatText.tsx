@@ -28,10 +28,10 @@ export function ChatText(props: { text: string }) {
                             // A short code span is one piece: an inline view does not break
                             // inside (a path at a hyphen); copying gives its text.
                             <View copyText={span().text} class={cx(RADIUS, "bg-surface-raised")}>
-                              <Text class={cx(TEXT.message, TEXT.mono)}>{span().text}</Text>
+                              <Text class={cx(TEXT.message, TEXT.code)}>{span().text}</Text>
                             </View>
                           ) : (
-                            <Text class={cx(span().bold && "font-semibold text-bright", span().code && cx(TEXT.mono, "bg-surface-raised"))}>{span().text}</Text>
+                            <Text class={cx(span().bold && "font-semibold text-bright", span().code && cx(TEXT.code, "bg-surface-raised"))}>{span().text}</Text>
                           )
                         }
                       </Each>
@@ -42,7 +42,7 @@ export function ChatText(props: { text: string }) {
             }
           >
             <View class={cx(RADIUS, "border border-border bg-background px-3 py-2")}>
-              <Text class={cx(TEXT.body, TEXT.mono, sizedBox("leading-5", "leading", 20))}>{(block() as any).text.replace(/\n$/, "")}</Text>
+              <Text class={cx(TEXT.body, TEXT.code, sizedBox("leading-5", "leading", 20))}>{(block() as any).text.replace(/\n$/, "")}</Text>
             </View>
           </If>
         )}

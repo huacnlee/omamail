@@ -5,7 +5,7 @@
 import { cleanup, effect, signal, Text, untracked, View } from "nsh";
 import { app } from "../app/store";
 import { keyReport, registerEscape } from "../keys/commands";
-import { FILL, IconButton, Input, scaled, Spinner, TEXT, Tooltip, cx } from "../ui";
+import { appleLook, FILL, IconButton, Input, scaled, Spinner, TEXT, Tooltip, cx } from "../ui";
 import { Icon } from "../ui/Icon";
 
 export const SEARCH_PLACEHOLDER = "Search mail — from:jane has:attachment";
@@ -38,6 +38,10 @@ export interface SearchBarProps {
    */
   phone?: boolean;
 }
+
+/** The title bar's field in Apple's look: a quiet capsule, its edge only the focus. */
+const APPLE_FIELD =
+  "rounded-full border-transparent bg-foreground/7 hover:bg-foreground/7 pl-7.5 hover:border-transparent focus:bg-foreground/7 focus:border-primary";
 
 export function SearchBar(props: SearchBarProps = {}) {
   let input: { focus(): void; blur(): void } | undefined;
@@ -85,6 +89,7 @@ export function SearchBar(props: SearchBarProps = {}) {
       testID="header-search"
       size={props.phone ? "medium" : "small"}
       variant={props.phone ? "plain" : "default"}
+      class={appleLook() && !props.phone ? APPLE_FIELD : undefined}
       value={draft()}
       placeholder={props.phone ? PHONE_SEARCH_PLACEHOLDER : SEARCH_PLACEHOLDER}
       accessibilityLabel="Search mail"
@@ -102,7 +107,7 @@ export function SearchBar(props: SearchBarProps = {}) {
     return (
       <View
         testID="header-search-field"
-        class={cx("flex-row items-center gap-1 pl-2 pr-1 rounded-[10px]", FILL.raised, `h-[${Math.round(scaled(36))}px]`)}
+        class={cx("flex-row items-center gap-1 pl-2 pr-1", appleLook() ? "rounded-full" : "rounded-[10px]", FILL.raised, `h-[${Math.round(scaled(36))}px]`)}
         onLayout={(e) => width.set(e.bounds.size.width)}
         onFocusIn={() => app.setSearchFocused(true)}
         onFocusOut={() => app.setSearchFocused(false)}
@@ -128,7 +133,12 @@ export function SearchBar(props: SearchBarProps = {}) {
       onFocusIn={() => app.setSearchFocused(true)}
       onFocusOut={() => app.setSearchFocused(false)}
     >
-      <View class="flex-1">{field()}</View>
+      <View class="flex-1 justify-center">
+        {field()}
+        <If when={appleLook()}>
+          <View class="absolute left-2.5 pointer-events-none"><Icon name="search" size={14} class={TEXT.secondary} /></View>
+        </If>
+      </View>
       <If when={searching()}>
         <View class={cx("flex-row items-center gap-1")} accessibilityLabel="Searching server">
           <Spinner size={scaled(12)} />

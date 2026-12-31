@@ -5,6 +5,8 @@
 import { Icon as NshIcon } from "nsh-icon";
 import * as L from "nsh-icon-lucide";
 import { scaled } from "./font";
+import { HUE_TEXT, type Hue } from "./hue";
+import { appleLook } from "./theme";
 
 // Lucide's Star filled in (fill and stroke in the text color): the "on" state of
 // star, beside the stroked one, as Icons.js's FILLED table was in the Qt client.
@@ -30,6 +32,8 @@ export const icons = {
   addEvent: L.CalendarPlus, week: L.CalendarDays, decline: L.CircleX, grip: L.GripVertical,
   move: L.Move, block: L.Ban, unsubscribe: L.BellOff,
   printer: L.Printer, code: L.Code, text: L.FileText,
+  // Settings' sections.
+  palette: L.Palette, book: L.BookOpen, key: L.KeyRound, shield: L.ShieldCheck,
   // Compose (compose agent): a draft in a window of its own.
   window: L.AppWindow,
   // List (list agent): the starred state.
@@ -48,8 +52,28 @@ export interface IconProps {
   /** What screen readers say; leave out when the text beside it says it. */
   label?: string;
   class?: string;
+  /**
+   * The color of the kind it names (a mailbox, a page of Settings): in Apple's
+   * look the glyph is a line over a wash of it. Elsewhere `class` tints it as
+   * usual. Never for a control or a state.
+   */
+  hue?: Hue;
   /** The filled form where the name has one (`star`): an "on" state, said in the label or the button's name too. */
   filled?: boolean;
+}
+
+/**
+ * A glyph as a line over a wash of its own color: its shapes filled at a fifth
+ * of the line's strength, the line a little finer. Made once for each glyph.
+ */
+const washed = new Map<string, string>();
+export function washedGlyph(svg: string): string {
+  let out = washed.get(svg);
+  if (!out) {
+    out = svg.replace("fill='none'", "fill='currentColor' fill-opacity='0.2'").replace("stroke-width='2'", "stroke-width='1.75'");
+    washed.set(svg, out);
+  }
+  return out;
 }
 
 /** The key drawn for `name`, `filled` or not. */
@@ -58,5 +82,14 @@ export function iconKeyFor(name: IconKey, filled?: boolean): IconKey {
 }
 
 export function Icon(props: IconProps) {
-  return <NshIcon icon={icons[iconKeyFor(props.name, props.filled)]} size={scaled(props.size ?? 16)} label={props.label} class={props.class} />;
+  const hue = () => (appleLook() ? props.hue : undefined);
+  const glyph = () => icons[iconKeyFor(props.name, props.filled)];
+  return (
+    <NshIcon
+      icon={hue() ? washedGlyph(glyph()) : glyph()}
+      size={scaled(props.size ?? 16)}
+      label={props.label}
+      class={hue() ? `${HUE_TEXT[hue()!]} ${props.class ?? ""}` : props.class}
+    />
+  );
 }

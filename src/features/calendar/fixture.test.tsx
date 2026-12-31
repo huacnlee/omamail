@@ -256,7 +256,7 @@ test("the top hour in view keeps its label, and every column ends before the scr
   await app.waitFor("text:Conference");
   // The timeline opens on 08:00 at its top edge: its label shows, inside the grid.
   const scroll = app.layout("id:calendar-time-scroll")!;
-  const eight = app.texts().find((t) => /^0?8:00( AM)?$/.test(t));
+  const eight = app.texts().find((t) => /^(08:00|8 AM)$/.test(t));
   expect(eight).toBeDefined();
   expect(app.layout("text:" + eight)!.y).toBeGreaterThanOrEqual(scroll.y - 0.5);
   // The all-day bar ends where the grid's last column does, before the gutter.

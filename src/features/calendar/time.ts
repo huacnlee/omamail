@@ -18,3 +18,9 @@ export function firstWeekday(): number {
 export function localTimeZone(): string {
   return localeSettings().timeZone || "UTC";
 }
+
+/** An hour on the timeline's rail: "09:00", or "9 AM" on a 12-hour clock, whose ":00" would not fit. */
+export function hourLabel(hour: number, cycle: HourCycle): string {
+  if (cycle === "h12") return `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
+  return `${String(hour).padStart(2, "0")}:00`;
+}

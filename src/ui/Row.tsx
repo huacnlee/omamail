@@ -12,15 +12,18 @@
 // Selected wins over hover. Fills extend to the row's edges. In a
 // virtualized list, pass the row's data as expressions (`title={row().subject}`)
 // so a recycled cell follows its new item.
-import { cleanup, context, effect, Text, untracked, View, type JSX, type KeyEvent, type ViewRef } from "nsh";
+import { cleanup, context, effect, platform, Text, untracked, View, type JSX, type KeyEvent, type ViewRef } from "nsh";
 import type { RovingFocus } from "./roving";
 import { chordLabel, Kbd } from "./Kbd";
 import { Tooltip as OmTooltip } from "./Tooltip";
 import { CountBadge, badgeText, UnreadDot } from "./Counts";
+import type { Hue } from "./hue";
 import { Icon, type IconKey } from "./Icon";
+import { InitialAvatar } from "./InitialAvatar";
 import { scaled } from "./font";
 import { NAV } from "./sidebar";
 import { CLASS } from "./motion";
+import { appleLook } from "./theme";
 import { sizedBox, cx, FILL, RADIUS, RING, SELECTED_TEXT, TEXT, TYPE } from "./tokens";
 
 /** Points each level of a nested row steps in. */
@@ -30,6 +33,8 @@ export interface NavRowProps {
   /** The destination's name. Plain text: provider folders are named by servers. */
   label: string;
   icon?: IconKey;
+  /** The color of the kind the icon names, drawn in Apple's look only (`Icon hue`). */
+  hue?: Hue;
   /** The open destination: the selected fill, the label in the foreground and bold. */
   selected?: boolean;
   /** A count worth showing in the suffix lane (unread in a label the user made); 0 shows none. */
@@ -230,7 +235,11 @@ export function NavRow(props: NavRowProps) {
           <Icon
             name={props.icon!}
             size={NAV.icon}
-            class={props.selected ? "text-bright" : props.dimmed ? "text-text-secondary opacity-60" : "text-text-secondary"}
+            hue={props.hue}
+            class={cx(
+              appleLook() ? (props.hue ? "" : "text-primary") : props.selected ? "text-bright" : "text-text-secondary",
+              props.dimmed && !props.selected ? "opacity-60" : "",
+            )}
           />
         </If>
       </View>
@@ -248,7 +257,7 @@ export function NavRow(props: NavRowProps) {
                 ? "text-text-secondary opacity-60"
                 : props.unread
                   ? "text-foreground font-semibold"
-                  : "text-text-secondary",
+                  : appleLook() ? "text-foreground" : "text-text-secondary",
           )}
         >
           {props.label}
@@ -288,6 +297,8 @@ export interface ListRowProps {
   role?: "button" | "row" | "option";
   /** The first line: who it is from. */
   overline?: string;
+  /** Who it is from, drawn as an avatar before the text in Apple's look only. */
+  person?: { name?: string | null; email?: string | null };
   /** Beside the overline, before the time: a mailbox name. Named in words, never a tint alone. */
   meta?: JSX.Element;
   /** Messages in the thread (shown from 2): a count chip of its own before the time, so it never reads as part of it. */
@@ -362,6 +373,8 @@ export interface RowQuickAction {
   icon: IconKey;
   /** The keymap's chord, shown in the tooltip ("e"). */
   shortcut?: string;
+  /** Its color while on, in Apple's look (a star's). */
+  onClass?: string;
   /** A toggle that is on (a filled star). */
   selected?: boolean;
   onPerform: () => void;
@@ -410,7 +423,7 @@ function LaneAction(props: { action: RowQuickAction; testID?: string }) {
         props.action.selected ? "text-bright" : "text-foreground hover:text-bright",
       )}
     >
-      <Icon name={props.action.icon} filled={props.action.selected} size={LANE_GLYPH} />
+      <Icon name={props.action.icon} filled={props.action.selected} size={LANE_GLYPH} class={props.action.selected && appleLook() ? props.action.onClass : undefined} />
     </View>
   );
 }
@@ -423,10 +436,14 @@ export function listRowHeight(hasDetail: boolean): number {
 /** The lead before a row's text (ring and padding), 16 as on every side: the unread dot is centred in it. */
 const LEAD = 16;
 const DOT = 5;
+/** The large `InitialAvatar`, with 10 after it. */
+const AVATAR = 32;
 
 /** A message summary: overline and time, title, detail; the unread lane at the lead. */
 export function ListRow(props: ListRowProps) {
   const quick = () => props.quickActions ?? [];
+  const avatar = () => props.person !== undefined && appleLook();
+  const inset = () => props.flush === true && platform.desktop && appleLook();
   const laneActions = () => quick().length > 0 && !props.laneHidden;
   const a11y = () => quickActionsA11y(quick());
   const shown = () => !!props.selected || !!props.actionsShown;
@@ -463,12 +480,14 @@ export function ListRow(props: ListRowProps) {
         // 16pt from the sides to the content (the 1pt ring, then 15): the
         // unread dot sits centred in the leading 16, as far from the edge as
         // from the text; a fixed row leaves 8 above and below, so two rows' text is 16 apart, as at the sides.
-        "group relative w-full flex-row",
-        sizedBox("px-[15px]", "px", 15),
+        "group relative flex-row",
+        // Apple's look on a desktop: the row's fill is a rounded shape 8pt in from
+        // the pane's edges, its content where it was.
+        inset() ? cx("self-stretch mx-2 rounded-[10px]", sizedBox("px-[7px]", "px", 7)) : cx("w-full", sizedBox("px-[15px]", "px", 15)),
         props.fixedHeight
           ? cx(props.detail ? sizedBox("h-[80px]", "h", 80) : sizedBox("h-[58px]", "h", 58), "items-center")
           : sizedBox("py-[15px]", "py", 15),
-        props.flush ? "" : RADIUS,
+        props.flush || inset() ? "" : RADIUS,
         RING.rest,
         RING.focus,
         // Selected wins over hover: the selection fill, never the hover wash.
@@ -479,13 +498,19 @@ export function ListRow(props: ListRowProps) {
         CLASS.wash,
       )}
     >
+      <If when={avatar()}>
+        <View testID={props.testID ? `${props.testID}-avatar` : undefined} class="shrink-0 self-center" style={{ marginRight: scaled(10) }}>
+          <InitialAvatar name={props.person?.name} email={props.person?.email} size="large" onFill={!!props.selected} decorative />
+        </View>
+      </If>
       <View class={cx("flex-1 min-w-0 gap-1.5")}>
         <View class={cx("relative flex-row items-baseline gap-2")}>
-          {/* The dot centred in its lane before the text, on the overline's line. */}
+          {/* The dot centred in its lane before the text, on the overline's line; with an
+              avatar, in the row's leading lane before it. */}
           <View
             testID={props.testID ? `${props.testID}-dot` : undefined}
             class="absolute top-0 bottom-0 justify-center"
-            style={{ left: -(scaled(LEAD) + DOT) / 2 }}
+            style={{ left: -(scaled(LEAD) + DOT) / 2 - (avatar() ? scaled(AVATAR + 10) : 0) }}
           >
             <UnreadDot unread={!!props.unread} size="small" />
           </View>
@@ -540,7 +565,7 @@ export function ListRow(props: ListRowProps) {
             row is hovered, selected or holds the focus; hidden, they take no
             press, so a click there is the row's. */}
         <View
-          class={cx("absolute top-0 bottom-0 justify-center", sizedBox("right-[15px]", "right", 15))}
+          class={cx("absolute top-0 bottom-0 justify-center", inset() ? sizedBox("right-[7px]", "right", 7) : sizedBox("right-[15px]", "right", 15))}
           style={{ pointerEvents: "box-none" }}
         >
           <View

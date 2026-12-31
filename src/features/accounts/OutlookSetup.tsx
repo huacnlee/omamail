@@ -4,7 +4,7 @@
 import { cleanup, signal, Text, untracked, View } from "nsh";
 import * as Accounts from "../../mail/accounts";
 import * as Microsoft from "../../mail/providers/microsoft";
-import { Button, cx, RADIUS, Switch, TEXT, toast } from "../../ui";
+import { appleLook, cardClass, Button, cx, RADIUS, Switch, TEXT, toast } from "../../ui";
 import type { SetupContext } from "./context";
 import {
   Abort,
@@ -251,7 +251,7 @@ export function OutlookSetup(props: { context: SetupContext }) {
         <Note tone="warning" text={graphNote()} />
       </If>
       <If when={!signedIn()}>
-        <View class={cx("gap-2 p-3 border border-border bg-inset", RADIUS)}>
+        <View class={cx("gap-2 p-3", appleLook() ? cardClass() : cx("border border-border bg-inset", RADIUS))}>
           <Note text="Enable IMAP in Outlook.com before signing in. Under Settings > Mail > Forwarding and IMAP, turn on Let devices and apps use IMAP, then save." />
           <View class="flex-row">
             <Button
@@ -265,7 +265,7 @@ export function OutlookSetup(props: { context: SetupContext }) {
         </View>
       </If>
       <If when={!builtin && !signedIn()}>
-        <View class={cx("gap-2 p-4 border border-border bg-surface", RADIUS)}>
+        <View class={cx("gap-2 p-4", cardClass())}>
           <Text class={cx(TEXT.body, "font-semibold")}>One-time Microsoft app setup</Text>
           <Note
             text={

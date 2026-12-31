@@ -22,17 +22,18 @@ export { DatePicker, dateLabel, type DatePickerProps } from "./DatePicker";
 export { Toaster, toast, dismissToast, TOAST_TIMEOUT, type Toast, type ToastKind, type ToastOptions } from "./Toast";
 export { confirm, ConfirmHost, type ConfirmOptions } from "./Confirm";
 export { Icon, icons, iconKeyFor, type IconKey } from "./Icon";
+export { HUES, hueOf, type Hue } from "./hue";
 export * from "./motion";
 
 // App-owned components: what nsh-omarchy lacks, built on nsh/base with the
 // tokens below. Each takes variants, sizes, states and slots, never colors.
 export * from "./tokens";
 export {
-  setThemeMode, themeMode, themeReady, defaultThemeMode, isOmarchyDesktop, setOmarchyDesktop, monoFamily,
+  setThemeMode, themeMode, appleLook, themeReady, defaultThemeMode, isOmarchyDesktop, setOmarchyDesktop, monoFamily,
   THEME_MODES, INK, PAPER, type ThemeMode,
 } from "./theme";
-export { touchUI, phoneDisplays, PHONE_DISPLAY } from "./touch";
-export { GLASS, GlassGroup, glassStyle, surfaceClass, type GlassGroupProps } from "./Glass";
+export { toolbarFloats, touchUI, phoneDisplays, PHONE_DISPLAY } from "./touch";
+export { glassy, GlassGroup, glassStyle, surfaceClass, type GlassGroupProps } from "./Glass";
 export { Kbd, KeyHints, keyCapLabel, keyCapParts, chordKeystroke, chordLabel, keyCaps, isApple, type KbdProps, type KeyHint, type KeyHintsProps } from "./Kbd";
 export { CountBadge, UnreadDot, badgeText, type CountBadgeProps, type UnreadDotProps } from "./Counts";
 export { SectionHeading, type SectionHeadingProps } from "./Section";
@@ -40,7 +41,7 @@ export { InitialAvatar, initialOf, type InitialAvatarProps, type AvatarSize } fr
 export { Notice, NoticeStack, type NoticeProps, type NoticeAction, type NoticeItem, type NoticeStackProps } from "./Notice";
 export { Skeleton, SkeletonBar, ListSkeleton, ReaderSkeleton, LIST_ROW_WIDTHS, READER_BODY_WIDTHS, type SkeletonProps, type SkeletonBarProps, type ListSkeletonProps } from "./Skeleton";
 export { SplitPane, SplitPanel, isResetPress, SPLIT_HIT, type SplitPaneProps, type SplitPanelProps } from "./SplitPane";
-export { ACTION_BAR_HEIGHT, ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, ToolButton, type ActionBarProps, type ToolButtonProps } from "./ActionBar";
+export { ACTION_BAR_HEIGHT, floatingBarRoom, ActionBar, ActionBarGroup, ActionBarSeparator, ActionBarSpacer, ToolButton, type ActionBarProps, type ToolButtonProps } from "./ActionBar";
 export { Spinner, LoadingRow, type SpinnerProps, type LoadingRowProps } from "./Spinner";
 export { NavRow, NavList, ListRow, listRowHeight, ThreadCount, ROW_INDENT, type NavRowProps, type NavListProps, type NavListStep, type ListRowProps, type ThreadCountProps } from "./Row";
 export { ChipInput, ChipTokenView, entriesOnChange, splitEntries, type ChipInputProps, type ChipToken } from "./ChipInput";
@@ -77,7 +78,7 @@ export {
   type OmarchyFont,
 } from "./font";
 export { OverlayPanel, type OverlayPanelProps } from "./OverlayPanel";
-export { SettingSection, SettingRow, Hint, Disclosure, type SettingSectionProps, type SettingRowProps, type HintProps, type DisclosureProps } from "./Settings";
+export { SettingSection, SettingRow, settingBlock, Hint, Disclosure, type SettingSectionProps, type SettingRowProps, type HintProps, type DisclosureProps } from "./Settings";
 export { Popover, HoverCard, type PopoverProps, type HoverCardProps } from "./Popover";
 export { ScrollBox, type ScrollBoxProps } from "./ScrollBox";
 export { Menu, ContextMenu, MenuItem, MenuLabel, MenuSeparator, MenuSubmenu, KeyCaps, type MenuProps, type ContextMenuProps, type MenuItemProps, type MenuSubmenuProps } from "./Menu";

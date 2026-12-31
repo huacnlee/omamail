@@ -7,6 +7,7 @@
 // is shown as plain text; nothing in it can press Send.
 import { computed, effect, Image, keyboardFrame, untracked, platform, safeArea, Scroll, signal, Text, View, type InputRef, type JSX } from "nsh";
 import {
+  appleLook,
   ActionBar, ActionBarSpacer, Button, ChoiceDialog, cx, GlassGroup, IconButton, scaled, sizedBox, Icon, Input, Notice, Select, ShortcutTooltip,
   Spinner, TextEditor, ToolButton, HEIGHT_PT, KeyHints, CLASS, FILL, LINE, RADIUS, TEXT,
   textInputActive,
@@ -64,6 +65,8 @@ export function ComposeView(props: ComposeViewProps) {
   // and the draft sits above the keyboard (the shell's root already keeps
   // clear of the home indicator, which the keyboard covers too).
   const mobile = touchUI();
+  // The header as lines between rules, no boxes: a phone's, and Apple's look on a Mac.
+  const lined = () => LINED();
   const keyboardInset = () => (mobile ? Math.max(0, keyboardFrame().height - safeArea().bottom) : 0);
 
   // Where the keyboard goes when a draft opens: the body for an answer, else
@@ -219,9 +222,9 @@ export function ComposeView(props: ComposeViewProps) {
         {/* On a phone the header is iOS Mail's: lines between rules, no boxes (`FieldRow`). */}
         <View
           class={cx(
-            mobile ? "gap-0" : "gap-3",
+            lined() ? "gap-0" : "gap-3",
             narrow() ? sizedBox("px-4", "px", 16) : sizedBox("px-5", "px", 20),
-            mobile ? sizedBox("pb-4", "pb", 16) : sizedBox("py-4", "py", 16),
+            lined() ? sizedBox("pb-4", "pb", 16) : sizedBox("py-4", "py", 16),
           )}
           onLayout={(e) => contentH.set(e.bounds.size.height)}
         >
@@ -230,7 +233,7 @@ export function ComposeView(props: ComposeViewProps) {
               testID="compose-from"
               accessibilityLabel="From"
               placeholder="Choose a From address"
-              plain={mobile}
+              plain={lined()}
               class={narrow() ? "flex-1" : undefined}
               items={fromItems()}
               value={fromValue()}
@@ -246,7 +249,7 @@ export function ComposeView(props: ComposeViewProps) {
               <RecipientField
                 testID="compose-to"
                 label="To"
-                plain={mobile}
+                plain={lined()}
                 value={compose.draft().to}
                 onChange={(to) => update({ to })}
                 onSubmitEmpty={() => subjectRef?.focus()}
@@ -266,12 +269,12 @@ export function ComposeView(props: ComposeViewProps) {
           </If>
           <If when={compose.draft().ccVisible}>
             <FieldRow label="Cc" align="start">
-              <RecipientField testID="compose-cc" label="Cc" plain={mobile} value={compose.draft().cc} onChange={(cc) => update({ cc })} inputRef={(ref) => (ccRef = ref)} />
+              <RecipientField testID="compose-cc" label="Cc" plain={lined()} value={compose.draft().cc} onChange={(cc) => update({ cc })} inputRef={(ref) => (ccRef = ref)} />
             </FieldRow>
           </If>
           <If when={compose.draft().bccVisible}>
             <FieldRow label="Bcc" align="start">
-              <RecipientField testID="compose-bcc" label="Bcc" plain={mobile} value={compose.draft().bcc} onChange={(bcc) => update({ bcc })} inputRef={(ref) => (bccRef = ref)} />
+              <RecipientField testID="compose-bcc" label="Bcc" plain={lined()} value={compose.draft().bcc} onChange={(bcc) => update({ bcc })} inputRef={(ref) => (bccRef = ref)} />
             </FieldRow>
           </If>
           <If when={compose.draft().replyToVisible}>
@@ -279,7 +282,7 @@ export function ComposeView(props: ComposeViewProps) {
               <RecipientField
                 testID="compose-reply-to"
                 label="Reply-To"
-                plain={mobile}
+                plain={lined()}
                 value={compose.draft().replyTo}
                 onChange={(replyTo) => update({ replyTo })}
                 inputRef={(ref) => (replyToRef = ref)}
@@ -293,8 +296,8 @@ export function ComposeView(props: ComposeViewProps) {
               ref={(node) => (subjectRef = node)}
               testID="compose-subject"
               value={compose.draft().subject}
-              placeholder={mobile ? "" : "Subject"}
-              variant={mobile ? "plain" : "default"}
+              placeholder={lined() ? "" : "Subject"}
+              variant={lined() ? "plain" : "default"}
               accessibilityLabel="Subject"
               onChange={(e) => update({ subject: e.value })}
               onSubmit={() => bodyRef?.focus()}
@@ -308,7 +311,7 @@ export function ComposeView(props: ComposeViewProps) {
             label="Message"
             size="message"
             placeholder="Write your message"
-            plain={mobile}
+            plain={lined()}
             value={compose.draft().body}
             minHeight={bodyMin()}
             pasteMaxSize={Draft.MAX_ATTACHMENT_BYTES}
@@ -389,6 +392,8 @@ export function ComposeView(props: ComposeViewProps) {
 
 /** Touch and a software keyboard: a phone's or a tablet's compose (read as a line is drawn). */
 const MOBILE = () => touchUI();
+/** Whether the header's fields are lines between rules rather than boxes (reactive). */
+const LINED = () => MOBILE() || appleLook();
 
 /** Below this width (points at base 14) compose takes its narrow layout. */
 const NARROW_PT = 560;
@@ -427,18 +432,18 @@ function FieldRow(props: { label: string; align?: "center" | "start"; compact?: 
         "flex-row gap-2",
         props.align === "start" ? "items-start" : "items-center",
         // A phone's line: the caption at the start, a rule under it, no box around the field.
-        MOBILE() ? cx("py-1 border-b", LINE.divider) : "",
+        LINED() ? cx("py-1 border-b", LINE.divider) : "",
       )}
     >
       <View
         class={cx(
-          MOBILE() ? "" : sizedBox("w-[56px]", "w", 56),
+          LINED() ? "" : sizedBox("w-[56px]", "w", 56),
           props.compact ? "" : `h-[${Math.round(scaled(HEIGHT_PT.medium))}px]`,
           "justify-center",
         )}
       >
         <If when={props.label !== ""}>
-          <Text testID={`compose-label-${props.label}`} class={cx(TEXT.caption, MOBILE() ? "" : "text-right")}>{MOBILE() ? props.label + ":" : props.label}</Text>
+          <Text testID={`compose-label-${props.label}`} class={cx(TEXT.caption, LINED() ? "" : "text-right")}>{LINED() ? props.label + ":" : props.label}</Text>
         </If>
       </View>
       <View class={cx("flex-1 min-w-0 flex-row items-start gap-1", props.compact ? "-mt-2 flex-wrap" : "")}>{props.children}</View>

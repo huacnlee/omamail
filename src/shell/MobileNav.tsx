@@ -14,14 +14,14 @@
 // least a 44pt touch target: the 44pt bars, and the ui layer's touch hit slop.
 import { Animated, batch, cleanup, Easing, effect, PanResponder, reduceMotion, signal, Text, untracked, View, type AnimatedValue } from "nsh";
 import { app } from "../app/store";
-import { accountDetail, chosenName, mailboxStore, labelIdOfMailbox, switcherOpen, UNIFIED_LABEL } from "../features/mailbox";
+import { accountDetail, chosenName, labelHue, mailboxHue, mailboxStore, labelIdOfMailbox, switcherOpen, UNIFIED_LABEL } from "../features/mailbox";
 import { chooseMailbox } from "../app/bootstrap";
 import { listStore } from "../features/list";
 import { actionName } from "../mail/listModel";
 import { badgeText, type Label } from "../mail/labels";
 import type { MailboxEntry } from "../mail/mailboxes";
 import { hasCommand, keyReport, registerCommand, registerEscape, runCommand } from "../keys/commands";
-import { Button, cx, DURATION, FILL, GlassGroup, Menu, MenuItem, MenuSeparator, MenuSubmenu, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
+import { Button, cx, DURATION, FILL, floatingBarRoom, GlassGroup, glassStyle, Menu, MenuItem, MenuSeparator, MenuSubmenu, scaled, sizedBox, TEXT, ToolButton, TYPE } from "../ui";
 import { icons, type IconKey } from "../ui/Icon";
 import { accountTitle } from "./AccountMenu";
 import { AppMenu } from "./AppMenu";
@@ -150,7 +150,7 @@ export function MobileNavBar(props: MobileNavBarProps) {
               <ToolButton testID="mobile-selection-done" label="Done" size="large" onPress={() => listStore.clearChecks()} />
             </GlassGroup>
           </If>
-          <GlassGroup class={selecting() ? "hidden" : ""}>
+          <GlassGroup class={selecting() || !(listTools() || roots() || !ready()) ? "hidden" : ""}>
           <If when={listTools()}>
             <ToolButton
               testID="mobile-search"
@@ -284,6 +284,7 @@ function MailboxMenu(props: { title: string }) {
             testID={"mailbox-" + box().key}
             label={box().label}
             glyph={(box().icon in icons ? box().icon : "folder") as IconKey}
+            hue={mailboxHue(box().key)}
             trailing={box().key === "unread" && unread() > 0 ? badgeText(unread()) : null}
             checked={atMailbox(box().key)}
             closeOnSelect
@@ -304,6 +305,7 @@ function MailboxMenu(props: { title: string }) {
           testID="mailbox-calendar"
           label="Calendar"
           glyph="calendar"
+          hue="rose"
           checked={app.calendarVisible()}
           closeOnSelect
           onSelect={() => app.openPage("calendar")}
@@ -317,6 +319,7 @@ function MailboxMenu(props: { title: string }) {
                 testID={"label-" + label().id}
                 label={labelName(label())}
                 glyph="label"
+                hue={labelHue(labelName(label()))}
                 trailing={(label().unread ?? 0) > 0 ? badgeText(label().unread ?? 0) : null}
                 checked={currentLabel() === label().id}
                 closeOnSelect
@@ -333,6 +336,10 @@ function MailboxMenu(props: { title: string }) {
 export interface MobileToolbarProps {
   /** Check mail and Compose belong here (the list and the calendar). */
   actions: boolean;
+  /** It lies over the list's end, above the home indicator: only its glass takes touches. */
+  float?: boolean;
+  /** Floating, it stands above the open message's own bar. */
+  overBar?: boolean;
 }
 
 /** The phone's bottom toolbar: Check mail, what the window has to say, and
@@ -354,13 +361,14 @@ export function MobileToolbar(props: MobileToolbarProps) {
   const shown = () => props.actions || notice() !== "";
   return (
     <If when={shown()}>
+      <View class={props.float ? cx("absolute left-0 right-0 bottom-0 pointer-events-box-none", props.overBar ? floatingBarRoom() : "pb-[env(safe-area-inset-bottom)]") : ""}>
       <If when={props.actions && selecting()}>
         <SelectionToolbar />
       </If>
       <View
         testID="mobile-toolbar"
         // No rule over it: Check mail and Compose float on Liquid Glass, as iOS 26 draws a toolbar.
-        class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-2 px-2", props.actions && selecting() ? "hidden" : "")}
+        class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-2 px-2 pointer-events-box-none", props.actions && selecting() ? "hidden" : "")}
       >
         <View class={cx(sizedBox("w-[48px]", "w", 48), "flex-row")}>
           <If when={props.actions}>
@@ -378,7 +386,11 @@ export function MobileToolbar(props: MobileToolbarProps) {
             </GlassGroup>
           </If>
         </View>
-        <View class="flex-1 min-w-0 flex-row items-center justify-center gap-2">
+        <View class="flex-1 min-w-0 flex-row items-center justify-center pointer-events-box-none">
+          <View
+            class={cx("flex-row items-center gap-2 shrink min-w-0", props.float && status() !== "" ? "px-4 py-2" : "")}
+            style={props.float && status() !== "" ? glassStyle("full", "bar") : undefined}
+          >
           <Text
             testID="mobile-status"
             class={cx(isError() ? TYPE.sm + " " + TEXT.danger : TEXT.caption, "line-clamp-1 text-center shrink")}
@@ -389,6 +401,7 @@ export function MobileToolbar(props: MobileToolbarProps) {
           <If when={isError() && hasCommand("diagnoseError")}>
             <Button label="Diagnose..." size="small" variant="ghost" onPress={() => runCommand("diagnoseError")} />
           </If>
+          </View>
         </View>
         <View class={cx(sizedBox("w-[48px]", "w", 48), "flex-row justify-end")}>
           <If when={props.actions}>
@@ -408,6 +421,7 @@ export function MobileToolbar(props: MobileToolbarProps) {
           </If>
         </View>
       </View>
+      </View>
     </If>
   );
 }
@@ -424,7 +438,7 @@ function SelectionToolbar() {
       testID="mobile-selection-toolbar"
       role="toolbar"
       accessibilityLabel="Actions on the selection"
-      class={cx(sizedBox("h-11", "h", 44), "flex-row items-center justify-center px-2")}
+      class={cx(sizedBox("h-11", "h", 44), "flex-row items-center justify-center px-2 pointer-events-box-none")}
     >
       <GlassGroup>
         {tool("mobile-selection-archive", "archive", actionName(listStore.keyAction("archive")) || "Archive", () => listStore.actSlot("archive"))}

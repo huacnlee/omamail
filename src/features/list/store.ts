@@ -415,6 +415,14 @@ export function loadMore() {
 // A new view (account, mailbox, label or search) replaces the list.
 let lastViewKey = "";
 effect(() => {
+  // Switching from Archive to an account (or combined view) that has no
+  // Archive row falls back to Inbox before asking for a folder it lacks.
+  if (app.mailbox() === "archive" && !app.query() && viewAccounts().length > 0) {
+    if (!mailboxStore.mailboxes().some((box) => box.key === "archive")) {
+      untracked(() => app.replaceMailbox("inbox"));
+      return;
+    }
+  }
   const key = viewKey();
   if (key === lastViewKey) return;
   lastViewKey = key;

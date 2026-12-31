@@ -5,11 +5,13 @@
 // look follows docs/DESIGN.md "Visual language v2: after NsVim": flat, 2pt
 // corners, depth from three ink steps and hairlines, hover `surface-raised`,
 // selection the `selection` fill with brighter semibold text, the keyboard
-// focus a 1pt primary ring inset on the item (no leading-edge bars).
+// focus a 1pt primary ring inset on the item (no leading-edge bars). On macOS
+// and iOS `appleLook()` picks the rounder, borderless variant.
 //
 // Features use TEXT for the text they lay out themselves; FILL, LINE and
 // SIZE are for the ui layer's own components.
 import { scaled, uiScale } from "./font";
+import { appleLook } from "./theme";
 
 /**
  * Interaction fills (Visual language v2): hover is `surface-raised`, the
@@ -19,14 +21,20 @@ import { scaled, uiScale } from "./font";
  */
 export const FILL = {
   rest: "bg-background",
-  hover: "hover:bg-surface-raised",
-  pressed: "active:bg-selection",
-  selected: "bg-selection",
+  // In Apple's look the states are washes of the text color, so they read on
+  // glass and on a plain page alike.
+  get hover(): string { return appleLook() ? "hover:bg-foreground/6" : "hover:bg-surface-raised"; },
+  /** A menu's or a list's row under the pointer or the keyboard. */
+  get cursor(): string {
+    return appleLook() ? "hover:bg-foreground/10 focus:bg-foreground/10" : "hover:bg-surface-raised focus:bg-surface-raised";
+  },
+  get pressed(): string { return appleLook() ? "active:bg-foreground/14" : "active:bg-selection"; },
+  get selected(): string { return appleLook() ? "bg-foreground/10" : "bg-selection"; },
   /** A list row's selection: a half-strength fill, so a wide row next to the
    * sidebar's hairline does not swallow it (the rail keeps the full fill). */
-  rowSelected: "bg-selection/50",
+  get rowSelected(): string { return appleLook() ? "bg-selection" : "bg-selection/50"; },
   /** The selected fill as a Button's `selected:` state. */
-  selectedState: "selected:bg-selection",
+  get selectedState(): string { return appleLook() ? "selected:bg-foreground/12" : "selected:bg-selection"; },
   /** Popups, dialogs, toasts and tooltips. */
   surface: "bg-surface",
   /** Deep wells: sidebars, the status line, inset fields. */
@@ -148,16 +156,40 @@ export const TEXT = {
   secondary: "text-text-secondary",
   faint: "text-text-faint",
   bright: "text-bright",
-  /** Key caps, times, counts and versions. */
-  mono: "font-mono tabular-nums",
+  /** Key caps, times, counts and versions: digits of one width, in Apple's look in the system's own face. */
+  get mono(): string { return appleLook() ? "tabular-nums" : "font-mono tabular-nums"; },
+  /** Code and commands: the mono face everywhere. */
+  code: "font-mono tabular-nums",
   danger: "text-danger",
   warning: "text-warning",
   success: "text-success",
   accent: "text-primary",
 };
 
-/** The one radius token: 2pt, controls, panels and popups. */
+/** The one radius token: controls, panels and popups (2pt; 7pt in Apple's look). */
 export const RADIUS = "rounded-(--radius)";
+/** A button's corners: a capsule in Apple's look, else `RADIUS`. */
+export function buttonRadius(): string {
+  return appleLook() ? "rounded-full" : RADIUS;
+}
+
+/** A panel that holds a group on a page: a borderless card in Apple's look (on `pageClass()`), else a hairline box. */
+export function cardClass(): string {
+  return appleLook() ? "rounded-[14px] bg-surface" : `border border-border bg-surface ${RADIUS}`;
+}
+/** The page such cards lie on. */
+export function pageClass(): string {
+  return appleLook() ? "bg-muted" : "bg-background";
+}
+
+/**
+ * Behind a dialog or a sheet: the window taken toward `muted` (below the
+ * background on Ink and Paper alike); in Apple's look it is dimmed, as the
+ * system does, so what is behind keeps its colors.
+ */
+export function scrimClass(): string {
+  return appleLook() ? "bg-black/20 dark:bg-black/45" : "bg-muted/70";
+}
 
 /** Control heights, after nsh-omarchy's `ControlSize`; all scale with the base size. */
 export type Size = "small" | "medium" | "large";

@@ -11,6 +11,7 @@ import { Omarchy, Toaster } from "../../../ui";
 import { MailboxDialogs, MailboxSidebar } from "../Sidebar";
 import { MailboxTabs } from "../MailboxTabs";
 import { openLabelPicker, openMovePicker } from "../MessagePicker";
+import { mailboxStore } from "../store";
 import { Button } from "../../../ui";
 
 function Harness() {
@@ -45,5 +46,7 @@ mount(() => {
   // What a pressed notification does behind an open picker: another account, another folder.
   keymap.bind("mod+alt+1", () => app.openAccount(app.accounts()[1].id), { when: "always" });
   keymap.bind("mod+alt+2", () => app.openMailbox("starred"), { when: "always" });
+  // Reads the labels again, as a sync does behind an open picker.
+  keymap.bind("mod+alt+3", () => void mailboxStore.reloadLabels(app.accountId()), { when: "always" });
   return <Window id="main" title="Omamail">{() => <Harness />}</Window>;
 });

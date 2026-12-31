@@ -32,9 +32,11 @@ import { Icon as NshIcon } from "nsh-icon";
 import * as L from "nsh-icon-lucide";
 import { Omarchy, type IconName } from "nsh-omarchy";
 import { scaled } from "./font";
-import { GLASS, glassStyle, surfaceClass } from "./Glass";
-import { icons, type IconKey } from "./Icon";
-import { cx, FILL, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
+import { glassy, glassStyle, surfaceClass } from "./Glass";
+import { HUE_TEXT, type Hue } from "./hue";
+import { icons, washedGlyph, type IconKey } from "./Icon";
+import { appleLook } from "./theme";
+import { scrimClass, cx, FILL, LINE, RADIUS, sizedBox, TEXT, TYPE } from "./tokens";
 
 type Placement = "top" | "bottom" | "left" | "right";
 type Align = "start" | "center" | "end";
@@ -46,21 +48,21 @@ export function menuIsSheet(): boolean {
   return !platform.desktop && horizontalSizeClass() === "compact";
 }
 
-/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding (glass on mobile); as a sheet, a clear frame the full width holding a floating glass card (`SheetCard`). */
+/** The popup every menu here draws: popover fill, one border, a shadow, 4pt padding (glass on mobile and in Apple's look); as a sheet, a clear frame the full width holding a floating glass card (`SheetCard`). */
 export function menuPopupClass(): string {
   if (menuIsSheet()) return cx("w-full px-2 pb-[calc(env(safe-area-inset-bottom)+8px)]", TEXT.body);
   return cx("min-w-[200px] p-1 shadow-md", surfaceClass(cx("bg-popover", RADIUS, LINE.border)), TEXT.body, MOTION);
 }
 
-/** The popup's glass on mobile (a popup, not a sheet: the sheet's card carries its own). */
+/** The popup's glass (a popup, not a sheet: the sheet's card carries its own). */
 export function menuPopupStyle() {
-  return GLASS && !menuIsSheet() ? glassStyle(14) : undefined;
+  return glassy() && !menuIsSheet() ? glassStyle(14) : undefined;
 }
 
 /** A sheet's floating card: iOS 26's Liquid Glass with continuous corners, inset from the screen's edges. */
 function SheetCard(props: { children?: JSX.Element }) {
   return (
-    <View class={cx("px-2 pt-2 pb-2", GLASS ? "" : cx("bg-popover border", LINE.border))} style={glassStyle(28)}>
+    <View class={cx("px-2 pt-2 pb-2", glassy() ? "" : cx("bg-popover border", LINE.border))} style={glassStyle(28)}>
       {props.children}
     </View>
   );
@@ -89,9 +91,6 @@ export interface MenuProps {
   testID?: string;
   class?: string;
 }
-
-/** The scrim behind a sheet, as the dialogs' (Dialog.tsx): the window taken toward `muted`. */
-const SCRIM = "bg-muted/70";
 
 /** The top of a sheet: a grab handle, and the menu's title when it has one. */
 function SheetHead(props: { title?: string | null }) {
@@ -127,7 +126,7 @@ export function Menu(props: MenuProps) {
       popupStyle={menuPopupStyle()}
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
-      backdropClass={SCRIM}
+      backdropClass={scrimClass()}
       onOpenChange={(e) => setOpen(e.open)}
       trigger={props.trigger}
     >
@@ -176,7 +175,7 @@ export function ContextMenu(props: ContextMenuProps) {
       popupStyle={menuPopupStyle()}
       popupStartingClass={MENU_HIDDEN}
       popupEndingClass={MENU_HIDDEN}
-      backdropClass={SCRIM}
+      backdropClass={scrimClass()}
       onOpenChange={(e) => setOpen(e.open)}
       trigger={<View class={props.class ?? "w-full"}>{props.children}</View>}
     >
@@ -199,6 +198,8 @@ export interface MenuItemProps {
   icon?: IconName | null;
   /** A glyph before the label from ui's own set (`Icon`'s names), in place of `icon`. */
   glyph?: IconKey | null;
+  /** The color of the kind the glyph names (a mailbox), drawn in Apple's look only. */
+  hue?: Hue | null;
   /** A shortcut at the row's end, as the keymap writes it: `"mod-s"` reads `cmd-s` on macOS. */
   shortcut?: string | null;
   /** A checkable row: an accent check at its end while `true`. Left out, the row is not checkable. */
@@ -227,6 +228,8 @@ export function lucide(name: string): string | undefined {
 /** A menu row. */
 export function MenuItem(props: MenuItemProps) {
   const checkable = () => props.checked !== undefined && props.checked !== null;
+  const svg = () => (props.glyph ? icons[props.glyph] : props.icon ? lucide(props.icon) : undefined);
+  const hue = () => (appleLook() && !props.disabled ? props.hue : null);
   const tone = () => (props.danger && !props.disabled ? "text-danger" : "text-foreground");
   return (
     <BaseMenuItem
@@ -242,15 +245,15 @@ export function MenuItem(props: MenuItemProps) {
         RADIUS,
         tone(),
         "transition-colors duration-[120ms] motion-reduce:transition-none",
-        "hover:bg-surface-raised focus:bg-surface-raised",
+        FILL.cursor,
         FILL.pressed,
         "disabled:bg-transparent disabled:text-text-secondary disabled:opacity-60",
         props.class ?? "",
       )}
     >
-      <If when={props.glyph ? icons[props.glyph] : props.icon && lucide(props.icon)}>
-        <View class={menuIsSheet() && !props.danger ? "text-text-secondary" : ""}>
-          <NshIcon icon={props.glyph ? icons[props.glyph] : lucide(props.icon!)!} size={scaled(menuIsSheet() ? 18 : 14)} />
+      <If when={svg()}>
+        <View class={hue() ? HUE_TEXT[hue()!] : menuIsSheet() && !props.danger ? "text-text-secondary" : ""}>
+          <NshIcon icon={hue() ? washedGlyph(svg()!) : svg()!} size={scaled(menuIsSheet() ? 18 : 14)} />
         </View>
       </If>
       <Text class={cx(menuIsSheet() ? TYPE.body : TYPE.md, "flex-1 line-clamp-1")}>{props.label}</Text>
@@ -296,7 +299,7 @@ export function MenuSubmenu(props: MenuSubmenuProps) {
       sheet() ? cx("gap-3 px-3", sizedBox("h-11", "h", 44)) : cx("gap-2 px-2", sizedBox("h-[30px]", "h", 30)),
       RADIUS,
       "transition-colors duration-[120ms] motion-reduce:transition-none",
-      "hover:bg-surface-raised focus:bg-surface-raised",
+      FILL.cursor,
       FILL.pressed,
     );
   const size = () => scaled(sheet() ? 18 : 14);

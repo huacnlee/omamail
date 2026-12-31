@@ -7,6 +7,8 @@
 // mail, an error. A reader with no message chosen says so once, quietly.
 import { createMotion, Text, View, type JSX } from "nsh";
 import { Icon, type IconKey } from "./Icon";
+import type { Hue } from "./hue";
+import { appleLook } from "./theme";
 import { enterFade } from "./motion";
 import { cx, TEXT, TONE_TEXT, type Tone, TYPE } from "./tokens";
 
@@ -16,6 +18,8 @@ export interface EmptyPaneProps {
   /** Why, or what would fill it ("Mail you archive lands here."). */
   description?: string;
   icon?: IconKey;
+  /** The icon's color in Apple's look, where it names a kind (the calendar, the AI panel); not with a tone. */
+  hue?: Hue;
   /** `neutral` (default) or a status tone for an error or warning; the icon and title carry it, with words. */
   tone?: "neutral" | Tone;
   /** `pane` (default) centers in the pane; `inline` sits at the top of a list's area. */
@@ -30,6 +34,7 @@ export interface EmptyPaneProps {
 export function EmptyPane(props: EmptyPaneProps) {
   const motion = props.instant ? undefined : createMotion({ enter: enterFade() });
   const tone = () => props.tone ?? "neutral";
+  const hued = () => appleLook() && props.hue !== undefined && tone() === "neutral";
   return (
     <View
       testID={props.testID}
@@ -43,8 +48,9 @@ export function EmptyPane(props: EmptyPaneProps) {
       <If when={props.icon}>
         <Icon
           name={props.icon!}
-          size={24}
-          class={tone() === "neutral" ? "text-text-secondary" : TONE_TEXT[tone() as Tone]}
+          size={hued() ? 36 : 24}
+          hue={hued() ? props.hue : undefined}
+          class={hued() ? "" : tone() === "neutral" ? "text-text-secondary" : TONE_TEXT[tone() as Tone]}
         />
       </If>
       <Text role="header" class={cx(TYPE.lg, "font-semibold text-foreground text-center")}>

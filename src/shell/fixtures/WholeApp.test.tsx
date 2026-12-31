@@ -321,3 +321,49 @@ test("a question in the mail window leaves a draft's own window its keys", async
   await app.keyboard.press("mod+enter");
   await app.waitFor("text:Write something before sending");
 });
+
+test("on an iPhone the message scrolls under its bar, which stands above the home indicator", async () => {
+  const safeArea = { top: 59, bottom: 34 };
+  const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 402, height: 874, platform: "ios", safeArea });
+  await app.waitFor("text:Ada Lovelace");
+  // The fixture starts in the Omarchy theme, whose bars stay in the layout.
+  await app.keyboard.press("mod+shift+p");
+  const bottom = (id: string) => {
+    const box = app.layout(id)!;
+    return Math.round(box.y + box.height);
+  };
+  await app.waitUntil(() => bottom("id:list-pane") === 874);
+  expect(bottom("id:mobile-toolbar")).toBe(874 - safeArea.bottom);
+  await app.keyboard.press("enter");
+  await app.keyboard.press("mod+shift+o");
+  await app.waitFor("id:reader-actions");
+  await app.waitUntil(() => bottom("id:reader-actions") === 874 - safeArea.bottom);
+  expect(app.layout("id:reader-actions")!.height >= 44).toBe(true);
+  assertGuarded(guard);
+});
+
+test("Apple's look colors what has a kind: people in the list, sections of Settings", async () => {
+  const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1120, height: 720, platform: "macos" });
+  await app.waitFor("text:Ada Lovelace");
+  // The fixture starts in the Omarchy theme: no avatars, and Settings' rail has names only.
+  expect(app.layout("id:message-row-0-avatar") ?? null).toBe(null);
+  await app.keyboard.press("mod+shift+p");
+  await app.waitFor("id:message-row-0-avatar");
+  // The unread dot keeps its lane before the avatar, and the text starts after it.
+  const avatar = app.layout("id:message-row-0-avatar")!;
+  const dot = app.layout("id:message-row-0-dot")!;
+  expect(dot.x + dot.width <= avatar.x).toBe(true);
+  expect(app.layout("text:Ada Lovelace")!.x >= avatar.x + avatar.width).toBe(true);
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-section-appearance");
+  // Its rows are the same views in both looks, so what is typed in one outlives a change of theme.
+  await app.type("id:settings-ai-model", "draft-model");
+  const card = () => app.layout("id:settings-theme")!.x;
+  const before = card();
+  await app.press("id:settings-rail-appearance");
+  await app.press("text:Omarchy");
+  // Omarchy's rows start at the page's edge, not inside a card.
+  await app.waitUntil(() => card() < before);
+  expect(app.value("id:settings-ai-model")).toBe("draft-model");
+  assertGuarded(guard);
+});

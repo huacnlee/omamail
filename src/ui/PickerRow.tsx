@@ -10,6 +10,8 @@
 import { effect, Text, untracked, View, type JSX, type ViewRef } from "nsh";
 import { Tooltip as OmTooltip } from "./Tooltip";
 import { Icon, type IconKey } from "./Icon";
+import type { Hue } from "./hue";
+import { appleLook } from "./theme";
 import { scaled } from "./font";
 import { CLASS } from "./motion";
 import { ROW_INDENT } from "./Row";
@@ -23,6 +25,8 @@ export interface PickerRowProps {
   /** The detail is a problem (an account's error): danger text, with words that say so. */
   detailDanger?: boolean;
   icon?: IconKey;
+  /** The icon's own color in Apple's look, for a kind of thing (a label). */
+  hue?: Hue;
   /** Leading content in place of the icon (an `InitialAvatar`). */
   lead?: JSX.Element;
   /** Nesting level, one indent each (at most 8). */
@@ -44,6 +48,8 @@ export interface PickerRowProps {
    * takes the press.
    */
   onPress?: (clickCount: number) => void;
+  /** The keyboard focus reached it (Tab): a picker puts its cursor here, the row Return would take. */
+  onFocus?: () => void;
   /** Cannot be chosen now (a provider this build lacks): dimmed, no presses or focus, and screen readers say so. Say why nearby. */
   disabled?: boolean;
   /** What screen readers say, when not the label and detail. */
@@ -77,6 +83,7 @@ export function PickerRow(props: PickerRowProps) {
       testID={props.testID}
       role="button"
       focusable={!props.disabled}
+      onFocusIn={() => props.onFocus?.()}
       accessibilityLabel={props.accessibilityLabel ?? (props.detail ? `${props.label}, ${props.detail}` : props.label)}
       accessibilityState={{ selected: !!props.selected, disabled: !!props.disabled }}
       tooltip={props.tooltip ? <OmTooltip label={props.tooltip} /> : undefined}
@@ -95,7 +102,7 @@ export function PickerRow(props: PickerRowProps) {
         // The keyboard's row in a picker: the hover fill, as a menu's cursor
         // (the selection keeps its own fill; no ring, which would read as a
         // second selection).
-        props.cursor && !props.selected ? FILL.raised : "",
+        props.cursor && !props.selected ? (appleLook() ? FILL.selected : FILL.raised) : "",
       )}
       style={leadOnly() ? { paddingLeft: scaled(7), paddingRight: scaled(7) } : { paddingLeft: scaled(11 + Math.min(8, props.depth ?? 0) * ROW_INDENT) }}
     >
@@ -104,7 +111,7 @@ export function PickerRow(props: PickerRowProps) {
         else={
           <View class={cx("size-4 items-center justify-center")}>
             <If when={props.icon}>
-              <Icon name={props.icon!} size={14} class="text-text-secondary" />
+              <Icon name={props.icon!} size={14} hue={props.hue} class={props.hue && appleLook() ? "" : "text-text-secondary"} />
             </If>
           </View>
         }

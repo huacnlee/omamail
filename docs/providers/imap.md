@@ -16,3 +16,4 @@ Required when touching native IMAP/SMTP transport, IMAP parsing, listing, paging
 - Discover folders with LIST and SPECIAL-USE; do not guess localized/provider-specific names.
 - Calendars and address books on the mailbox's own server are found over HTTPS on the IMAP host only (RFC 6764 well-known addresses, then the root) and signed in with the mailbox password; nothing a server answers may move that password to another origin.
 - IMAP and Outlook folder moves, including archive and trash, do not offer Undo in the toast. The moved messages have destination UIDs, and the move result does not carry them. Undo is available for flag changes on the same IDs.
+- The sidebar keeps All mail (which searches across folders) and shows Archive alongside it whenever `imap.folders` reports a `\Archive` special-use folder (`imapAbsentMailboxes` in `src/mail/mailboxes-absent.ts`). Before the folder list arrives, or when the server has no `\Archive` folder, Archive is omitted.
