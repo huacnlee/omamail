@@ -31,10 +31,17 @@ test("a drop acts only where it changes something", () => {
 test("a provider's mailboxes drop the absent ones and follow the API revision", () => {
   expect(mailboxes("gmail").map((b) => b.key)).toEqual(["inbox", "unread", "starred", "drafts", "sent", "all", "spam", "trash"]);
   expect(mailboxes("jmap", ["archive"]).some((b) => b.key === "archive")).toBe(false);
-  expect(mailboxes("imap", null, 10).map((b) => b.key)).toContain("all");
-  expect(mailboxes("imap", null, 10).map((b) => b.key)).not.toContain("archive");
-  const icloud = imapAbsentMailboxes({ special: { "\\archive": "Archive" } });
-  expect(mailboxes("imap", icloud, 10).map((b) => b.key)).toEqual(["inbox", "unread", "starred", "drafts", "sent", "archive", "spam", "trash"]);
+  expect(mailboxes("imap", imapAbsentMailboxes(null), 10).map((b) => b.key)).toEqual([
+    "inbox", "unread", "starred", "drafts", "sent", "all", "spam", "trash",
+  ]);
+  const withArchive = imapAbsentMailboxes({ special: { "\\archive": "Archive" } });
+  expect(mailboxes("imap", withArchive, 10).map((b) => b.key)).toEqual([
+    "inbox", "unread", "starred", "drafts", "sent", "archive", "all", "spam", "trash",
+  ]);
+  const withBoth = imapAbsentMailboxes({ special: { "\\all": "[Gmail]/All Mail", "\\archive": "Archive" } });
+  expect(mailboxes("imap", withBoth, 10).map((b) => b.key)).toEqual([
+    "inbox", "unread", "starred", "drafts", "sent", "archive", "all", "spam", "trash",
+  ]);
   expect(mailboxes("imap", null, 5).map((b) => b.key)).toContain("archive");
   expect(mailboxes("imap", null, 5).map((b) => b.key)).not.toContain("all");
   expect(mailboxes("unknown")[0].label).toBe("Inbox");

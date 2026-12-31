@@ -107,7 +107,7 @@ function fail(text: string) {
  * The optional rows an account lacks: a Microsoft 365 mailbox's from the
  * accounts feature's mailbox check (`m365Check`, the one m365.verify, as
  * M365Client.qml read auth.checked); a JMAP or IMAP mailbox's from its labels'
- * answer, and an IMAP mailbox's All mail until that answer.
+ * answer, with an IMAP mailbox omitting Archive until that answer confirms one.
  */
 function absentOf(account: AccountRef, known: Record<string, string[]>): string[] | null {
   if (account.provider === "m365") return m365AbsentMailboxes(m365Check(account.id));
@@ -269,9 +269,7 @@ function canManage(account: AccountRef): boolean {
 const openLabels = computed<Label[]>(() => (app.unified() ? [] : labelsSignal()[app.accountId()] ?? []));
 const openMailboxes = computed<MailboxEntry[]>(() => {
   const absent = (a: AccountRef) => absentOf(a, absentSignal());
-  // All mail searches across folders on every IMAP account. Keep that
-  // shared row even when one account shows its own Archive instead.
-  if (app.unified()) return sharedMailboxes(app.accounts().map((a) => mailboxes(a.provider, a.provider === "imap" ? null : absent(a))));
+  if (app.unified()) return sharedMailboxes(app.accounts().map((a) => mailboxes(a.provider, absent(a))));
   const account = app.account();
   return mailboxes(account ? account.provider : DEFAULT_PROVIDER, account ? absent(account) : null);
 });

@@ -195,20 +195,26 @@ test("a JMAP account without Archive or Junk draws neither row", async () => {
   expect(app.shows("id:mailbox-trash")).toBe(true);
 });
 
-test("an IMAP server with an Archive folder and no All Mail shows Archive in All mail's place", async () => {
+test("an IMAP server with an Archive folder shows both Archive and All mail", async () => {
   const { app } = await start([{ email: "ann@icloud.test", provider: "imap", label: "Ann" }]);
   await app.waitFor("id:mailbox-archive");
-  expect(app.shows("id:mailbox-all")).toBe(false);
+  expect(app.shows("id:mailbox-all")).toBe(true);
 });
 
-test("an IMAP server with All Mail keeps All mail, even beside a folder named Archive", async () => {
+test("an IMAP server with both All Mail and Archive shows both rows", async () => {
   const { app } = await start([{ email: "cy@workspace.test", provider: "imap", label: "Cy" }]);
+  await app.waitFor("id:mailbox-archive");
+  expect(app.shows("id:mailbox-all")).toBe(true);
+});
+
+test("an IMAP server with neither Archive nor All Mail shows All mail and omits Archive", async () => {
+  const { app } = await start([{ email: "bea@example.org", provider: "imap", label: "Bea" }]);
   await app.waitFor("id:label-Trips");
   expect(app.shows("id:mailbox-all")).toBe(true);
   expect(app.shows("id:mailbox-archive")).toBe(false);
 });
 
-test("an IMAP account switch keeps a visible mailbox and never asks for an absent Archive", async () => {
+test("switching from Archive to an account or combined view without it selects Inbox", async () => {
   const calls: { method: string; params: any }[] = [];
   const accounts = ["ann@icloud.test", "bea@example.org"].map((email) => ({ email, provider: "imap" }));
   const app = await open("../../../App.tsx", { modules: backend(accounts, calls, { "analytics.json": "false" }), width: 1280, height: 820, platform: "linux" });
@@ -220,21 +226,27 @@ test("an IMAP account switch keeps a visible mailbox and never asks for an absen
   await app.press("id:mailbox-archive");
   await app.waitUntil(() => listed(ann, "folder:\\Archive"));
   await app.waitFor("id:reader-blank >> text:Archive");
-  await app.keyboard.press("alt+2");
-  await app.waitUntil(() => selected("all") && listed(bea, "search:ALL"));
-  expect(listed(bea, "folder:\\Archive")).toBe(false);
+  // Switching to an IMAP account with no Archive row falls back to Inbox.
   calls.length = 0;
+  await app.keyboard.press("alt+2");
+  await app.waitUntil(() => selected("inbox") && listed(bea, "folder:INBOX"));
+  expect(listed(bea, "folder:\\Archive")).toBe(false);
+  // Switching from Archive to a combined view that lacks Archive also selects Inbox.
   await app.keyboard.press("alt+1");
-  await app.waitUntil(() => selected("archive") && listed(ann, "folder:\\Archive"));
-  expect(listed(ann, "search:ALL")).toBe(false);
+  await app.waitFor("id:mailbox-archive");
+  await app.press("id:mailbox-archive");
+  await app.waitUntil(() => selected("archive"));
+  calls.length = 0;
   await app.press("id:account-footer");
   await app.waitFor("id:account-row-unified");
   await app.press("id:account-row-unified");
-  await app.waitUntil(() => selected("all") && listed(ann, "search:ALL") && listed(bea, "search:ALL"));
+  await app.waitUntil(() => selected("inbox") && listed(ann, "folder:INBOX") && listed(bea, "folder:INBOX"));
   expect(listed(bea, "folder:\\Archive")).toBe(false);
+  expect(app.shows("id:mailbox-all")).toBe(true);
+  expect(app.shows("id:mailbox-archive")).toBe(false);
 });
 
-test("switching from IMAP Archive to Gmail opens its All mail query", async () => {
+test("switching from IMAP Archive to Gmail selects Inbox", async () => {
   const calls: { method: string; params: any }[] = [];
   const accounts = [{ email: "ann@icloud.test", provider: "imap" }, ...JANE];
   const modules = backend(accounts, calls, { "analytics.json": "false" });
@@ -244,11 +256,28 @@ test("switching from IMAP Archive to Gmail opens its All mail query", async () =
   calls.length = 0;
   await app.keyboard.press("alt+2");
   await app.waitUntil(() => calls.some((c) => c.method === "gmail.list"));
-  expect(calls.find((c) => c.method === "gmail.list")!.params.query).toBe("in:anywhere -in:spam -in:trash");
-  expect(app.accessibility("id:mailbox-all")?.selected).toBe(true);
+  expect(calls.find((c) => c.method === "gmail.list")!.params.query).toBe("in:inbox");
+  expect(app.accessibility("id:mailbox-inbox")?.selected).toBe(true);
 });
 
-test("a late IMAP folder answer changes the mailbox without closing the draft", async () => {
+test("switching from Archive while Calendar is open keeps Calendar open and falls back to Inbox", async () => {
+  const calls: { method: string; params: any }[] = [];
+  const accounts = [{ email: "ann@icloud.test", provider: "imap" }, ...JANE];
+  const modules = backend(accounts, calls, { "analytics.json": "false" });
+  const app = await open("../../../App.tsx", { modules, width: 1280, height: 820, platform: "linux" });
+  await app.waitFor("id:mailbox-archive");
+  await app.press("id:mailbox-archive");
+  await app.press("id:sidebar-calendar");
+  await app.waitUntil(() => app.accessibility("id:sidebar-calendar")?.selected === true);
+  calls.length = 0;
+  await app.keyboard.press("alt+2");
+  await app.waitUntil(() => calls.some((c) => c.method === "gmail.list" && c.params.query === "in:inbox"));
+  expect(app.accessibility("id:sidebar-calendar")?.selected).toBe(true);
+  await app.keyboard.press("alt+c");
+  await app.waitUntil(() => app.accessibility("id:mailbox-inbox")?.selected === true);
+});
+
+test("a late IMAP folder answer adds Archive while keeping All mail selected", async () => {
   const calls: { method: string; params: any }[] = [];
   const modules = backend([{ email: "ann@icloud.test", provider: "imap" }], calls, { "analytics.json": "false" });
   const request = modules["omamail-native"]["Backend.request"];
@@ -261,18 +290,15 @@ test("a late IMAP folder answer changes the mailbox without closing the draft", 
     } },
   } });
   await app.waitFor("id:mailbox-all");
+  expect(app.shows("id:mailbox-archive")).toBe(false);
   await app.press("id:mailbox-all");
   await app.waitUntil(() => calls.some((c) => c.method === "imap.list" && c.params.query === "search:ALL"));
-  await app.keyboard.press("c");
-  await app.waitFor("id:compose-subject");
-  await app.type("id:compose-subject", "Work in progress");
+  calls.length = 0;
   finish();
-  await app.waitUntil(() => calls.some((c) => c.method === "imap.list" && c.params.query === "folder:\\Archive"));
-  expect(app.value("id:compose-subject")).toBe("Work in progress");
-  await app.keyboard.press("escape");
-  await app.waitFor("id:compose-exit-discard");
-  await app.press("id:compose-exit-discard");
-  await app.waitUntil(() => app.accessibility("id:mailbox-archive")?.selected === true);
+  await app.waitFor("id:mailbox-archive");
+  expect(app.shows("id:mailbox-all")).toBe(true);
+  expect(app.accessibility("id:mailbox-all")?.selected).toBe(true);
+  expect(calls.some((c) => c.method === "imap.list" && c.params.query === "folder:\\Archive")).toBe(false);
 });
 
 test("the accounts' Microsoft 365 check without an Archive folder drops that row, asked once", async () => {

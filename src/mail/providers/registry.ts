@@ -141,9 +141,8 @@ export const PROVIDERS: Provider[] = [
       { key: "starred", label: "Flagged", icon: "star" },
       { key: "drafts", label: "Drafts", icon: "compose" },
       { key: "sent", label: "Sent", icon: "sent" },
-      // One of these two: All mail searches across folders, Archive is the
-      // server's Archive folder where it has one and no All Mail
-      // (imapAbsentMailboxes in src/mail/mailboxes-absent.ts).
+      // Archive is the server's \Archive folder (omitted when absent via
+      // imapAbsentMailboxes); All mail searches across folders.
       { key: "archive", label: "Archive", icon: "archive", optional: true },
       { key: "all", label: "All mail", icon: "archive", minimumApiVersion: 6, optional: true },
       { key: "spam", label: "Junk", icon: "spam", optional: true },
@@ -197,7 +196,6 @@ export function detail(id: unknown, account: { jmap?: { sessionUrl?: string } } 
 /** The mailboxes a provider shows, without those `absent` names and those outside the backend's API. */
 export function mailboxes(id: unknown, absent?: string[], apiVersion?: number): MailboxEntry[] {
   const drop = (Array.isArray(absent) ? absent : []).map(String);
-  if (id === "imap" && (apiVersion === undefined || apiVersion >= 6) && !drop.includes("all")) drop.push("archive");
   return get(id).mailboxes.filter(
     (box) =>
       drop.indexOf(box.key) < 0 &&
