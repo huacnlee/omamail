@@ -21,7 +21,7 @@ import * as Html from "../../mail/message/html";
 import { readerPrefs } from "./prefs";
 import { reader } from "./store";
 
-/** The body's type at zoom 1 and Omarchy's base size 14 (points). Like Qt's
+/** The body's type at zoom 1 and base 14 (points; Omarchy's default size). Like Qt's
  * `Style.font.body * zoom`, it follows both the base size and the zoom; zoom
  * changes only the body. */
 export const BODY_SIZE = 15;
