@@ -11,7 +11,7 @@ import { isResetPress } from "./SplitPane";
 import { cx } from "./tokens";
 import { iconKeyFor } from "./Icon";
 import { quickActionsA11y } from "./Row";
-import { DEFAULT_BASE_SIZE, parseOmarchyFont } from "./font";
+import { BASE_SIZE, DEFAULT_BASE_SIZE, parseOmarchyFont } from "./font";
 import { completeOmarchy, INK, MONO_FALLBACK, OMARCHY_FALLBACK, ownTheme, PAPER, ROLES } from "./theme";
 import themeFile from "../../theme.json";
 
@@ -325,10 +325,13 @@ test("a picker row with no text is its lead alone, still named", async () => {
 });
 
 test("Omarchy's font settings are read leniently", () => {
-  expect(parseOmarchyFont({ family: " JetBrainsMono Nerd Font ", baseSize: 16 })).toEqual({
+  expect(parseOmarchyFont({ family: " JetBrainsMono Nerd Font ", baseSize: 18 })).toEqual({
     family: "JetBrainsMono Nerd Font",
-    baseSize: 16,
+    baseSize: 21,
   });
+  // Omarchy's own default, 12, is the size the ui layer is drawn at; 14 is 14/12 of it.
+  expect(parseOmarchyFont({ baseSize: 12 }).baseSize).toBe(BASE_SIZE);
+  expect(parseOmarchyFont({ baseSize: 14 }).baseSize / BASE_SIZE).toBeCloseTo(14 / 12);
   // Off Omarchy the native side returns {}; junk is the default too: 14 on
   // desktops, 16 on mobile (this process's own platform decides which).
   expect(DEFAULT_BASE_SIZE).toBe(platform.desktop ? 14 : 16);

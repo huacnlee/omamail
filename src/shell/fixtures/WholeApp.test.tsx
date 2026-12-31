@@ -58,6 +58,19 @@ test("one column: the reader shows Back, and Back returns to the list", async ()
   assertGuarded(guard);
 });
 
+test("one column: the message j reached is in view when Escape shows the list again", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 640, height: 360, platform: "linux" });
+  await app.waitFor("text:Ada Lovelace");
+  await app.keyboard.press("enter");
+  for (let i = 0; i < 5; i++) await app.keyboard.press("j");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:reader-back", { state: "gone" });
+  await app.waitUntil(() => {
+    const [list, row] = [app.layout("id:message-list"), app.layout("text:Spanning tree poem")];
+    return !!list && !!row && row.y >= list.y && row.y + row.height <= list.y + list.height;
+  });
+});
+
 test("side by side: the reader has no Back", async () => {
   const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "macos" });
   await app.waitFor("text:Ada Lovelace");
@@ -67,6 +80,21 @@ test("side by side: the reader has no Back", async () => {
   expect(app.shows("id:reader-back")).toBe(false);
   assertGuarded(guard);
 });
+
+for (const width of [640, 900, 1280]) {
+  test(`${width} wide: a notice leaves the open message's buttons free`, async () => {
+    const { app } = await openGuarded("./WholeApp.tsx", { width, height: 800, platform: "linux" });
+    await app.waitFor("text:Ada Lovelace");
+    await app.keyboard.press("enter");
+    await app.keyboard.press("mod+shift+o");
+    await app.waitFor("id:reader-actions");
+    await app.keyboard.press("s");
+    await app.waitFor("text:Undo");
+    await app.wait(300);
+    const undo = app.layout("text:Undo")!;
+    expect(undo.y + undo.height).toBeLessThanOrEqual(app.layout("id:reader-actions")!.y);
+  });
+}
 
 test("the status line is 28 tall, holds the sidebar's toggle, and leaves the address to the sidebar", async () => {
   const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "macos" });
@@ -107,11 +135,10 @@ for (const [what, open, shown] of [
     await app.keyboard.press("enter");
     await app.rightClick("text:Grace Hopper");
   }, "text:Report spam"],
-  ["a label's name prompt", async (app: GuardedApp) => {
+  ["a label's menu", async (app: GuardedApp) => {
     await app.keyboard.press("enter");
     await app.rightClick("text:Travel");
-    await app.press("text:Rename...");
-  }, "id:label-name-field"],
+  }, "text:Rename..."],
 ] as const) {
   test(`${what} closes when the window narrows to the reader`, async () => {
     const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
@@ -125,6 +152,30 @@ for (const [what, open, shown] of [
     await app.waitFor(shown, { state: "gone" });
   });
 }
+
+test("one column: v opens Move to over the list, and Return moves the message", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 640, height: 800, platform: "linux" });
+  await app.waitFor("text:Ada Lovelace");
+  await app.keyboard.press("enter");
+  await app.keyboard.press("escape");
+  await app.keyboard.press("v");
+  await app.waitFor("id:move-picker-field");
+  await app.type("id:move-picker-field", "rec");
+  await app.keyboard.press("enter");
+  await app.waitFor("text:Moved to Receipts");
+});
+
+test("a label name being typed stays when the window narrows", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.rightClick("text:Travel");
+  await app.press("text:Rename...");
+  await app.waitFor("id:label-name-field");
+  await app.type("id:label-name-field", "s");
+  await app.setViewport(640, 800);
+  await app.waitFor("id:sidebar-pane", { state: "gone" });
+  expect(app.shows("id:label-name-field")).toBe(true);
+  expect(app.value("id:label-name-field")).toBe("Travels");
+});
 
 test("a picture hidden with the reader leaves the arrows to the list", async () => {
   const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
@@ -142,4 +193,131 @@ test("a picture hidden with the reader leaves the arrows to the list", async () 
   await app.keyboard.press("right");
   await app.waitFor("id:reader-back");
   expect(app.shows("id:image-viewer")).toBe(false);
+});
+
+test("a message's menu stays closed after leaving the reply it opened", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor("text:Grace Hopper");
+  await app.rightClick("text:Grace Hopper");
+  await app.press("role:menu >> text:Reply");
+  await app.waitFor("id:compose-subject");
+  await app.keyboard.press("escape");
+  await app.waitFor("text:Katherine Johnson");
+  await app.wait(300);
+  expect(app.shows("role:menu")).toBe(false);
+});
+
+const LIST = "id:message-list >> ";
+const ADA = LIST + "text:Ada Lovelace";
+const GRACE = LIST + "text:Grace Hopper";
+const MENU = "text:Report spam";
+
+/** The cursor on Ada's message, the menu open on Grace's. */
+async function openMenu() {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor(ADA);
+  await app.keyboard.press("enter");
+  await app.keyboard.press("escape");
+  await app.rightClick(GRACE);
+  await app.waitFor(MENU);
+  return app;
+}
+
+for (const key of ["e", "d", "mod+backspace"]) {
+  test(`${key} in a message's menu takes that message out of the list, not the cursor's`, async () => {
+    const app = await openMenu();
+    await app.keyboard.press(key);
+    await app.waitFor(GRACE, { state: "gone" });
+    await app.waitFor(MENU, { state: "gone" });
+    expect(app.shows(ADA)).toBe(true);
+    // Closed, the menu leaves the key to the list.
+    await app.keyboard.press(key);
+    await app.waitFor(ADA, { state: "gone" });
+  });
+}
+
+test("a key whose row the menu lacks does not reach the cursor's message either", async () => {
+  const app = await openMenu();
+  await app.keyboard.press("escape");
+  await app.waitFor(MENU, { state: "gone" });
+  // Ada's unread, Grace's read: only Ada's menu has Mark as read.
+  await app.keyboard.press("shift+u");
+  await app.rightClick(GRACE);
+  await app.waitFor("text:Mark as unread");
+  await app.keyboard.press("shift+i");
+  expect(app.shows(MENU)).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitFor(MENU, { state: "gone" });
+  await app.rightClick(ADA);
+  await app.waitFor("text:Mark as read");
+});
+
+test("v in a message's menu opens Move to for that message, ready to type in", async () => {
+  const app = await openMenu();
+  await app.keyboard.press("v");
+  await app.waitFor("id:move-picker-field");
+  await app.waitFor(MENU, { state: "gone" });
+  await app.type("id:move-picker-field", "rec");
+  await app.keyboard.press("enter");
+  await app.waitFor(GRACE, { state: "gone" });
+  expect(app.shows(ADA)).toBe(true);
+});
+
+for (const [what, open, shown] of [
+  ["a question", async (app: GuardedApp) => {
+    await app.keyboard.press("mod+shift+k");
+  }, "id:confirm"],
+  ["a label's name prompt", async (app: GuardedApp) => {
+    await app.rightClick("text:Travel");
+    await app.press("text:Rename...");
+  }, "id:label-name-prompt"],
+  ["Move to", async (app: GuardedApp) => {
+    await app.keyboard.press("v");
+  }, "id:move-picker"],
+] as const) {
+  test(`no shortcut acts on the mail behind ${what}, and they are back when it closes`, async () => {
+    const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+    await app.waitFor(ADA);
+    // The cursor on Ada's message, back on the list.
+    await app.keyboard.press("enter");
+    await app.keyboard.press("escape");
+    await open(app);
+    await app.waitFor(shown);
+    // Off a text field, which would keep the letters.
+    await app.keyboard.press("tab");
+    for (const key of ["e", "d", "mod+backspace"]) await app.keyboard.press(key);
+    expect([app.shows(shown), app.shows(ADA)]).toEqual([true, true]);
+    await app.keyboard.press("escape");
+    await app.waitFor(shown, { state: "gone" });
+    await app.keyboard.press("e");
+    await app.waitFor(ADA, { state: "gone" });
+  });
+}
+
+test("Ctrl+Enter does not send a draft that asks whether to save it", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor(ADA);
+  await app.keyboard.press("c");
+  await app.type("id:compose-subject", "Hello");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:compose-exit-cancel");
+  // An empty draft: a try to send says so.
+  await app.keyboard.press("mod+enter");
+  expect(app.shows("text:Write something before sending")).toBe(false);
+  await app.press("id:compose-exit-cancel");
+  await app.waitFor("id:compose-exit-cancel", { state: "gone" });
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("text:Write something before sending");
+});
+
+test("a question in the mail window leaves a draft's own window its keys", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.waitFor(ADA);
+  await app.keyboard.press("c");
+  await app.press("id:compose-detach");
+  await app.waitUntil(() => app.window("compose").state()?.focused === true);
+  await app.keyboard.press("mod+shift+k");
+  await app.waitFor("id:confirm");
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("text:Write something before sending");
 });

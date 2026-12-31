@@ -72,7 +72,7 @@ On Omarchy, Omamail follows the Omarchy font settings, so the whole window (text
 base-size = 14
 ```
 
-The change applies without a restart. Elsewhere the base size is 14. To enlarge only the message body, use `Ctrl+=` / `Ctrl+-` / `Ctrl+0` in the reader; the zoom is remembered.
+Omarchy's default is 12, which draws Omamail at its normal size; 14 draws it about 17% larger. `omarchy display text size 14` sets the same value. The change applies without a restart. To enlarge only the message body, use `Ctrl+=` / `Ctrl+-` / `Ctrl+0` in the reader; the zoom is remembered.
 
 ## Help and contributing
 

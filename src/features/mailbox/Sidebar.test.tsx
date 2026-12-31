@@ -160,6 +160,19 @@ test("the label move picker answers j and Return", async () => {
   expect(calls.find((c) => c.method === "gmail.renameLabel")!.params.name.startsWith("Work/")).toBe(true);
 });
 
+for (const [key, what] of [["mod+alt+1", "another account"], ["mod+alt+2", "another folder"]] as const) {
+  test(`${what} opening behind Move to closes it, and Return moves nothing`, async () => {
+    const { app } = await start(TWO);
+    await app.waitFor("id:label-Work");
+    await app.press("id:open-move-picker");
+    await app.waitFor("id:move-picker-field");
+    await app.keyboard.press(key);
+    await app.waitFor("id:move-picker-field", { state: "gone" });
+    await app.keyboard.press("enter");
+    expect(app.texts().filter((t) => t.endsWith(" m1"))).toEqual([]);
+  });
+}
+
 test("Escape closes the switcher and goes nowhere else", async () => {
   const { app } = await start(TWO);
   await app.press("id:mailbox-sent");
@@ -214,4 +227,16 @@ test("All mailboxes lists each account's labels and a press opens that account's
   await app.press("text:Bills");
   await app.waitFor("id:label-Bills");
   await app.waitUntil(() => app.accessibility("id:label-Bills")?.selected === true);
+});
+
+test("in Move to, a click chooses a folder and Return takes it", async () => {
+  const { app } = await start(JANE);
+  await app.waitFor("id:label-Work");
+  await app.press("id:open-move-picker");
+  // Bills, then Work.
+  await app.press("id:move-picker-row-1");
+  expect(app.shows("id:move-picker-field")).toBe(true);
+  await app.keyboard.press("enter");
+  await app.waitFor("id:move-picker-field", { state: "gone" });
+  expect(app.shows("text:Label_2 m1")).toBe(true);
 });

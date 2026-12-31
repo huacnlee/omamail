@@ -31,7 +31,7 @@ import { AccountFooter, AccountSwitcher, chosenName } from "./AccountSwitcher";
 import { isDropMailbox, messageDrag, registerDropTarget, type DropTarget } from "./drag";
 import { LabelMenuItems, LabelMoveDialog, NamePromptDialog } from "./LabelMenu";
 import { LabelPicker, MovePicker } from "./MessagePicker";
-import { closeLabelPopups, closeMailboxPopups, menuPath, switcherOpen } from "./popups";
+import { closeLabelPopups, closeMailboxPopups, closeMessagePickers, menuPath, switcherOpen } from "./popups";
 import { mailboxStore, useMailboxSync } from "./store";
 
 /** A provider's icon name, as a key of the app's icon set (mail when unknown). */
@@ -236,6 +236,15 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
     accountId();
     untracked(closeLabelPopups);
   });
+  // Another list closes the message pickers: their answer would run on the
+  // account open then, not on the one the messages are in.
+  effect(() => {
+    accountId();
+    app.unified();
+    app.mailbox();
+    app.query();
+    untracked(closeMessagePickers);
+  });
 
   return (
     <View testID="mailbox-sidebar" class="flex-1" accessibilityLabel="Mailboxes" role="navigation"
@@ -309,10 +318,18 @@ export function MailboxSidebar(props: MailboxSidebarProps = {}) {
           </If>
         </View>
       </View>
+    </View>
+  );
+}
+
+/** The sidebar's dialogs and the message pickers. Mounted beside the panes: a narrow window hides the sidebar with whatever is in it. */
+export function MailboxDialogs() {
+  return (
+    <>
       <NamePromptDialog />
       <LabelMoveDialog />
       <MovePicker />
       <LabelPicker />
-    </View>
+    </>
   );
 }

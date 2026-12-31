@@ -10,11 +10,12 @@
 //   alias on Omarchy, which `omarchy font set` points at the chosen Nerd
 //   Font; the system's monospaced face elsewhere). Interface and message
 //   text are the system's sans (theme.ts).
-// - the size is `uiScale()`, base-size / 14. The ui layer's sizes are drawn
-//   at base 14, Omarchy's default and the fallback off Omarchy on desktops,
-//   so there nothing moves; on mobile the fallback is 16, so
-//   the same layout is drawn at touch sizes. `tokens.ts` and `Icon` multiply
-//   by it.
+// - the size is `uiScale()`. The ui layer's sizes are drawn at base 14, its
+//   own unit. Omarchy's default `base-size` is 12, so 12 there is base 14 here
+//   (scale 1), the same as no `base-size` and as a desktop off Omarchy, and 14
+//   there draws 14/12 as large, as the shell and GTK apps do. On mobile the
+//   fallback is 16, so the same layout is drawn at touch sizes. `tokens.ts` and
+//   `Icon` multiply by it.
 //
 // theme.ts sets the palette and these fonts over it. The file is read again every few seconds while the app has the
 // focus: a change applies without a restart, as the README promises.
@@ -24,8 +25,10 @@ import { setMonoFamily, setOmarchyDesktop, startTheme } from "./theme";
 
 /** The generic family every list ends in. */
 export const OMARCHY_FONT = "monospace";
-/** The base size the ui layer is drawn at 1:1: Omarchy's default, and the size off Omarchy. */
+/** The base size the ui layer is drawn at 1:1, and the size off Omarchy. */
 export const BASE_SIZE = 14;
+/** Omarchy's default `base-size` (its Style.qml divides by it): drawn 1:1 too. */
+const OMARCHY_BASE_SIZE = 12;
 /** The base size on mobile (phones, tablets, Mac Catalyst): 16pt body
  * text, so controls, text and spacing reach a touch screen's sizes. */
 export const MOBILE_BASE_SIZE = 16;
@@ -36,7 +39,7 @@ const POLL_MS = 3000;
 export interface OmarchyFont {
   /** The configured family, or null for the system's monospace. */
   family: string | null;
-  /** Points. */
+  /** In the ui layer's own unit (14 is 1:1), not shell.toml's (12 is 1:1). */
   baseSize: number;
 }
 
@@ -61,19 +64,19 @@ export function fontFamily(): string {
   return `"${family.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}", ${OMARCHY_FONT}`;
 }
 
-/** Omarchy's settings from what omamail-native returned; anything unusable is the default. */
+/** The font from shell.toml's values, as omamail-native returned them; anything unusable is the default. */
 export function parseOmarchyFont(value: unknown): OmarchyFont {
   const out: OmarchyFont = { family: null, baseSize: DEFAULT_BASE_SIZE };
   if (!value || typeof value !== "object") return out;
   const v = value as { family?: unknown; baseSize?: unknown };
   if (typeof v.family === "string" && v.family.trim() !== "" && v.family.length <= 128) out.family = v.family.trim();
   if (typeof v.baseSize === "number" && Number.isFinite(v.baseSize) && v.baseSize >= 8 && v.baseSize <= 32) {
-    out.baseSize = v.baseSize;
+    out.baseSize = (v.baseSize * BASE_SIZE) / OMARCHY_BASE_SIZE;
   }
   return out;
 }
 
-/** Sets the font as if shell.toml said so (tests, the gallery). */
+/** Sets the font directly, its size in the ui layer's own unit (tests, the gallery). */
 export function setOmarchyFont(next: OmarchyFont): void {
   const now = untracked(font);
   if (now.family !== next.family || now.baseSize !== next.baseSize) font.set(next);
