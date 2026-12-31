@@ -220,6 +220,18 @@ test("a phone's Add a mailbox names itself and offers Back once, in the chooser 
   await app.waitUntil(() => title(app) === "Inbox");
 });
 
+test("Settings opened over a draft on a phone, where the bar is hidden, keeps its own title and Back", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:mobile-compose");
+  await app.press("id:mobile-compose");
+  await app.waitFor("id:mobile-nav-bar", { state: "gone" });
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-page");
+  expect(app.shows("id:mobile-nav-bar")).toBe(false);
+  expect(drawn(app, "Settings")).toBe(1);
+  expect(app.shows("id:settings-back")).toBe(true);
+});
+
 test("a narrow desktop window keeps the title and Back in Settings itself", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), width: 700, height: 800, platform: "linux" });
   await app.waitFor("status-bar");

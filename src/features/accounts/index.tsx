@@ -31,13 +31,13 @@ import { ProviderMark, SetupFrame } from "./parts";
 
 export { startAccounts } from "./startup";
 
-/** `phone`: the navigation bar above already holds the title and Back. */
-export function AccountSetup(props: { phone?: boolean }) {
+/** `titled`: the navigation bar above already holds the title and Back. */
+export function AccountSetup(props: { titled?: boolean }) {
   startAccounts();
   void settings.load();
   return (
-    <If when={app.navPage().kind === "setup"} else={<ProviderPicker phone={props.phone} />}>
-      <SetupForm phone={props.phone} />
+    <If when={app.navPage().kind === "setup"} else={<ProviderPicker titled={props.titled} />}>
+      <SetupForm titled={props.titled} />
     </If>
   );
 }
@@ -53,7 +53,7 @@ function BackButton() {
   );
 }
 
-function ProviderPicker(props: { phone?: boolean }) {
+function ProviderPicker(props: { titled?: boolean }) {
   function choose(provider: Accounts.ProviderId) {
     if (!Registry.isConnectable(provider)) return;
     accountsStore.addDraft(provider);
@@ -61,11 +61,11 @@ function ProviderPicker(props: { phone?: boolean }) {
   }
   return (
     <SetupFrame testID="provider-picker">
-      <If when={!props.phone}>
+      <If when={!props.titled}>
         <BackButton />
       </If>
       <View class="gap-1">
-        <If when={!props.phone}>
+        <If when={!props.titled}>
           <Text role="header" class={TEXT.title}>
             Add a mailbox
           </Text>
@@ -98,7 +98,7 @@ function ProviderRow(props: { provider: Registry.Provider; onChoose: () => void 
   );
 }
 
-function SetupForm(props: { phone?: boolean }) {
+function SetupForm(props: { titled?: boolean }) {
   const entry = untracked(() => app.navPage());
   const provider = Accounts.normalizeProvider(entry.provider);
   const accountId = String(entry.accountId ?? "");
@@ -214,7 +214,7 @@ function SetupForm(props: { phone?: boolean }) {
 
   return (
     <SetupFrame testID={"setup-" + provider}>
-      <If when={!props.phone}>
+      <If when={!props.titled}>
         <BackButton />
       </If>
       <ProviderForm context={context} />

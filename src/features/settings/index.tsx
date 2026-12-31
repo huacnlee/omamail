@@ -49,8 +49,8 @@ const SECTIONS = [
 
 type SectionId = (typeof SECTIONS)[number]["id"];
 
-/** `phone`: the navigation bar above already holds the title and Back. */
-export function SettingsPage(props: { phone?: boolean }) {
+/** `titled`: the navigation bar above already holds the title and Back. */
+export function SettingsPage(props: { titled?: boolean }) {
   startAccounts();
   void settings.load();
   const refs: Partial<Record<SectionId, ViewRef>> = {};
@@ -90,7 +90,7 @@ export function SettingsPage(props: { phone?: boolean }) {
         wide.set(e.bounds.size.width >= scaled(760));
         narrow.set(e.bounds.size.width < scaled(560));
       }}>
-      <If when={!props.phone}>
+      <If when={!props.titled}>
         <View class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-3 px-4 border-b", LINE.divider)}>
           <If when={app.nav().length > 1}>
             <Button testID="settings-back" size={touchUI() ? "large" : "small"} variant="ghost" icon="arrow-left" label="Back" onPress={() => app.back()} />
