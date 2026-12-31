@@ -13,14 +13,14 @@ const LABELS = [
   { id: "Label_1", name: "Bills", rawName: "Bills", unread: 0 },
 ];
 
-function backend(accounts: Acct[], calls: { method: string; params: any }[], files: Record<string, string> = {}) {
+function backend(accounts: Acct[], calls: { method: string; params: any }[], files: Record<string, string> = {}, labels = LABELS) {
   return {
     "omamail-native": {
       "Backend.request": (method: string, params: any) => {
         calls.push({ method, params });
         if (method === "accounts.read") return { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } };
         if (method === "gmail.list") return { result: { ids: [], nextPageToken: "", estimate: 0 } };
-        if (method === "gmail.labels") return { result: LABELS };
+        if (method === "gmail.labels") return { result: labels };
         if (method === "jmap.labels")
           return { result: { data: [], state: { mailboxes: [
             { id: "a", name: "Inbox", parentId: null, role: "inbox" },
@@ -51,10 +51,10 @@ const FOLDERS: Record<string, Record<string, string>> = {
 const JANE: Acct[] = [{ email: "jane@example.com", provider: "gmail", label: "Jane" }];
 const TWO: Acct[] = [...JANE, { email: "sam@example.org", provider: "imap", label: "Sam" }];
 
-async function start(accounts: Acct[], storage: Record<string, string> = {}) {
+async function start(accounts: Acct[], storage: Record<string, string> = {}, labels = LABELS) {
   const calls: { method: string; params: any }[] = [];
   const files: Record<string, string> = {};
-  const app = await open("./fixtures/SidebarApp.tsx", { modules: backend(accounts, calls, files), width: 1280, height: 820, storage, platform: "linux" });
+  const app = await open("./fixtures/SidebarApp.tsx", { modules: backend(accounts, calls, files, labels), width: 1280, height: 820, storage, platform: "linux" });
   await app.waitFor("id:mailbox-sidebar");
   return { app, calls, files };
 }
@@ -379,3 +379,37 @@ test("after Tab and the arrows, Return opens the marked mailbox in the switcher"
   await app.waitFor("id:account-switcher-field", { state: "gone" });
   await app.waitFor("text:sam@example.org");
 });
+
+const ALPHA = { id: "Label_0", name: "Alpha", rawName: "Alpha", unread: 0 };
+for (const [what, key, change, chosen, earlier] of [
+  ["a new folder above it", "down", (labels: typeof LABELS) => labels.push(ALPHA), ["Label_2 m1"], 0],
+  ["a new folder above it, on the third opening", "down", (labels: typeof LABELS) => labels.push(ALPHA), ["Label_2 m1"], 2],
+  ["it is gone", "down", (labels: typeof LABELS) => labels.splice(1, 1), [], 0],
+  ["a new folder above the focused row", "tab", (labels: typeof LABELS) => labels.push(ALPHA), ["Label_1 m1"], 0],
+  ["the focused row is gone", "tab", (labels: typeof LABELS) => labels.splice(3, 1), [], 0],
+] as const) {
+  test(`Return in Move to never takes a folder that was not marked: ${what}`, async () => {
+    const labels = LABELS.slice();
+    const { app } = await start(JANE, {}, labels);
+    await app.waitFor("id:label-Work");
+    for (let i = 0; i < earlier; i++) {
+      await app.press("id:open-move-picker");
+      await app.waitFor("id:move-picker-field");
+      await app.keyboard.press("escape");
+      await app.waitFor("id:move-picker-field", { state: "gone" });
+    }
+    await app.press("id:open-move-picker");
+    await app.waitFor("id:move-picker-row-2");
+    // Tab focuses Bills. Down marks Work with the field still focused.
+    await app.keyboard.press(key);
+    change(labels);
+    const rows = () => app.texts().find((t) => /^\d \/ \d$/.test(t));
+    const before = rows();
+    await app.keyboard.press("mod+alt+3");
+    await app.waitUntil(() => rows() !== before);
+    await app.keyboard.press("enter");
+    if (chosen.length) await app.waitFor("id:move-picker-field", { state: "gone" });
+    else expect(app.shows("id:move-picker-field")).toBe(true);
+    expect(app.texts().filter((t) => t.endsWith(" m1"))).toEqual([...chosen]);
+  });
+}

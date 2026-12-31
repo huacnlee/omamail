@@ -236,7 +236,8 @@ export function PickerKeys(props: {
   const step = (delta: number) => () => {
     const count = props.count();
     if (count === 0) return;
-    props.cursor.set(wrappedIndex(props.cursor(), delta, count));
+    const current = props.cursor();
+    props.cursor.set(current < 0 ? (delta < 0 ? count - 1 : 0) : wrappedIndex(current, delta, count));
     props.onStep?.();
   };
   effect(() => {

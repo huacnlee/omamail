@@ -95,16 +95,38 @@ function PickerDialog(props: {
 }) {
   const query = signal("");
   const cursor = signal(0);
+  /** The listed folders' ids, for the cursor to stay on its folder; empty while it is to start at the top. */
+  let listed: string[] = [];
+  let opened: MessagePickRequest | null = null;
   let field: InputRef | null = null;
-  effect(() => {
-    props.request;
-    untracked(() => {
-      query.set("");
-      cursor.set(0);
-    });
-  });
   const folders = () => props.folders && !!app.account() && labelsAreFolders(app.account()!.provider);
   const matches = () => movableLabels(mailboxStore.labels(), query(), props.request?.currentLabelId ?? "", folders());
+  // A sync can change the folders while the picker is open. The cursor follows
+  // its own; when that one is gone no row is marked, and Return moves nothing.
+  // The reset for a new request is in the same effect: two effects have no
+  // fixed order, and a reset run last would forget the folders just listed.
+  effect(() => {
+    const request = props.request;
+    if (request !== opened) {
+      opened = request;
+      listed = [];
+      untracked(() => {
+        query.set("");
+        cursor.set(0);
+      });
+    }
+    if (!request) return;
+    const ids = matches().map((label) => String(label.id));
+    untracked(() => {
+      const id = listed[cursor()];
+      if (id !== undefined) {
+        const next = ids.indexOf(id);
+        cursor.set(next);
+        if (next < 0) field?.focus();
+      }
+      listed = ids;
+    });
+  });
   const total = () => movableLabels(mailboxStore.labels(), "", props.request?.currentLabelId ?? "", folders()).length;
   const choose = (index: number) => {
     const request = props.request;
@@ -140,6 +162,7 @@ function PickerDialog(props: {
               batch(() => {
                 query.set(e.value);
                 cursor.set(0);
+                listed = [];
               })
             }
             onSubmit={() => choose(cursor())}
@@ -152,7 +175,7 @@ function PickerDialog(props: {
           bodyClass={appleLook() ? "" : "p-1"}
         >
           <ScrollBox maxHeight={280} class="gap-0.5">
-            <Each of={matches()} key="index">
+            <Each of={matches()} key={(label) => String(label.id)}>
               {(label, index) => (
                 <PickerRow
                   testID={`${props.testID}-row-${index()}`}
