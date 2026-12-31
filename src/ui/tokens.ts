@@ -93,8 +93,8 @@ export const LINE = {
 } as const;
 
 /**
- * Text sizes, drawn at Omarchy's base size 14 and scaled with `uiScale()`
- * (shell.toml `base-size`). Each reads the scale, so a class built in a
+ * Text sizes, drawn at base 14 (Omarchy's default size) and scaled with
+ * `uiScale()` (shell.toml `base-size`). Each reads the scale, so a class built in a
  * binding follows a change; at the default scale they are the plain classes.
  */
 export const TYPE = {

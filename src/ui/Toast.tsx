@@ -197,6 +197,8 @@ function motion(): ToastMotion {
 
 export interface ToasterProps {
   testID?: string;
+  /** The height of the bars along the window's bottom, which hold buttons the notices must not cover (points at base size 14; default 0). */
+  bottomInset?: number;
 }
 
 /**
@@ -233,7 +235,7 @@ export function Toaster(props: ToasterProps) {
         touch
           ? // Its safe-area padding lies over the toolbar: only the toasts take touches.
             { left: PHONE_GUTTER, right: PHONE_GUTTER, bottom: PHONE_TOOLBAR + PHONE_GUTTER, pointerEvents: "box-none" }
-          : { right: scaled(16), bottom: scaled(16), width: scaled(WIDTH), maxWidth: "100%" }
+          : { right: scaled(16), bottom: scaled(16 + (props.bottomInset ?? 0)), width: scaled(WIDTH), maxWidth: "100%" }
       }
     >
       <ToastStack

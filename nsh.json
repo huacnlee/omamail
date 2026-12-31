@@ -1,16 +1,23 @@
 {
   "name": "Omamail",
   "id": "dev.huacnlee.omamail",
-  "version": "0.15.3",
-  "build": 9,
-  "icon": "assets/icon.png",
-  "nsh": ">=0.11",
+  "version": "0.16.0",
+  "build": 10,
+  "icon": {
+    "macos": "assets/icon.png",
+    "windows": "assets/icon.png",
+    "linux": "assets/icon.png",
+    "ios": "assets/icon/ios.svg",
+    "android": "assets/icon.png",
+    "web": "assets/icon.png"
+  },
+  "nsh": ">=0.12",
   "theme": "theme.json",
   "dependencies": {
     "omamail-native": {
       "path": "ext/omamail-native"
     },
-    "nsh-omarchy": "0.6",
+    "nsh-omarchy": "0.7",
     "nsh-icon-lucide": "^0.2.3",
     "nsh-icon": "^0.2.3",
     "nsmetry": "^0.1.1"

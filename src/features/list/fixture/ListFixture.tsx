@@ -77,7 +77,7 @@ mount(() => {
     if (theme === "light") setThemeMode("light");
     else if (theme === "omarchy") Omarchy.applyTheme("tokyo-night");
   }).catch(() => {});
-  // Omarchy's base size, as shell.toml would set it ("listFixture.baseSize", e.g. "16").
+  // The base size, in the ui layer's unit ("listFixture.baseSize", e.g. "16").
   void Storage.getItem("listFixture.baseSize").then((size) => {
     const baseSize = Number(size);
     if (size && Number.isFinite(baseSize)) setOmarchyFont({ family: null, baseSize });

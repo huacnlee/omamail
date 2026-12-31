@@ -80,3 +80,19 @@ test("Escape from the finder's focused field closes the finder", async () => {
   await app.keyboard.press("escape");
   await app.waitFor("id:finder-card", { state: "gone" });
 });
+
+test("only a press outside the finder, clear of its title, closes it", async () => {
+  const app = await open(APP, SIZE);
+  await app.waitFor("id:open-finder");
+  await app.press("id:open-finder");
+  await app.waitFor("id:finder-field");
+  await app.type("id:finder-input", "ar");
+  // The upper half of the title sits above the card's border.
+  const title = app.layout("id:finder-card-title")!;
+  const position = { x: title.x + title.width / 2, y: title.y + title.height / 4 };
+  await expect(app.press("id:finder-backdrop", { position })).rejects.toMatchObject({ code: "ERR_NSH_TEST_COVERED" });
+  expect(app.value("id:finder-input")).toBe("ar");
+  await app.press("id:finder-backdrop", { position: { x: 5, y: 300 } });
+  await app.waitFor("id:finder-card", { state: "gone" });
+  expect(app.shows("text:Picked: none")).toBe(true);
+});
