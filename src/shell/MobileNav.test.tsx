@@ -178,6 +178,57 @@ test("Settings is a pushed screen: its bar has Back and a title, and Back return
   expect(app.shows("id:mobile-back")).toBe(false);
 });
 
+/** How many texts on screen read exactly `text`. */
+function drawn(app: Opened, text: string): number {
+  return app.texts().filter((t) => t.trim() === text).length;
+}
+
+test("a phone's Settings names itself and offers Back once, in the bar", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
+  await app.waitFor("id:app-menu-button");
+  await app.press("id:app-menu-button");
+  await app.waitFor("id:app-menu-settings");
+  await app.press("id:app-menu-settings");
+  await app.waitFor("id:settings-page");
+  await app.waitUntil(() => title(app) === "Settings");
+  expect(drawn(app, "Settings")).toBe(1);
+  expect(app.shows("id:settings-back")).toBe(false);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => title(app) === "Inbox");
+});
+
+test("a phone's Add a mailbox names itself and offers Back once, in the chooser and in a form", async () => {
+  // Two mailboxes: with one, the menu has no Switch account... row.
+  const two = [...JANE, { email: "bob@example.org", provider: "imap", label: "Bob" }];
+  const app = await open("../../App.tsx", { modules: backend(two), ...PHONE });
+  await app.waitFor("id:app-menu-button");
+  await app.press("id:app-menu-button");
+  await app.waitFor("id:app-menu-switch");
+  await app.press("id:app-menu-switch");
+  await app.waitFor("id:account-switcher-add");
+  await app.press("id:account-switcher-add");
+  await app.waitFor("id:provider-imap");
+  await app.waitUntil(() => title(app) === "Add a mailbox" && drawn(app, "Add a mailbox") === 1);
+  expect(app.shows("id:setup-back")).toBe(false);
+  await app.press("id:provider-imap");
+  await app.waitFor("id:setup-address");
+  expect(drawn(app, "Add a mailbox")).toBe(1);
+  expect(app.shows("id:setup-back")).toBe(false);
+  await app.press("id:mobile-back");
+  await app.waitFor("id:provider-imap");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => title(app) === "Inbox");
+});
+
+test("a narrow desktop window keeps the title and Back in Settings itself", async () => {
+  const app = await open("../../App.tsx", { modules: backend(JANE), width: 700, height: 800, platform: "linux" });
+  await app.waitFor("status-bar");
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-page");
+  expect(app.shows("id:settings-title")).toBe(true);
+  expect(app.shows("id:settings-back")).toBe(true);
+});
+
 test("the calendar's bar has Back to the mailbox, which returns to the list", async () => {
   const app = await open("../../App.tsx", { modules: backend(JANE), ...PHONE });
   await app.waitFor("id:app-menu-button");

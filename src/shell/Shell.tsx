@@ -181,8 +181,8 @@ export function Shell(props: ShellProps) {
       <View class="flex-1 flex-row">
         <View class="flex-1" style={phone() ? { transform: [{ translateX: slide }] } : undefined}>
           <If when={body() === "page"}>
-            <If when={app.navPage().kind === "settings"} else={<AccountSetup />}>
-              <SettingsPage />
+            <If when={app.navPage().kind === "settings"} else={<AccountSetup phone={phone()} />}>
+              <SettingsPage phone={phone()} />
             </If>
           </If>
           <If when={body() === "compose"}>

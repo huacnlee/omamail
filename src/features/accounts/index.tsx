@@ -31,12 +31,13 @@ import { ProviderMark, SetupFrame } from "./parts";
 
 export { startAccounts } from "./startup";
 
-export function AccountSetup() {
+/** `phone`: the navigation bar above already holds the title and Back. */
+export function AccountSetup(props: { phone?: boolean }) {
   startAccounts();
   void settings.load();
   return (
-    <If when={app.navPage().kind === "setup"} else={<ProviderPicker />}>
-      <SetupForm />
+    <If when={app.navPage().kind === "setup"} else={<ProviderPicker phone={props.phone} />}>
+      <SetupForm phone={props.phone} />
     </If>
   );
 }
@@ -52,7 +53,7 @@ function BackButton() {
   );
 }
 
-function ProviderPicker() {
+function ProviderPicker(props: { phone?: boolean }) {
   function choose(provider: Accounts.ProviderId) {
     if (!Registry.isConnectable(provider)) return;
     accountsStore.addDraft(provider);
@@ -60,11 +61,15 @@ function ProviderPicker() {
   }
   return (
     <SetupFrame testID="provider-picker">
-      <BackButton />
+      <If when={!props.phone}>
+        <BackButton />
+      </If>
       <View class="gap-1">
-        <Text role="header" class={TEXT.title}>
-          Add a mailbox
-        </Text>
+        <If when={!props.phone}>
+          <Text role="header" class={TEXT.title}>
+            Add a mailbox
+          </Text>
+        </If>
         <Text class={TEXT.caption}>Which kind?</Text>
       </View>
       <View class={cx("border border-border bg-surface p-1 gap-0.5", RADIUS)}>
@@ -93,7 +98,7 @@ function ProviderRow(props: { provider: Registry.Provider; onChoose: () => void 
   );
 }
 
-function SetupForm() {
+function SetupForm(props: { phone?: boolean }) {
   const entry = untracked(() => app.navPage());
   const provider = Accounts.normalizeProvider(entry.provider);
   const accountId = String(entry.accountId ?? "");
@@ -209,7 +214,9 @@ function SetupForm() {
 
   return (
     <SetupFrame testID={"setup-" + provider}>
-      <BackButton />
+      <If when={!props.phone}>
+        <BackButton />
+      </If>
       <ProviderForm context={context} />
     </SetupFrame>
   );

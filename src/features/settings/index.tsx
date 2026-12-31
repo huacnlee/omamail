@@ -49,7 +49,8 @@ const SECTIONS = [
 
 type SectionId = (typeof SECTIONS)[number]["id"];
 
-export function SettingsPage() {
+/** `phone`: the navigation bar above already holds the title and Back. */
+export function SettingsPage(props: { phone?: boolean }) {
   startAccounts();
   void settings.load();
   const refs: Partial<Record<SectionId, ViewRef>> = {};
@@ -89,14 +90,16 @@ export function SettingsPage() {
         wide.set(e.bounds.size.width >= scaled(760));
         narrow.set(e.bounds.size.width < scaled(560));
       }}>
-      <View class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-3 px-4 border-b", LINE.divider)}>
-        <If when={app.nav().length > 1}>
-          <Button testID="settings-back" size={touchUI() ? "large" : "small"} variant="ghost" icon="arrow-left" label="Back" onPress={() => app.back()} />
-        </If>
-        <Text testID="settings-title" role="header" class={cx(TEXT.title, "flex-1 line-clamp-1")}>
-          Settings
-        </Text>
-      </View>
+      <If when={!props.phone}>
+        <View class={cx(sizedBox("h-11", "h", 44), "flex-row items-center gap-3 px-4 border-b", LINE.divider)}>
+          <If when={app.nav().length > 1}>
+            <Button testID="settings-back" size={touchUI() ? "large" : "small"} variant="ghost" icon="arrow-left" label="Back" onPress={() => app.back()} />
+          </If>
+          <Text testID="settings-title" role="header" class={cx(TEXT.title, "flex-1 line-clamp-1")}>
+            Settings
+          </Text>
+        </View>
+      </If>
       <View class="flex-1 flex-row min-h-0">
         <If when={wide()}>
           <View
