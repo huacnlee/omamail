@@ -15,7 +15,7 @@ import { AssistantDock } from "../features/assistant";
 import { CalendarService, CalendarView } from "../features/calendar";
 import { ComposeSurface, openCompose } from "../features/compose";
 import { MessageList } from "../features/list";
-import { MailboxSidebar, MailboxTabs, mailboxStore } from "../features/mailbox";
+import { MailboxDialogs, MailboxSidebar, MailboxTabs, mailboxStore } from "../features/mailbox";
 import { Reader } from "../features/reader";
 import { SettingsPage, settings } from "../features/settings";
 import { keyReport, registerCommand } from "../keys/commands";
@@ -220,6 +220,7 @@ export function Shell(props: ShellProps) {
                 </If>
               </SplitPanel>
             </SplitPane>
+            <MailboxDialogs />
           </If>
           <If when={pushed()}>
             <EdgeSwipeBack slide={slide} width={windowSize().width} onBack={() => app.back()} />

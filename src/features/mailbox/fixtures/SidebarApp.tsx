@@ -8,7 +8,7 @@ import { app } from "../../../app/store";
 import { verifyM365Account } from "../../../mail/providers/m365-check";
 import { useKeyRouter } from "../../../keys/router";
 import { Omarchy, Toaster } from "../../../ui";
-import { MailboxSidebar } from "../Sidebar";
+import { MailboxDialogs, MailboxSidebar } from "../Sidebar";
 import { MailboxTabs } from "../MailboxTabs";
 import { openLabelPicker, openMovePicker } from "../MessagePicker";
 import { Button } from "../../../ui";
@@ -27,6 +27,7 @@ function Harness() {
       <View class="w-[184px] bg-muted border-r border-border">
         <MailboxSidebar />
       </View>
+      <MailboxDialogs />
       <View class="flex-1">
         <MailboxTabs />
         {/* The list's v and l keys, on one synthetic message. */}

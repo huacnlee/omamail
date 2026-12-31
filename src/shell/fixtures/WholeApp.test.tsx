@@ -122,11 +122,10 @@ for (const [what, open, shown] of [
     await app.keyboard.press("enter");
     await app.rightClick("text:Grace Hopper");
   }, "text:Report spam"],
-  ["a label's name prompt", async (app: GuardedApp) => {
+  ["a label's menu", async (app: GuardedApp) => {
     await app.keyboard.press("enter");
     await app.rightClick("text:Travel");
-    await app.press("text:Rename...");
-  }, "id:label-name-field"],
+  }, "text:Rename..."],
 ] as const) {
   test(`${what} closes when the window narrows to the reader`, async () => {
     const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
@@ -140,6 +139,30 @@ for (const [what, open, shown] of [
     await app.waitFor(shown, { state: "gone" });
   });
 }
+
+test("one column: v opens Move to over the list, and Return moves the message", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 640, height: 800, platform: "linux" });
+  await app.waitFor("text:Ada Lovelace");
+  await app.keyboard.press("enter");
+  await app.keyboard.press("escape");
+  await app.keyboard.press("v");
+  await app.waitFor("id:move-picker-field");
+  await app.type("id:move-picker-field", "rec");
+  await app.keyboard.press("enter");
+  await app.waitFor("text:Moved to Receipts");
+});
+
+test("a label name being typed stays when the window narrows", async () => {
+  const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
+  await app.rightClick("text:Travel");
+  await app.press("text:Rename...");
+  await app.waitFor("id:label-name-field");
+  await app.type("id:label-name-field", "s");
+  await app.setViewport(640, 800);
+  await app.waitFor("id:sidebar-pane", { state: "gone" });
+  expect(app.shows("id:label-name-field")).toBe(true);
+  expect(app.value("id:label-name-field")).toBe("Travels");
+});
 
 test("a picture hidden with the reader leaves the arrows to the list", async () => {
   const { app } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
