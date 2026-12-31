@@ -263,7 +263,7 @@ The list is an NSH `List` (`src/features/list/index.tsx`), and keyboard movement
 
 In the month calendar, dragging an event previews its destination date. Escape cancels a held drag before navigating back; releasing outside the calendar also cancels. After a drop, the preview stays visible while saving and refreshing, or returns to the original date if saving fails. Events with guests still open the existing confirmation form before saving.
 
-The mouse does not move the keyboard's cursor. A row draws its own hover (`hoveredId` in `src/features/list/Row.tsx`), clicking one opens it, and right-clicking one opens its menu for that row — but hovering does nothing to `cursorId`.
+The mouse does not move the keyboard's cursor. A row draws its own hover (`hoveredId` in `src/features/list/Row.tsx`), clicking one opens it, and right-clicking one opens its menu for that row — but hovering does nothing to `cursorId`. While that menu is open, the keys it shows act on its message and not on the cursor's (`src/features/list/RowMenu.tsx`).
 
 That is not a preference. Hover is reported when content moves under a pointer that has not moved, and the list scrolls to follow the keyboard. In the Qt client, with hover writing `cursorId`, pressing `j` moved the cursor, the scroll brought a different row under the still pointer, and the cursor snapped back to it — so `j` and `k` stuck on whichever rows the mouse was resting near.
 
