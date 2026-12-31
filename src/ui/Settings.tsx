@@ -33,32 +33,25 @@ export interface SettingSectionProps {
 export function SettingSection(props: SettingSectionProps) {
   return (
     <View testID={props.testID} ref={(ref: ViewRef) => props.viewRef?.(ref)} class={cx("gap-1 pt-6")}>
-      <If
-        when={appleLook()}
-        else={
-          <>
-            <SectionHeading label={props.title} inset="flush" />
-            <View>
-              <If when={props.hint}><Hint text={props.hint!} /></If>
-              {props.children}
-            </View>
-          </>
-        }
-      >
-        <View class={cx("flex-row items-center gap-2 px-1 pb-1.5")}>
+      <If when={appleLook()} else={<SectionHeading label={props.title} inset="flush" />}>
+        <View class="flex-row items-center gap-2 px-1 pb-1.5">
           <If when={props.icon}>
             <Icon name={props.icon!} hue={props.hue} size={18} />
           </If>
           <Text role="header" class={cx(TYPE.body, "flex-1 line-clamp-1 font-semibold text-bright")}>{props.title}</Text>
         </View>
-        <If when={props.hint}>
-          <View class="px-1 pb-2"><Hint text={props.hint!} /></View>
-        </If>
-        {/* The last row's line falls past the card's end, which clips it. */}
-        <View class="overflow-hidden rounded-[14px] bg-surface px-4">
-          <View class="-mb-px">{props.children}</View>
-        </View>
       </If>
+      <View>
+        <If when={props.hint}>
+          <View class={appleLook() ? "px-1 pb-2" : ""}><Hint text={props.hint!} /></View>
+        </If>
+        {/* One place for the rows in both looks: the Theme setting is itself a row, and
+            rows made again would drop its focus and what is typed in a field. */}
+        <View class={appleLook() ? "overflow-hidden rounded-[14px] bg-surface px-4" : ""}>
+          {/* The last row's line falls past the card's end, which clips it. */}
+          <View class={appleLook() ? "-mb-px" : ""}>{props.children}</View>
+        </View>
+      </View>
     </View>
   );
 }

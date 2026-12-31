@@ -289,7 +289,7 @@ export const APPLE_LIGHT: Palette = {
   "hue-cyan": "#00708B",
   "hue-mint": "#0F774A",
   "hue-lime": "#4D730F",
-  "hue-amber": "#A66300",
+  "hue-amber": "#985B00",
   "hue-orange": "#B33F0E",
   "hue-rose": "#C41B55",
   "hue-magenta": "#A032A8",

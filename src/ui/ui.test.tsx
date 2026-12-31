@@ -254,6 +254,15 @@ test("a hue is one color for a name, readable on every page, and slate is nobody
         const ratio = (hi! + 0.05) / (lo! + 0.05);
         if (ratio < 3) throw new Error(`${hue} on ${page}: ${ratio.toFixed(2)}`);
       }
+      // An avatar's letter is text on a wash of its own color (HUE_WASH) over the page.
+      const wash = palette === APPLE_LIGHT ? 0.12 : 0.2;
+      const channel = (hex: string, at: number) => Number.parseInt(hex.slice(at, at + 2), 16);
+      const ink = palette[`hue-${hue}`]!;
+      const ground = "#" + [1, 3, 5].map((at) =>
+        Math.round(channel(ink, at) * wash + channel(palette.background!, at) * (1 - wash)).toString(16).padStart(2, "0")).join("");
+      const [hi, lo] = [luminance(ink), luminance(ground)].sort((x, y) => y - x);
+      const letter = (hi! + 0.05) / (lo! + 0.05);
+      if (letter < 4.5) throw new Error(`${hue} letter: ${letter.toFixed(2)}`);
     }
   }
 });

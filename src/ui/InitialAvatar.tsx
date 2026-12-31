@@ -60,6 +60,7 @@ export function InitialAvatar(props: InitialAvatarProps) {
   // Of the address first, so a person keeps their color whatever name a message gives them.
   const hue = () => (props.icon ? "blue" : hueOf(String(props.email || props.name || "")));
   const corners = () => (appleLook() ? "rounded-full" : RADIUS);
+  // The wash lies on the page's color, so a selected row leaves the letter as legible.
   const ink = () => (appleLook() ? HUE_TEXT[hue()] : "text-foreground");
   const label = () => (props.decorative ? "" : String(props.name || props.email || ""));
   return (
@@ -68,7 +69,7 @@ export function InitialAvatar(props: InitialAvatarProps) {
       src={props.src ?? null}
       name={props.name || props.email || null}
       accessibilityLabel={label()}
-      class={cx(corners(), "overflow-hidden", BOX[size()])}
+      class={cx(corners(), "overflow-hidden", appleLook() ? "bg-background" : "", BOX[size()])}
       imageClass="size-full transition-opacity duration-[180ms] motion-reduce:transition-none"
       fallbackClass={cx("size-full items-center justify-center", appleLook() ? HUE_WASH[hue()] : cx("border border-border", FILL.raised), corners())}
       fallback={

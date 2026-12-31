@@ -356,5 +356,14 @@ test("Apple's look colors what has a kind: people in the list, sections of Setti
   expect(app.layout("text:Ada Lovelace")!.x >= avatar.x + avatar.width).toBe(true);
   await app.keyboard.press("mod+,");
   await app.waitFor("id:settings-section-appearance");
+  // Its rows are the same views in both looks, so what is typed in one outlives a change of theme.
+  await app.type("id:settings-ai-model", "draft-model");
+  const card = () => app.layout("id:settings-theme")!.x;
+  const before = card();
+  await app.press("id:settings-rail-appearance");
+  await app.press("text:Omarchy");
+  // Omarchy's rows start at the page's edge, not inside a card.
+  await app.waitUntil(() => card() < before);
+  expect(app.value("id:settings-ai-model")).toBe("draft-model");
   assertGuarded(guard);
 });
