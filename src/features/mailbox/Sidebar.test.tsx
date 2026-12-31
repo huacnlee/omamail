@@ -215,3 +215,15 @@ test("All mailboxes lists each account's labels and a press opens that account's
   await app.waitFor("id:label-Bills");
   await app.waitUntil(() => app.accessibility("id:label-Bills")?.selected === true);
 });
+
+test("in Move to, a click chooses a folder and Return takes it", async () => {
+  const { app } = await start(JANE);
+  await app.waitFor("id:label-Work");
+  await app.press("id:open-move-picker");
+  // Bills, then Work.
+  await app.press("id:move-picker-row-1");
+  expect(app.shows("id:move-picker-field")).toBe(true);
+  await app.keyboard.press("enter");
+  await app.waitFor("id:move-picker-field", { state: "gone" });
+  expect(app.shows("text:Label_2 m1")).toBe(true);
+});
