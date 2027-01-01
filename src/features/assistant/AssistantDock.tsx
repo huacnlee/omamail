@@ -3,11 +3,12 @@
 // of AssistantDock.qml and AgentPrompt.qml. Keys follow docs/KEYS.md
 // ("assistant" and "assistantCommands" contexts).
 import {
-  LayoutAnimation, List, Text, View, cleanup, createMotion, effect, reduceMotion, signal, windowSize,
+  LayoutAnimation, List, Text, View, cleanup, createMotion, effect, reduceMotion, signal, untracked, windowSize,
 } from "nsh";
 import { titleBar } from "nsh/desktop";
 import { COMMAND_LABELS, commandMatches, historyLabel, historyParts, isActive, progressText, stateLabel, workingParts, detailText, type ChatRow } from "../../mail/agent";
 import { app } from "../../app/store";
+import { endsTypingOnPress } from "../../app/typing";
 import { registerCommand, registerEscape, reportKeyState } from "../../keys/commands";
 import {
   appleLook, Button, cardClass, EmptyPane, Icon, IconButton, ListItem, RADIUS, SPLIT_HIT, SplitHandle, TEXT, Textarea, ToolButton, cx, DURATION, DISTANCE, enterRise,
@@ -161,6 +162,9 @@ export function AssistantDock(props: AssistantDockProps) {
   // Focus anywhere in the dock (the input, a card's field, a button).
   const within = signal(false);
   const editing = signal(false);
+  endsTypingOnPress(() => {
+    if (untracked(editing)) field?.blur();
+  });
   const commandIndex = signal(0);
   const dismissed = signal("");
   const matches = () => commandMatches(assistant.input());
