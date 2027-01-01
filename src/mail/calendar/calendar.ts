@@ -10,7 +10,7 @@ import type {
   GoogleErrorPayload, GoogleErrorReason, GoogleEventBody, GoogleEventItem, GoogleEventTime, GoogleOptionsResult,
   GraphEmailAddress, GraphEventBody, GraphEventItem, GraphWirePerson, GraphWireTime,
   JsonObject, RecurrenceChoice, RecurrenceParts, RecurrenceRuleResult, SpanLayout,
-  SpanSegment, TimedLayoutRow, UrlAuthority, ValidatedEventFields,
+  SpanSegment, TimedLayoutRow, UrlAuthority,
 } from "./types";
 
 // dayLanes' working row: a DayLane, with where it is drawn and the order it came in.
@@ -675,16 +675,19 @@ export function editorDateRange(firstDate: string, firstTime: string, lastDate: 
   return {ok:true,error:"",startMs:start.getTime(),endMs:end.getTime()}
 }
 
-export function validateEventFields(fields: EventFields | null | undefined): ValidatedEventFields {
+function checkedEventFields(fields: EventFields | null | undefined): CheckedEventFields {
   var value: EventFields = fields || {}
-  var title = String(value.title || "").trim()
-  var start = Number(value.startMs)
-  var end = Number(value.endMs)
-  if (title === "") return { ok: false, error: "Add an event title" }
-  if (!isFinite(start) || !isFinite(end)) return { ok: false, error: "Add valid start and end times" }
-  if (end <= start) return { ok: false, error: "End time must be after start time" }
-  return { ok: true, title: title, start: start, end: end,
+  return { title: String(value.title || "").trim(), start: Number(value.startMs), end: Number(value.endMs),
     description: String(value.description || ""), location: String(value.location || "") }
+}
+
+// Why the fields cannot be written, "" when they can. A text rather than an
+// ok/error union: nshs can misread `ok` (longbridge/nshs#17).
+function eventFieldsError(checked: CheckedEventFields): string {
+  if (checked.title === "") return "Add an event title"
+  if (!isFinite(checked.start) || !isFinite(checked.end)) return "Add valid start and end times"
+  if (checked.end <= checked.start) return "End time must be after start time"
+  return ""
 }
 
 export function veventLines(uid: string, sequence: number, stampMs: number, fields: CheckedEventFields, rule: string, allDay: boolean): string[] {
@@ -917,8 +920,9 @@ export function repeatChoice(event: Partial<CalendarEvent> | null | undefined): 
 }
 
 export function createEvent(fields: EventFields, nowMs: number): EventWriteResult {
-  var checked = validateEventFields(fields)
-  if (!checked.ok) return checked
+  var checked = checkedEventFields(fields)
+  var problem = eventFieldsError(checked)
+  if (problem !== "") return { ok: false, error: problem }
   var recurrence = recurrenceRule((fields || {}).recurrence)
   if (!recurrence.ok) return recurrence
   var uid = "omamail-" + Math.floor(Number(nowMs) || Date.now())
@@ -1011,8 +1015,9 @@ export function updateEvent(fields: EventFields, existing: Partial<CalendarEvent
   var event = existing || {}
   var uid = String(event.uid || "")
   if (uid === "") return { ok: false, error: "The event has no identity to update" }
-  var checked = validateEventFields(fields)
-  if (!checked.ok) return checked
+  var checked = checkedEventFields(fields)
+  var problem = eventFieldsError(checked)
+  if (problem !== "") return { ok: false, error: problem }
   var sequence = Math.max(0, Math.floor(Number(event.sequence) || 0)) + 1
   var allDay = fields.allDay === undefined ? !!(event.start && event.start.allDay) : fields.allDay === true
   var stampMs = Number(nowMs) || Date.now()

@@ -852,7 +852,7 @@ test("a rename cannot replace an ambiguous resource with the display times", () 
   const event = feed.eventsFromCaldav(reportFor(...lines, ...lines), "work")[0]
   const startMs = event.start.ms
   const result = feed.updateEvent({ title: "Renamed", startMs, endMs: startMs + 3600000 }, event, 1)
-  assert.strictEqual(result.ok, false)
+  assert.strictEqual(errorOf(result), "Could not identify a single event to update")
 })
 
 test("an unresolved series counts written times and places exceptions on their own clocks", () => {

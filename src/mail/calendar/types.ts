@@ -284,7 +284,7 @@ export interface Refusal {
 /** The RRULE value for the editor's settings, "" for a single event. */
 export type RecurrenceRuleResult = Refusal | { ok: true; rule: string };
 
-/** Event fields once validateEventFields has checked them. */
+/** An event's fields, read and trimmed. */
 export interface CheckedEventFields {
   title: string;
   start: number;
@@ -292,8 +292,6 @@ export interface CheckedEventFields {
   description?: string;
   location?: string;
 }
-
-export type ValidatedEventFields = Refusal | ({ ok: true } & CheckedEventFields);
 
 /** The editor's dates and times read as a range. */
 export type EditorDateRange = Refusal | { ok: true; error: ""; startMs: number; endMs: number };
