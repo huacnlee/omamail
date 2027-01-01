@@ -25,6 +25,7 @@ import { accountOf, allLoaded, anyHasMore, firstError, groupByAccount, mergeMess
 import { mailboxStore } from "../mailbox/store";
 import { openMovePicker } from "../mailbox/MessagePicker";
 import { toast } from "../../ui";
+import { PendingRemovals, type Removal } from "../../mail/pendingRemovals";
 import { PendingFlags } from "../../mail/pendingFlags";
 import { bringToFront } from "../../shell/windowFocus";
 
@@ -51,6 +52,8 @@ interface Source {
   accountId: string;
   rows: Summary[];
   nextPageToken: string;
+  /** How many ids the server has listed, including rows hidden after a move. */
+  listedDepth: number;
   estimate: number;
   loading: boolean;
   loaded: boolean;
@@ -118,7 +121,7 @@ const viewKey = computed(() => JSON.stringify([viewAccounts().map((a) => a.id + 
 
 function sourceOf(accountId: string): Source {
   return sourcesSignal()[accountId] ?? {
-    accountId, rows: [], nextPageToken: "", estimate: 0, loading: false, loaded: false,
+    accountId, rows: [], nextPageToken: "", listedDepth: 0, estimate: 0, loading: false, loaded: false,
     loadingMore: false, error: "", warning: "", query: "", cached: false,
   };
 }
@@ -267,7 +270,12 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
         void listCache.preview(account.id, query, pageSize, search).then((cached) => {
           painting = false;
           if (!cached || stale() || live || answered) return;
-          const painted = { ...cached, summaries: pendingFlags.apply(account.id, cached.summaries, flagSource(account), Date.now(), false) };
+          const kept = removals.apply(account.id, query, cached.summaries);
+          const hidden = cached.summaries.length - kept.length;
+          const painted = {
+            entry: hidden && cached.entry ? { ...cached.entry, estimate: Math.max(0, cached.entry.estimate - hidden) } : cached.entry,
+            summaries: pendingFlags.apply(account.id, kept, flagSource(account), Date.now(), false),
+          };
           patchSource(account.id, (s) => ({ ...cachedFields(s, painted, query, failed), cached: true }));
           afterReload();
         });
@@ -283,20 +291,26 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
       hearBinds();
       paint();
     }
-    const limit = append ? pageSize : M.reloadLimit(pageSize, before.query === query ? before.rows.length : 0);
+    const depth = before.query === query ? Math.max(before.listedDepth, before.rows.length) : 0;
+    const limit = append ? pageSize : M.reloadLimit(pageSize, depth);
+    const asked = Date.now();
     const page = await client.list(query, limit, append ? before.nextPageToken : "");
     if (stale()) return;
     const read = page.ids.length > 0 ? await client.read(page.ids) : { messages: [], warning: "" };
     if (stale()) return;
-    const rows = pendingFlags.apply(account.id, inPageOrder(page.ids, await summarize(read.messages)), flagSource(account));
+    const listed = inPageOrder(page.ids, await summarize(read.messages));
     if (stale()) return;
+    const complete = !append && !page.nextPageToken && !page.warning && !read.warning && listed.length === page.ids.length;
+    const kept = removals.apply(account.id, query, listed, complete ? asked : undefined);
+    const rows = pendingFlags.apply(account.id, kept, flagSource(account));
     live = true;
     waitingPaints.delete(account.id);
     patchSource(account.id, (s) => {
       const merged = append ? s.rows.concat(rows.filter((r) => M.indexById(s.rows, r.id) < 0)) : rows;
       return {
         rows: !append && M.sameSummaries(s.rows, merged) ? s.rows : merged,
-        nextPageToken: page.nextPageToken, estimate: page.estimate, query,
+        listedDepth: (append ? depth : 0) + page.ids.length,
+        nextPageToken: page.nextPageToken, estimate: Math.max(0, page.estimate - (listed.length - kept.length)), query,
         loading: false, loadingMore: false, loaded: true, cached: false, error: "", warning: page.warning || read.warning,
       };
     });
@@ -322,6 +336,7 @@ async function loadSource(account: AccountRef, append: boolean, options: { skipC
 
 /** Flag changes sent but not yet shown by the server: a reload keeps them (pendingFlags.ts). */
 const pendingFlags = new PendingFlags();
+const removals = new PendingRemovals();
 
 /** The label a flag change is read against for `account` in this view. */
 function flagSource(account: AccountRef): string {
@@ -416,7 +431,7 @@ effect(() => {
     if (previewRows) return;
     const accounts = viewAccounts();
     const next: Record<string, Source> = { ...sourcesSignal() };
-    for (const a of accounts) next[a.id] = { ...sourceOf(a.id), rows: [], nextPageToken: "", loaded: false, loading: true, error: "", query: "" };
+    for (const a of accounts) next[a.id] = { ...sourceOf(a.id), rows: [], nextPageToken: "", listedDepth: 0, loaded: false, loading: true, error: "", query: "" };
     sourcesSignal.set(next);
     for (const a of accounts) void loadSource(a, false);
   });
@@ -425,6 +440,7 @@ effect(() => {
 // ------------------------------------------------------------------ actions
 
 interface Pending {
+  removal?: Removal;
   accountId: string;
   provider: string;
   /** The acted rows as they were, with the ids the merged list gives them. */
@@ -501,6 +517,15 @@ export function act(action: string, ids?: readonly string[], options: ActOptions
       if (!options.stay && !M.survivesAction(view.mailboxKey || "label", action, view.rawQuery, labels, source, after)) leaving.push(row.id);
     }
   }
+  if (!previewRows && isMoveAction(action)) {
+    const gone = new Set(leaving);
+    for (let i = 0; i < before.length; i++) {
+      const group = before[i];
+      removals.clear(group.accountId, groups[i].ids.map((id) => sourceRowId(group.accountId, id)));
+      const rows = group.rows.filter((row) => gone.has(row.id));
+      if (rows.length) group.removal = removals.add(group.accountId, untracked(() => sourceOf(group.accountId)).query, rows);
+    }
+  }
   // The cursor and the open message move off rows that leave, before they go.
   batch(() => {
     const cursor = untracked(() => app.cursorId());
@@ -523,6 +548,12 @@ export function act(action: string, ids?: readonly string[], options: ActOptions
   const results = groups.map((group, index) => dispatch(group.accountId, before[index].rows, group.ids, action, labelId));
   void Promise.all(results).then((outcomes) => settle(action, label, before, outcomes, options, labelId));
   return true;
+}
+
+/** Verbs that move a message between folders or labels, not flag-only changes. */
+function isMoveAction(action: string): boolean {
+  return action === "archive" || action === "unarchive" || action === "trash"
+    || action === "untrash" || action === "spam" || M.labelTarget(action) !== "";
 }
 
 function sourceRowId(accountId: string, id: string): string {
@@ -578,6 +609,8 @@ function settle(action: string, label: string, before: Pending[], outcomes: Grou
   for (let i = 0; i < outcomes.length; i++) {
     const outcome = outcomes[i];
     const failed = outcome.failedIds === null ? outcome.ids : outcome.failedIds;
+    const removal = before[i].removal;
+    if (removal) removals.settle(removal, failed);
     asked += outcome.ids.length;
     failedTotal += failed.length;
     if (failed.length > 0) {
@@ -635,6 +668,7 @@ function undo(inverse: string, before: Pending[], labelId: string) {
   batch(() => {
     for (const group of before) {
       const ids = group.rows.map((r) => sourceRowId(group.accountId, r.id));
+      if (isMoveAction(inverse)) removals.clear(group.accountId, ids);
       pendingFlags.add(group.accountId, ids, inverse, Date.now(), group.rows);
       patchSource(group.accountId, (s) => ({ rows: M.restoreRows(s.rows, group.all, ids) }));
     }
