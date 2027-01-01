@@ -367,3 +367,51 @@ test("Apple's look colors what has a kind: people in the list, sections of Setti
   expect(app.value("id:settings-ai-model")).toBe("draft-model");
   assertGuarded(guard);
 });
+
+test("a press on a message ends typing in the search field, so j moves the cursor", async () => {
+  const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "macos" });
+  await app.waitFor("text:Ada Lovelace");
+  await app.type("id:header-search", "mar");
+  await app.press("id:message-row-1");
+  await app.keyboard.press("j");
+  await app.keyboard.press("x");
+  await app.waitFor("text:1 selected");
+  expect(app.value("id:header-search")).toBe("mar");
+  assertGuarded(guard);
+});
+
+test("a mailbox opened while the search field is edited clears the field with the search", async () => {
+  const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "macos" });
+  await app.waitFor("text:Ada Lovelace");
+  await app.type("id:header-search", "mar");
+  await app.keyboard.press("enter"); // the field keeps the keyboard
+  await app.press("id:mailbox-inbox");
+  await app.waitUntil(() => app.value("id:header-search") === "");
+  assertGuarded(guard);
+});
+
+test("a click in the open message ends typing in the search field, so j moves on", async () => {
+  const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "macos" });
+  await app.waitFor("text:Ada Lovelace");
+  await app.keyboard.press("enter");
+  await app.keyboard.press("mod+shift+o");
+  await app.type("id:header-search", "mar");
+  await app.drag("id:reader-pane", { x: 1, y: 0 }, { hold: 0 }); // a click: nothing there is pressable
+  await app.keyboard.press("j");
+  await app.wait(100);
+  expect(app.value("id:header-search")).toBe("mar");
+  assertGuarded(guard);
+});
+
+test("a press on a message ends typing to the assistant", async () => {
+  const { app, guard } = await openGuarded("./WholeApp.tsx", { width: 1280, height: 800, platform: "macos" });
+  await app.waitFor("text:Ada Lovelace");
+  for (const key of ["enter", "mod+shift+o", "alt+g"]) await app.keyboard.press(key);
+  await app.wait(500);
+  await app.type("label:Message AI", "hi");
+  await app.press("id:message-row-1");
+  await app.keyboard.press("x");
+  await app.waitFor("text:1 selected");
+  expect(app.value("label:Message AI")).toBe("hi");
+  assertGuarded(guard);
+});

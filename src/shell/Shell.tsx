@@ -10,6 +10,7 @@ import { loadAccounts } from "../app/bootstrap";
 import { rememberMailboxChoice } from "../features/mailbox/remember";
 import { persistPrefs, prefs } from "../app/prefs";
 import { app } from "../app/store";
+import { endTyping } from "../app/typing";
 import { AccountSetup, startAccounts } from "../features/accounts";
 import { AssistantDock } from "../features/assistant";
 import { CalendarService, CalendarView } from "../features/calendar";
@@ -182,7 +183,7 @@ export function Shell(props: ShellProps) {
         </If>
       </If>
       <View class="flex-1 flex-row">
-        <View class="flex-1" style={phone() ? { transform: [{ translateX: slide }] } : undefined}>
+        <View class="flex-1" style={phone() ? { transform: [{ translateX: slide }] } : undefined} onTouchStartCapture={touchUI() ? undefined : endTyping}>
           <If when={body() === "page"}>
             <If when={app.navPage().kind === "settings"} else={<AccountSetup titled={phoneBar()} />}>
               <SettingsPage titled={phoneBar()} />

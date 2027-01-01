@@ -4,6 +4,7 @@
 // Writes `app.search`; the list feature reads `app.query()`.
 import { cleanup, effect, signal, Text, untracked, View } from "nsh";
 import { app } from "../app/store";
+import { endsTypingOnPress } from "../app/typing";
 import { keyReport, registerEscape } from "../keys/commands";
 import { appleLook, FILL, IconButton, Input, scaled, Spinner, TEXT, Tooltip, cx } from "../ui";
 import { Icon } from "../ui/Icon";
@@ -50,6 +51,13 @@ export function SearchBar(props: SearchBarProps = {}) {
   };
   cleanup(() => {
     blurActive = null;
+  });
+  // The focus-out comes after the press: a mailbox opened by it ends the search, and a field still said to be edited
+  // would keep the old text (the effect below).
+  endsTypingOnPress(() => {
+    if (!app.searchFocused()) return;
+    input?.blur();
+    app.setSearchFocused(false);
   });
   const draft = signal(app.query());
   const width = signal(0);
