@@ -670,7 +670,7 @@ export function rowTime(row: Summary, cycle: HourCycle): string {
 
 /** A summary from the backend, with its date made a Date and its time read. */
 export function hydrateSummary(raw: Record<string, unknown>, now: Date = new Date()): Summary {
-  const summary = { ...raw } as Summary;
+  const summary = { ...raw } as unknown as Summary;
   const stamp = raw.dateMs ?? raw.date ?? 0;
   const date = stamp instanceof Date ? stamp : new Date(typeof stamp === "number" ? stamp : String(stamp));
   summary.date = isFinite(date.getTime()) && date.getTime() > 0 ? date : null;

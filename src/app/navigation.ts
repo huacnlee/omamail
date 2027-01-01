@@ -49,7 +49,10 @@ function normalizeKind(kind: unknown): NavKind {
 export function entry(kind: unknown, fields?: unknown): NavEntry {
   const made: NavEntry = { kind: DEFAULT_KIND };
   if (isObject(fields)) {
-    for (const key of Object.keys(fields)) made[key] = fields[key];
+    for (const key of Object.keys(fields)) {
+      // A depth is a number; anything else is no depth.
+      if (key !== "returnTo" || typeof fields[key] === "number") made[key] = fields[key];
+    }
   }
   made.kind = normalizeKind(kind);
   return made;

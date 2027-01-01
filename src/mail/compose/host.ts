@@ -241,7 +241,7 @@ export const defaultHost: ComposeHost = {
     const live = this.serverAliasesFor?.(accountId);
     if (live?.length) return live;
     const saved = entry(accountId);
-    const listed = Array.isArray(saved?.aliases) ? (saved!.aliases as Alias[]) : [];
+    const listed = Array.isArray(saved?.aliases) ? (saved!.aliases as unknown[]) : [];
     const own = this.ownAddressFor(accountId);
     const name = str(saved?.senderName);
     const out: Alias[] = own ? [{ email: own, displayName: name, isPrimary: true }] : [];

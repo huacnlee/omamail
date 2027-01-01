@@ -243,7 +243,7 @@ export function TimeGrid() {
   const shownEvents = computed(() => {
     const pending = pendingGesture();
     return controller.events().map((event: CalendarEvent) => pending && eventKey(event) === pending.key
-      ? { ...event, start: { ...event.start, ms: pending.start }, 
+      ? { ...event, start: { ...event.start, ms: pending.start },
         end: event.end ? { ...event.end, ms: pending.end } : { ms: pending.end, allDay: false } } : event);
   });
 

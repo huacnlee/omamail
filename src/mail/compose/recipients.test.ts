@@ -99,7 +99,7 @@ test("replyFields addresses the sender or, for our own mail, its recipients", ()
       own,
     ),
   ).toEqual({ to: "reply@example.com", cc: "other-account@example.com, copy@example.com", outgoing: false });
-  expect(recipients.replyFields({ from: own[0], to: own, cc: own }, "replyAll", own)).toEqual({
+  expect(recipients.replyFields({ from: { ...own[0] }, to: own.map((a) => ({ ...a })), cc: own.map((a) => ({ ...a })) }, "replyAll", own)).toEqual({
     to: "",
     cc: "",
     outgoing: true,

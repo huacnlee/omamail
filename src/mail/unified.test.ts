@@ -4,7 +4,8 @@ import * as u from "./unified";
 import type { Summary } from "./listModel";
 
 const SEP = "\u001f";
-const row = (fields: Record<string, unknown>) => fields as unknown as Summary;
+const row = (fields: Record<string, unknown>) =>
+  ({ ...fields, date: typeof fields.date === "number" ? new Date(fields.date) : null }) as unknown as Summary;
 
 test("row ids compose account and id with a control character", () => {
   expect(u.unifiedId("me@example.org", "42")).toBe("me@example.org" + SEP + "42");

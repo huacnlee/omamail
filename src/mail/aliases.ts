@@ -146,7 +146,7 @@ export function sendAsList(address: string, aliases: unknown): Alias[] {
 }
 
 /** The primary row named `name`; the others as they are. */
-export function withSenderName(rows: Alias[], name: string): Alias[] {
+export function withSenderName(rows: Alias[] | null | undefined, name: string): Alias[] {
   const list = Array.isArray(rows) ? rows : [];
   const wanted = trimmed(name);
   if (wanted === "") return list;

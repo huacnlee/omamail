@@ -8,7 +8,7 @@ import { defaultHourCycle, setDefaultHourCycle } from "../calendar/format";
 test('calendar: the ported cases', () => {
 
 
-  function b64url(text) {
+  function b64url(text: string) {
     return Buffer.from(text, "utf8").toString("base64")
       .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
   }
@@ -276,7 +276,7 @@ test('calendar: the ported cases', () => {
       "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "END:STANDARD",
       "END:VTIMEZONE"
     ]
-    const at = (local) => calendar.invitationFrom([
+    const at = (local: string) => calendar.invitationFrom([
       "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:REQUEST"].concat(vienna, [
       "BEGIN:VEVENT", "UID:u8", "SUMMARY:Appointment",
       "DTSTART;TZID=Europe/Vienna:" + local,
@@ -311,7 +311,7 @@ test('calendar: the ported cases', () => {
       "TZOFFSETFROM:-0500", "TZOFFSETTO:-0600", "END:STANDARD",
       "END:VTIMEZONE"
     ]
-    const at = (local) => calendar.invitationFrom([
+    const at = (local: string) => calendar.invitationFrom([
       "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:REQUEST"].concat(mexico, [
       "BEGIN:VEVENT", "UID:u9", "SUMMARY:Appointment",
       "DTSTART;TZID=America/Mexico_City:" + local,
@@ -344,7 +344,7 @@ test('calendar: the ported cases', () => {
       "TZOFFSETFROM:+0400", "TZOFFSETTO:+0300", "END:STANDARD",
       "END:VTIMEZONE"
     ]
-    const at = (local) => calendar.invitationFrom([
+    const at = (local: string) => calendar.invitationFrom([
       "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:REQUEST"].concat(moscow, [
       "BEGIN:VEVENT", "UID:u10", "SUMMARY:Appointment",
       "DTSTART;TZID=Europe/Moscow:" + local,
@@ -369,7 +369,7 @@ test('calendar: the ported cases', () => {
       "TZOFFSETFROM:+0000", "TZOFFSETTO:+0100", "END:DAYLIGHT",
       "END:VTIMEZONE"
     ]
-    const at = (local) => calendar.invitationFrom([
+    const at = (local: string) => calendar.invitationFrom([
       "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:REQUEST"].concat(casablanca, [
       "BEGIN:VEVENT", "UID:u11", "SUMMARY:Appointment",
       "DTSTART;TZID=Africa/Casablanca:" + local,
@@ -393,7 +393,7 @@ test('calendar: the ported cases', () => {
       "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "END:DAYLIGHT",
       "END:VTIMEZONE"
     ]
-    const at = (local) => calendar.invitationFrom([
+    const at = (local: string) => calendar.invitationFrom([
       "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:REQUEST"].concat(sparse, [
       "BEGIN:VEVENT", "UID:sparse", "SUMMARY:Appointment",
       "DTSTART;TZID=Custom/Sparse:" + local,
@@ -751,7 +751,8 @@ test('calendar: the ported cases', () => {
 });
 
 test("invitation clocks follow the requested hour cycle without changing their source", () => {
-  for (const [hour, twelve, twentyFour] of [[0, "12:05 AM", "00:05"], [12, "12:05 PM", "12:05"], [15, "3:05 PM", "15:05"]]) {
+  const cycles: [number, string, string][] = [[0, "12:05 AM", "00:05"], [12, "12:05 PM", "12:05"], [15, "3:05 PM", "15:05"]];
+  for (const [hour, twelve, twentyFour] of cycles) {
     const invite = {
       start: { ms: new Date(2026, 9, 22, hour, 5).getTime(), resolved: true, tzid: "UTC" },
       end: null,

@@ -41,7 +41,7 @@ export function notifiedId(unified: boolean, accountId: string, messageId: strin
 }
 
 /** A row's time, whatever shape the provider dated it in. */
-export function messageTime<T extends { date?: unknown; internalDate?: unknown }>(item: T | null | undefined): number {
+export function messageTime(item: Summary | { date?: unknown; internalDate?: unknown } | null | undefined): number {
   const value = item ? item.date : null;
   if (value instanceof Date) return value.getTime();
   if (value && typeof (value as { getTime?: unknown }).getTime === "function") return (value as Date).getTime();

@@ -367,7 +367,8 @@ export function applyDiscovery(list: SourceList | null | undefined, result?: unk
   }
   var next = emptyList()
   for (var c = 0; c < current.length; c++) {
-    var source: Partial<CalendarSource> = current[c] || {}
+    var source = current[c]
+    if (!source) continue
     var owned = source.kind === kind && trimmed(source.accountId) === accountId
     var adopted = (kind === "icloud" || kind === "imap") && source.kind === "caldav"
       && discovered.some(function(item) { return sameUrl(item.url, source.url) })

@@ -118,7 +118,8 @@ export function emptyDraft(key: string = newDraftKey()): ComposeDraft {
 /** A stored draft as the editor's state (ComposeView.restoreDraft). Untrusted input. */
 export function restore(saved: unknown): ComposeDraft {
   const s = (saved && typeof saved === "object" ? saved : {}) as Record<string, unknown>;
-  const mode = MODES.includes(s.mode as ComposeMode) ? (s.mode as ComposeMode) : "new";
+  const wanted = text(s.mode);
+  const mode = (MODES as readonly string[]).includes(wanted) ? (wanted as ComposeMode) : "new";
   const draft: ComposeDraft = {
     draftKey: text(s.draftKey) || newDraftKey(),
     replyMessageId: text(s.replyMessageId),

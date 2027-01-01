@@ -24,7 +24,7 @@ test("test_calendar_feed.js", () => {
       {uid:"ongoing",start:{ms:150},end:{ms:250}},
       {uid:"future",start:{ms:300},end:{ms:400}},
       {uid:"all-day",start:{ms:0,allDay:true},end:{ms:1000,allDay:true}}
-    ] as CalendarEvent[]
+    ] as unknown as CalendarEvent[]
     assert.deepStrictEqual(Array.from(feed.agendaEvents(events,200),e=>e.uid),["all-day","ongoing","future"])
     assert.deepStrictEqual(Array.from(feed.agendaEvents(events,250),e=>e.uid),["all-day","future"])
     assert.strictEqual(feed.agendaEvents(events,1000).length,0)
@@ -124,25 +124,25 @@ test("test_calendar_feed.js", () => {
     { start: { ms: new Date(2026, 7, 17, 10, 30).getTime(), allDay: false },
       end: { ms: new Date(2026, 7, 17, 11, 15).getTime() } },
     { start: { ms: week[2].startMs, allDay: true }, end: { ms: week[2].endMs } }
-  ] as CalendarEvent[], week, 7), 10, "a quiet morning opens at the first event, past the usual hour")
+  ] as unknown as CalendarEvent[], week, 7), 10, "a quiet morning opens at the first event, past the usual hour")
   assert.strictEqual(feed.weekOpeningHour([
     { start: { ms: new Date(2026, 7, 17, 5, 30).getTime(), allDay: false },
       end: { ms: new Date(2026, 7, 17, 6, 15).getTime() } },
     { start: { ms: new Date(2026, 7, 18, 20, 0).getTime(), allDay: false },
       end: { ms: new Date(2026, 7, 18, 22, 30).getTime() } }
-  ] as CalendarEvent[], week, 7), 5)
+  ] as unknown as CalendarEvent[], week, 7), 5)
   assert.strictEqual(feed.weekOpeningHour([{
     start: { ms: new Date(2026, 7, 17, 22, 0).getTime(), allDay: false },
     end: { ms: new Date(2026, 7, 18, 2, 0).getTime() }
-  }] as CalendarEvent[], week, 7), 0, "an overnight event remains visible on both days")
-  assert.strictEqual(feed.weekOpeningHour([{ start: { ms: week[2].startMs, allDay: true }, end: { ms: week[2].endMs } }] as CalendarEvent[],
+  }] as unknown as CalendarEvent[], week, 7), 0, "an overnight event remains visible on both days")
+  assert.strictEqual(feed.weekOpeningHour([{ start: { ms: week[2].startMs, allDay: true }, end: { ms: week[2].endMs } }] as unknown as CalendarEvent[],
     week, 7), 7, "an all-day event sits above the hours")
 
   const allDayEvents = [
     { uid: "a", start: { ms: week[0].startMs, allDay: true }, end: { ms: week[1].endMs } },
     { uid: "b", start: { ms: week[0].startMs, allDay: true }, end: { ms: week[0].endMs } },
     timed
-  ] as CalendarEvent[]
+  ] as unknown as CalendarEvent[]
   assert.strictEqual(feed.allDayEventsOnDay(allDayEvents, week[0]).length, 2)
   assert.strictEqual(feed.allDayEventsOnDay(allDayEvents, week[1]).length, 1)
   assert.strictEqual(feed.maxAllDayEvents(allDayEvents, week), 2)

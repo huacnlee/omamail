@@ -49,7 +49,7 @@ test("test_calendar_invitations.js", () => {
   assert.equal(cancel.event,undefined)
   assert.equal(invitations.destination({},"mailbox"),null)
   assert.equal(invitations.destination({invitationCalendars:{mailbox:{...source,readOnly:true}}},"mailbox"),null)
-  const calendars = {version:1,sources:[source,{kind:"google",id:"google:other",accountId:"other@example.org"}]} as SourceList
+  const calendars = {version:1,sources:[source,{kind:"google",id:"google:other",accountId:"other@example.org"}]} as unknown as SourceList
   assert.equal(sources.forAccount(calendars,"imap:me@example.org",source.id).sources.length,1)
   assert.equal(sources.forAccount(calendars,"imap:me@example.org").sources.length,0)
   for (const [status, reason, advice] of [[400,"badRequest","invalid"], [401,"authError","Sign in"],

@@ -226,7 +226,7 @@ function jmapRpc(requested: string[]): ComposeRpc {
             { id: "i3", email: "*@example.net", displayName: "Anyone", isPrimary: false, isDefault: false },
           ],
           state: {},
-        } as T;
+        } as unknown as T;
       }
       if (method === "account.identities") {
         const { mailboxes = [] } = params as { mailboxes?: { id: string; aliases: Alias[] }[] };
