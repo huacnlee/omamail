@@ -659,7 +659,9 @@ export function createCalendarController(options: { cacheName?: string; reminder
     const patch = Calendar.googleEventPatch({ title: String(previous.summary ?? ""), description: previous.description,
       location: previous.location, start: previous.start.ms, end: previous.end.ms }, previous.start.allDay);
     // The patch names Google's fields; the previous event's go back as they were read.
-    const inverse = patch as unknown as JsonObject & { start: JsonObject; end: JsonObject };
+    const start: JsonObject = { ...patch.start };
+    const end: JsonObject = { ...patch.end };
+    const inverse: JsonObject = { ...patch, start, end };
     const sent = draft.google as unknown as JsonObject;
     if (draft.google.conferenceData) inverse.conferenceData = previous.conferenceData || null;
     if (draft.google.recurrence !== undefined) inverse.recurrence = previous.recurrenceLines || [];
@@ -669,8 +671,8 @@ export function createCalendarController(options: { cacheName?: string; reminder
       else if (sent[field] !== undefined) complete = false;
     }
     if (!previous.start.allDay && previous.timeZone) {
-      inverse.start.timeZone = previous.timeZone;
-      inverse.end.timeZone = previous.timeZone;
+      start.timeZone = previous.timeZone;
+      end.timeZone = previous.timeZone;
     }
     if (complete && scope === untracked(calendarScope)) {
       undoChange.set({ source, eventId, ifMatch: String(saved.etag), body: JSON.stringify(inverse), sendUpdates: "none", scope,

@@ -31,7 +31,7 @@ export function recordBackendError(method: string, error: unknown): void {
 // Every failed backend request, from any feature.
 onError((method, error) => recordBackendError(method, error));
 
-export const runner = new AgentRunner((method, params) => call(method, params));
+export const runner = new AgentRunner((method: string, params: Record<string, unknown>) => call(method, params));
 
 /** The ask's own error, beside the runner's: shown on the dock's status line. */
 export const contextError = signal("");

@@ -174,12 +174,6 @@ export interface EventFields {
   [key: string]: unknown;
 }
 
-/** A rule's yes or no, with the words for a no. */
-export interface Verdict {
-  ok: boolean;
-  error: string;
-}
-
 /** The calendars of one account (or one owner), as the pickers group them. */
 export interface CalendarGroup {
   id: string;

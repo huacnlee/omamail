@@ -8,7 +8,7 @@
 // chosen one filled with primary (its label on-primary). Hover is
 // `surface-raised`; the keyboard draws a primary outline. The chosen tab is
 // also announced as selected and drawn bold: never color alone.
-import { context, signal, split, Text, untracked, View, type JSX } from "nsh";
+import { context, signal, split, Text, untracked, View, type JSX, type ViewRef } from "nsh";
 import { Tab as BaseTab, Tabs as BaseTabs } from "nsh/base";
 import { Icon as NshIcon } from "nsh-icon";
 import type { IconName } from "nsh-omarchy";
@@ -104,7 +104,7 @@ export interface TabProps {
   suffix?: JSX.Element;
   testID?: string;
   class?: string;
-  ref?: unknown;
+  ref?: (ref: ViewRef) => void;
 }
 
 /** One tab of a `Tabs`. */
@@ -117,7 +117,7 @@ export function Tab(props: TabProps) {
   const selected = () => (tabs ? tabs.current() === own.value : false);
   return (
     <BaseTab
-      {...(rest as object)}
+      {...rest}
       selected={selected()}
       disabled={own.disabled ?? false}
       accessibilityLabel={own.label}

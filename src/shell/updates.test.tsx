@@ -13,7 +13,7 @@ function updater(prompts: Prompt[]) {
 function backend() {
   return {
     "omamail-native": {
-      "Backend.request": (method: string) =>
+      "Backend.request": (method: string): any =>
         method === "accounts.read"
           ? { result: { revision: "r1", registry: { version: 1, accounts: [], activeId: "" } } }
           : { result: null },

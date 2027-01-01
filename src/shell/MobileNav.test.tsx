@@ -12,7 +12,7 @@ function backend(accounts: Array<{ email: string; provider: string; label?: stri
   Object.assign(written, files);
   return {
     "omamail-native": {
-      "Backend.request": (method: string) => {
+      "Backend.request": (method: string): any => {
         if (method === "accounts.read") return { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } };
         if (method === "gmail.labels") return { result: LABELS };
         return { result: null };

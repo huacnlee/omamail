@@ -32,7 +32,7 @@ function backend() {
   };
   const modules = {
     "omamail-native": {
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         calls.push({ method, params });
         switch (method) {
           case "accounts.read":

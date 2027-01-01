@@ -12,7 +12,7 @@ function backend(accounts: Array<{ email: string; provider: string; label?: stri
   for (const key of Object.keys(written)) delete written[key];
   return {
     "omamail-native": {
-      "Backend.request": (method: string) => (method === "accounts.read" ? registry(accounts) : { result: null }),
+      "Backend.request": (method: string): any => (method === "accounts.read" ? registry(accounts) : { result: null }),
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",

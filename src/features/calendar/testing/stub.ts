@@ -40,7 +40,7 @@ export function backend(log: Call[], events: unknown[], caldav = "") {
   const files: Record<string, string> = {};
   return {
     "omamail-native": {
-      "Backend.request": (method: string, params: Params) => {
+      "Backend.request": (method: string, params: Params): any => {
         log.push({ method, params });
         if (method === "calendar.request") {
           if (params.operation === "list" && params.source?.kind === "caldav") return { result: { status: 200, body: caldav } };

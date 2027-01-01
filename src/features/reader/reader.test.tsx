@@ -29,7 +29,7 @@ function backend(log: { method: string; params: any }[], resource: Record<string
         log.push({ method: "Backend.saveAttachmentAs", params: { path, data } });
         if (path.startsWith("/read-only/")) throw new Error("attachment_write_failed");
       },
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         log.push({ method, params });
         if (answers[method]) {
           try {

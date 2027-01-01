@@ -14,7 +14,7 @@ function backend(requests: Request[], options: { refuse?: boolean } = {}) {
   let saved: any = { version: 1, accounts: [], activeId: "" };
   return {
     "omamail-native": {
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         requests.push({ method, params: JSON.parse(JSON.stringify(params ?? {})) });
         switch (method) {
           case "accounts.read":

@@ -19,7 +19,7 @@ function backend(accounts: Acct[], calls: { method: string; params: any }[], lab
   let next = 100;
   return {
     "omamail-native": {
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         calls.push({ method, params });
         if (method === "accounts.read") return { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } };
         if (method === "gmail.labels") return { result: labels.map((l) => ({ ...l })) };

@@ -15,7 +15,7 @@ function backend(requests: Request[], options: { refuse?: boolean } = {}) {
   let saved: any = { version: 1, accounts: [], activeId: "" };
   return {
     "omamail-native": {
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         requests.push({ method, params: JSON.parse(JSON.stringify(params ?? {})) });
         switch (method) {
           case "accounts.read":
@@ -122,7 +122,7 @@ test("with a shipped Google client, Change... saves the user's own client", asyn
   const modules = backend(requests);
   const native: Record<string, (...args: any[]) => any> = modules["omamail-native"];
   const request = native["Backend.request"];
-  native["Backend.request"] = (method: string, params: any) =>
+  native["Backend.request"] = (method: string, params: any): any =>
     method === "auth.builtinClient"
       ? { result: { clientId: "999-shipped.apps.googleusercontent.com", clientSecret: "GOCSPX-shipped" } }
       : request(method, params);
@@ -157,7 +157,7 @@ test("Microsoft 365 uses the browser by default and cancels it before switching 
   const requestId = "0123456789abcdef0123456789abcdef";
   const url = "https://login.microsoftonline.com/example.org/oauth2/v2.0/authorize?state=synthetic";
   let approved = false;
-  native["Backend.request"] = (method: string, params: any) => {
+  native["Backend.request"] = (method: string, params: any): any => {
     const reply = request(method, params);
     switch (method) {
       case "m365.browserBegin":

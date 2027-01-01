@@ -13,7 +13,7 @@ for (const [outcome, notice] of [
     const reports: string[] = [];
     const guard = guardNative({
       answers: {
-        "Backend.request": (method: string) =>
+        "Backend.request": (method: string): any =>
           method === "accounts.read"
             ? { result: { revision: "r1", registry: { version: 1, accounts: [], activeId: "" } } }
             : { result: null },

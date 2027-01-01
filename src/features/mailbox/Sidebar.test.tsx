@@ -16,7 +16,7 @@ const LABELS = [
 function backend(accounts: Acct[], calls: { method: string; params: any }[], files: Record<string, string> = {}, labels = LABELS) {
   return {
     "omamail-native": {
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         calls.push({ method, params });
         if (method === "accounts.read") return { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } };
         if (method === "gmail.list") return { result: { ids: [], nextPageToken: "", estimate: 0 } };
