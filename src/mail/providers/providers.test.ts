@@ -32,7 +32,7 @@ test("IMAP presets fill the servers and only loopback skips certificates", () =>
   expect(Imap.setupSettings({ address: "a@pm.me", imapHost: "127.0.0.1" })).toMatchObject({ username: "a@pm.me", insecure: true });
   expect(Imap.isValidHost("imap.example.org")).toBe(true);
   for (const bad of ["https://x", "x:993", "a b", "user@host", ""]) expect(Imap.isValidHost(bad)).toBe(false);
-  expect(Imap.validateSettings({ username: "u", imapHost: "" })).toEqual({ ok: false, error: "Add the IMAP server address" });
+  expect(Imap.validateSettings({ username: "u", imapHost: "" })).toEqual({ outcome: "refused", error: "Add the IMAP server address" });
   expect(Imap.validateSettings({ username: "u", imapHost: "h.org", smtpHost: "bad host" }).error).toBe(
     "That is not a valid SMTP server address",
   );
@@ -40,9 +40,9 @@ test("IMAP presets fill the servers and only loopback skips certificates", () =>
 });
 
 test("an IMAP password is checked and never echoed", () => {
-  expect(Imap.checkedPassword("secret\r\n")).toEqual({ ok: true, value: "secret" });
-  expect(Imap.checkedPassword("se\u0000cret").ok).toBe(false);
-  expect(Imap.checkedPassword("")).toEqual({ ok: false, error: "Enter the password for this mailbox" });
+  expect(Imap.checkedPassword("secret\r\n")).toEqual({ outcome: "ok", value: "secret" });
+  expect(Imap.checkedPassword("se\u0000cret").outcome).toBe("refused");
+  expect(Imap.checkedPassword("")).toEqual({ outcome: "refused", error: "Enter the password for this mailbox" });
   expect(Imap.redact("A1 LOGIN jane hunter2")).toBe("A1 LOGIN [redacted]");
   expect(Imap.redact("imaps://jane:hunter2@host")).toBe("imaps://[redacted]@host");
   expect(Imap.backendError("mail_auth_failed")).toBe("The server rejected the sign-in. Sign in again.");
@@ -75,10 +75,10 @@ test("Microsoft answers are checked before they are shown", () => {
     200,
     JSON.stringify({ device_code: "D", user_code: "ABCD-1234", verification_uri: "https://microsoft.com/devicelogin", interval: 1 }),
   );
-  expect(started).toMatchObject({ ok: true, userCode: "ABCD-1234", interval: 5 });
-  expect(Microsoft.parseTokenResponse(400, '{"error":"slow_down"}')).toMatchObject({ pending: true, slowDown: true });
+  expect(started).toMatchObject({ outcome: "ok", userCode: "ABCD-1234", interval: 5 });
+  expect(Microsoft.parseTokenResponse(400, '{"error":"slow_down"}')).toMatchObject({ outcome: "pending", slowDown: true });
   expect(Microsoft.parseTokenResponse(400, '{"error":"access_denied"}')).toMatchObject({
-    ok: false,
+    outcome: "refused",
     error: "Microsoft sign-in was cancelled",
   });
   expect(Microsoft.missingMailScopes("openid IMAP.AccessAsUser.All")).toEqual(["https://outlook.office.com/SMTP.Send"]);
@@ -132,11 +132,11 @@ test("Microsoft 365 sign-in answers are bounded", () => {
 
 test("a Google client is parsed, kept to Desktop apps and redacted", () => {
   const id = "123456-abc_def.apps.googleusercontent.com";
-  expect(Google.parse(id + " GOCSPX-synthetic")).toMatchObject({ ok: true, client: { clientId: id, clientSecret: "GOCSPX-synthetic" } });
+  expect(Google.parse(id + " GOCSPX-synthetic")).toMatchObject({ outcome: "ok", client: { clientId: id, clientSecret: "GOCSPX-synthetic" } });
   expect(Google.parse(JSON.stringify({ web: { client_id: id } })).error).toBe(
     "That is a Web application client. Create a Desktop app client instead",
   );
-  expect(Google.parse("nothing").ok).toBe(false);
+  expect(Google.parse("nothing").outcome).toBe("refused");
   const file = Google.serialize({ clientId: id, clientSecret: "s", projectId: "p" });
   expect(Google.effective(file, "gmail:a@b.c", null)).toEqual({ clientId: id, clientSecret: "s", projectId: "p" });
   expect(Google.usingBuiltin("", "x", { clientId: id })).toBe(true);

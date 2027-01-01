@@ -144,7 +144,7 @@ function ComposerForm() {
         </View>
       </Field>
 
-      <Field label={allDay() ? "Last day" : "Ends"} error={range().ok ? null : rangeError()}>
+      <Field label={allDay() ? "Last day" : "Ends"} error={range().outcome === "ok" ? null : rangeError()}>
         <View class="flex-row gap-2">
           <View class="flex-1 min-w-0">
             <DatePicker
@@ -155,12 +155,12 @@ function ComposerForm() {
             />
           </View>
           <If when={!allDay()}>
-            <TimeField testID="event-end-time-field" placeholder="End" accessibilityLabel="End time" invalid={!range().ok}
+            <TimeField testID="event-end-time-field" placeholder="End" accessibilityLabel="End time" invalid={range().outcome !== "ok"}
               value={composer.end.get()} onChange={(value) => { others(); composer.end.set(value); }} />
           </If>
         </View>
       </Field>
-      <If when={!allDay() && range().ok}>
+      <If when={!allDay() && range().outcome === "ok"}>
         <Text class={TEXT.caption}>{timeNote()}</Text>
       </If>
 
@@ -332,7 +332,7 @@ function ComposerFooter() {
         <Button testID="event-cancel-button" label="Cancel" size={buttonSize()} onPress={() => composer.close()} />
         <If when={composer.guestUpdate()}>
           <Button label="Save without email" size={buttonSize()}
-            disabled={composer.writePending() || composer.loadingSeries() || !composer.dateRange().ok}
+            disabled={composer.writePending() || composer.loadingSeries() || composer.dateRange().outcome !== "ok"}
             onPress={() => composer.submit("none")} />
         </If>
         {/* The one primary action; Ctrl+Enter (eventSave in the keymap) presses it too. */}

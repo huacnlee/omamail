@@ -266,14 +266,14 @@ export function setupSettings(raw: any): Settings {
 }
 
 /** One problem at a time, in the order the form reads. */
-export function validateSettings(raw: any): { ok: true; error: ""; settings: Settings } | { ok: false; error: string } {
+export function validateSettings(raw: any): { outcome: "ok"; error: ""; settings: Settings } | { outcome: "refused"; error: string } {
   const settings = normalizeSettings(raw);
-  if (settings.username === "") return { ok: false, error: "Add the username for this mailbox" };
-  if (settings.imapHost === "") return { ok: false, error: "Add the IMAP server address" };
-  if (!isValidHost(settings.imapHost)) return { ok: false, error: "That is not a valid IMAP server address" };
+  if (settings.username === "") return { outcome: "refused", error: "Add the username for this mailbox" };
+  if (settings.imapHost === "") return { outcome: "refused", error: "Add the IMAP server address" };
+  if (!isValidHost(settings.imapHost)) return { outcome: "refused", error: "That is not a valid IMAP server address" };
   if (settings.smtpHost !== "" && !isValidHost(settings.smtpHost))
-    return { ok: false, error: "That is not a valid SMTP server address" };
-  return { ok: true, error: "", settings };
+    return { outcome: "refused", error: "That is not a valid SMTP server address" };
+  return { outcome: "ok", error: "", settings };
 }
 
 /** A password can end up in an error line, a server's echo of LOGIN or a URL: nothing reaches a label without this. */
@@ -331,9 +331,9 @@ export function refusesSavedPassword(code: unknown): boolean {
 }
 
 /** A typed password, ready to verify, or the sentence that says why not. */
-export function checkedPassword(secret: unknown): { ok: true; value: string } | { ok: false; error: string } {
+export function checkedPassword(secret: unknown): { outcome: "ok"; value: string } | { outcome: "refused"; error: string } {
   const value = String(secret || "").replace(/[\r\n]+$/, "");
-  if (/[\x00-\x1f\x7f]/.test(value)) return { ok: false, error: "The password contains a control character. Enter it again" };
-  if (value === "") return { ok: false, error: "Enter the password for this mailbox" };
-  return { ok: true, value };
+  if (/[\x00-\x1f\x7f]/.test(value)) return { outcome: "refused", error: "The password contains a control character. Enter it again" };
+  if (value === "") return { outcome: "refused", error: "Enter the password for this mailbox" };
+  return { outcome: "ok", value };
 }

@@ -33,7 +33,7 @@ export type NativeResult = { status?: number; body?: string; [field: string]: un
 export type EventFormFields = EventFields & { destinationSourceId?: string };
 
 /** A new or edited event ready to send, with what the write adds to it. */
-type WriteDraft = Extract<EventWriteResult, { ok: true }> & {
+type WriteDraft = Extract<EventWriteResult, { outcome: "ok" }> & {
   sendUpdates?: string;
   destination?: CalendarSource | null;
 };
@@ -454,13 +454,13 @@ export function createCalendarController(options: { cacheName?: string; reminder
     const refusal = Calendar.writeRefusal(source, null);
     if (refusal !== "") { signals.eventCreated.emit(false, refusal); return false; }
     const result = Calendar.createEvent(fields, Date.now());
-    if (!result.ok) { signals.eventCreated.emit(false, result.error); return false; }
+    if (result.outcome !== "ok") { signals.eventCreated.emit(false, result.error); return false; }
     const built: WriteDraft = { ...result };
     if (source!.kind === "google") {
       const refused = googleOptionsRefusal(fields);
       if (refused !== "") { signals.eventCreated.emit(false, refused); return false; }
       const options = Calendar.googleOptions(built.google, fields, source, null);
-      if (!options.ok) { signals.eventCreated.emit(false, options.error); return false; }
+      if (options.outcome !== "ok") { signals.eventCreated.emit(false, options.error); return false; }
       built.google = options.body;
       built.sendUpdates = fields.sendUpdates === "none" ? "none" : "all";
     }
@@ -515,7 +515,7 @@ export function createCalendarController(options: { cacheName?: string; reminder
     const refusal = Calendar.writeRefusal(source, event);
     if (refusal !== "") { signals.eventUpdated.emit(false, refusal); return false; }
     const result = Calendar.updateEvent(fields, event, Date.now());
-    if (!result.ok) { signals.eventUpdated.emit(false, result.error); return false; }
+    if (result.outcome !== "ok") { signals.eventUpdated.emit(false, result.error); return false; }
     const built: WriteDraft = { ...result };
     if (fields.destinationSourceId && fields.destinationSourceId !== sourceId) {
       const destination = findSource(fields.destinationSourceId);
@@ -527,7 +527,7 @@ export function createCalendarController(options: { cacheName?: string; reminder
       const refused = googleOptionsRefusal(fields);
       if (refused !== "") { signals.eventUpdated.emit(false, refused); return false; }
       const options = Calendar.googleOptions(built.google, fields, source, event);
-      if (!options.ok) { signals.eventUpdated.emit(false, options.error); return false; }
+      if (options.outcome !== "ok") { signals.eventUpdated.emit(false, options.error); return false; }
       built.google = options.body;
       built.sendUpdates = fields.sendUpdates === "none" ? "none" : "all";
     }
@@ -808,7 +808,7 @@ export function createCalendarController(options: { cacheName?: string; reminder
     const candidate = { ...(raw || {}), kind: "caldav", enabled: true };
     candidate.id = Sources.sourceId(candidate);
     const checked = Sources.validate(candidate);
-    if (!checked.ok) { signals.calendarSaved.emit(false, checked.error); return; }
+    if (checked.outcome !== "ok") { signals.calendarSaved.emit(false, checked.error); return; }
     if (String(secret || "") === "") { signals.calendarSaved.emit(false, "Add the calendar password"); return; }
     sourceBeingSaved = checked.source;
     sourceSecret = String(secret);

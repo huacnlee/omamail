@@ -635,20 +635,20 @@ export function icsDate(ms: number): string {
 
 export function recurrenceRule(raw?: RecurrenceChoice | null): RecurrenceRuleResult {
   var value: RecurrenceChoice = raw || {}
-  if (value.enabled !== true) return { ok: true, rule: "" }
+  if (value.enabled !== true) return { outcome: "ok", rule: "" }
   var frequency = String(value.frequency || "").toUpperCase()
   if (["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].indexOf(frequency) < 0)
-    return { ok: false, error: "Choose how often the event repeats" }
+    return { outcome: "refused", error: "Choose how often the event repeats" }
   var interval = Math.floor(Number(value.interval))
   if (!isFinite(interval) || interval < 1)
-    return { ok: false, error: "Repeat interval must be at least 1" }
+    return { outcome: "refused", error: "Repeat interval must be at least 1" }
   var countText = String(value.count === undefined ? "" : value.count).trim()
   var count = countText === "" ? 0 : Math.floor(Number(countText))
   if (countText !== "" && (!isFinite(count) || count < 1))
-    return { ok: false, error: "Occurrence count must be at least 1" }
+    return { outcome: "refused", error: "Occurrence count must be at least 1" }
   var rule = "FREQ=" + frequency + ";INTERVAL=" + interval
   if (count > 0) rule += ";COUNT=" + count
-  return { ok: true, rule: rule }
+  return { outcome: "ok", rule: rule }
 }
 
 export function recurrenceIntervalUnit(frequency: string, interval: number | string): string {
@@ -668,11 +668,11 @@ export function editorDateTime(dateText: string, timeText: string): Date | null 
 export function editorDateRange(firstDate: string, firstTime: string, lastDate: string, lastTime: string, allDay: boolean): EditorDateRange {
   var start = editorDateTime(String(firstDate), allDay ? "00:00" : String(firstTime))
   var end = editorDateTime(String(lastDate), allDay ? "00:00" : String(lastTime))
-  if (!start || !end) return {ok:false,error:allDay ? "Enter valid dates (YYYY-MM-DD)" : "Enter valid dates (YYYY-MM-DD) and times (HH:mm)"}
+  if (!start || !end) return {outcome: "refused",error:allDay ? "Enter valid dates (YYYY-MM-DD)" : "Enter valid dates (YYYY-MM-DD) and times (HH:mm)"}
   if (allDay) end.setDate(end.getDate() + 1)
-  if (end.getTime() <= start.getTime()) return {ok:false,error:allDay
+  if (end.getTime() <= start.getTime()) return {outcome: "refused",error:allDay
     ? "Last day must be on or after the first day" : "End date and time must be after the start"}
-  return {ok:true,error:"",startMs:start.getTime(),endMs:end.getTime()}
+  return {outcome: "ok",error:"",startMs:start.getTime(),endMs:end.getTime()}
 }
 
 function checkedEventFields(fields: EventFields | null | undefined): CheckedEventFields {
@@ -682,7 +682,7 @@ function checkedEventFields(fields: EventFields | null | undefined): CheckedEven
 }
 
 // Why the fields cannot be written, "" when they can. A text rather than an
-// ok/error union: nshs can misread `ok` (longbridge/nshs#17).
+// result to take apart: no caller needs more than the words.
 function eventFieldsError(checked: CheckedEventFields): string {
   if (checked.title === "") return "Add an event title"
   if (!isFinite(checked.start) || !isFinite(checked.end)) return "Add valid start and end times"
@@ -755,9 +755,9 @@ export function googleEventPatch(fields: CheckedEventFields, allDay: boolean, ex
 export function googleOptions(body: GoogleEventBody, fields: EventFields, source?: Partial<CalendarSource> | null, existing?: Partial<CalendarEvent> | null): GoogleOptionsResult {
   var next: GoogleEventBody = JSON.parse(JSON.stringify(body))
   if (existing && fields.changeRecurrence === true) {
-    if (existing.recurringEventId) return { ok: false, error: "Open the entire series to change repetition" }
+    if (existing.recurringEventId) return { outcome: "refused", error: "Open the entire series to change repetition" }
     var recurrence = recurrenceRule(fields.recurrence)
-    if (!recurrence.ok) return recurrence
+    if (recurrence.outcome !== "ok") return recurrence
     var lines = (existing.recurrenceLines || []).filter(function(line) { return String(line).indexOf("RRULE:") !== 0 })
     if (recurrence.rule !== "") lines.unshift("RRULE:" + recurrence.rule)
     next.recurrence = lines
@@ -770,7 +770,7 @@ export function googleOptions(body: GoogleEventBody, fields: EventFields, source
   if (fields.guestEmails !== undefined) {
     var emails = String(fields.guestEmails).split(/[,;\n]/).map(function(email) { return email.trim() }).filter(function(email) { return email !== "" })
     if (emails.length > 200 || emails.some(function(email) { return !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(email) }))
-      return { ok: false, error: "Enter valid guest email addresses separated by commas" }
+      return { outcome: "refused", error: "Enter valid guest email addresses separated by commas" }
     var seen: { [email: string]: boolean } = {}, previous = existing && Array.isArray(existing.attendees) ? existing.attendees : []
     next.attendees = []
     for (var i = 0; i < emails.length; i++) {
@@ -788,22 +788,22 @@ export function googleOptions(body: GoogleEventBody, fields: EventFields, source
   else if (fields.reminderMode === "custom") {
     var minutes = Number(fields.reminderMinutes)
     if (!isFinite(minutes) || minutes < 0 || minutes > 40320 || Math.floor(minutes) !== minutes)
-      return { ok: false, error: "Reminder minutes must be a whole number from 0 to 40320" }
+      return { outcome: "refused", error: "Reminder minutes must be a whole number from 0 to 40320" }
     next.reminders = { useDefault: false, overrides: [{ method: "popup", minutes: minutes }] }
   }
   if (fields.createMeet === true) {
     if (!source || source.canCreateMeet !== true)
-      return { ok: false, error: "This calendar cannot create Google Meet meetings" }
+      return { outcome: "refused", error: "This calendar cannot create Google Meet meetings" }
     if (!(existing && existing.conferenceData)) {
       next.conferenceData = { createRequest: {
         requestId: String(fields.conferenceRequestId || ""),
         conferenceSolutionKey: { type: "hangoutsMeet" }
       } }
       if (next.conferenceData.createRequest.requestId === "")
-        return { ok: false, error: "The meeting request has no identity" }
+        return { outcome: "refused", error: "The meeting request has no identity" }
     }
   }
-  return { ok: true, body: next }
+  return { outcome: "ok", body: next }
 }
 
 export function transferRefusal(source: Partial<CalendarSource> | null | undefined, destination: Partial<CalendarSource> | null | undefined, event: Partial<CalendarEvent> | null | undefined, allowSeriesChoice?: boolean): string {
@@ -922,12 +922,12 @@ export function repeatChoice(event: Partial<CalendarEvent> | null | undefined): 
 export function createEvent(fields: EventFields, nowMs: number): EventWriteResult {
   var checked = checkedEventFields(fields)
   var problem = eventFieldsError(checked)
-  if (problem !== "") return { ok: false, error: problem }
+  if (problem !== "") return { outcome: "refused", error: problem }
   var recurrence = recurrenceRule((fields || {}).recurrence)
-  if (!recurrence.ok) return recurrence
+  if (recurrence.outcome !== "ok") return recurrence
   var uid = "omamail-" + Math.floor(Number(nowMs) || Date.now())
   var result = {
-    ok: true as const, uid: uid,
+    outcome: "ok" as const, uid: uid,
     ics: veventLines(uid, 0, Number(nowMs) || Date.now(), checked, recurrence.rule, fields.allDay === true).join("\r\n"),
     google: googleEventBody(checked, fields.allDay === true),
     graph: graphEventBody(checked, fields.allDay === true),
@@ -1014,10 +1014,10 @@ export function writeRefusal(source: Partial<CalendarSource> | null | undefined,
 export function updateEvent(fields: EventFields, existing: Partial<CalendarEvent> | null | undefined, nowMs: number): EventWriteResult {
   var event = existing || {}
   var uid = String(event.uid || "")
-  if (uid === "") return { ok: false, error: "The event has no identity to update" }
+  if (uid === "") return { outcome: "refused", error: "The event has no identity to update" }
   var checked = checkedEventFields(fields)
   var problem = eventFieldsError(checked)
-  if (problem !== "") return { ok: false, error: problem }
+  if (problem !== "") return { outcome: "refused", error: problem }
   var sequence = Math.max(0, Math.floor(Number(event.sequence) || 0)) + 1
   var allDay = fields.allDay === undefined ? !!(event.start && event.start.allDay) : fields.allDay === true
   var stampMs = Number(nowMs) || Date.now()
@@ -1029,9 +1029,9 @@ export function updateEvent(fields: EventFields, existing: Partial<CalendarEvent
   var rewritten = original === "" ? "" : Ics.rewriteEvent(original, uid,
     editableEventLines(sequence, stampMs, checked, allDay, keepTimes), replaced)
   if (keepTimes && !rewritten)
-    return { ok: false, error: "Could not identify a single event to update" }
+    return { outcome: "refused", error: "Could not identify a single event to update" }
   return {
-    ok: true, uid: uid,
+    outcome: "ok", uid: uid,
     ics: rewritten !== "" ? rewritten
       : veventLines(uid, sequence, stampMs, checked, "", allDay).join("\r\n"),
     google: googleEventPatch(checked, allDay, !!(event.start && event.start.allDay)),

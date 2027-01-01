@@ -275,9 +275,9 @@ export async function imapVerify(settings: Imap.Settings, credential: string, oa
 
 export async function imapSignIn(accountId: string, settings: Imap.Settings, password: string): Promise<string> {
   const checked = Imap.checkedPassword(password);
-  if (!checked.ok) return checked.error;
+  if (checked.outcome !== "ok") return checked.error;
   const valid = Imap.validateSettings(settings);
-  if (!valid.ok) return valid.error;
+  if (valid.outcome !== "ok") return valid.error;
   const error = await imapVerify(valid.settings, valid.settings.username + ":" + checked.value, false);
   if (error) return error;
   if (!(await storeCredential("imap-password", accountId, checked.value)))
@@ -333,7 +333,7 @@ function outlookForm(tenant: string): Form {
       .catch(() => ({ status: 0, body: "" }));
 }
 
-type Granted = Extract<Microsoft.TokenResult, { ok: true }>;
+type Granted = Extract<Microsoft.TokenResult, { outcome: "ok" }>;
 
 /** One device code: shown, opened on Microsoft's page, polled until answered, expired or cancelled. */
 async function deviceFlow(
@@ -346,7 +346,7 @@ async function deviceFlow(
   const device = await form("device", Microsoft.deviceAuthorizationBody(clientId, scopes));
   if (abort.stopped) return { token: null, error: "" };
   const started = Microsoft.parseDeviceResponse(device.status, device.body);
-  if (!started.ok) return { token: null, error: started.error };
+  if (started.outcome !== "ok") return { token: null, error: started.error };
   onCode({ userCode: started.userCode, verificationUri: started.verificationUri });
   void openExternal(started.verificationUri);
   const expires = Date.now() + started.expiresIn * 1000;
@@ -358,12 +358,12 @@ async function deviceFlow(
     const answer = await form("token", Microsoft.deviceTokenBody(clientId, started.deviceCode));
     if (abort.stopped) return { token: null, error: "" };
     const result = Microsoft.parseTokenResponse(answer.status, answer.body, "");
-    if (result.pending) {
+    if (result.outcome === "pending") {
       if (result.slowDown) interval += 5000;
       continue;
     }
     onCode(null);
-    if (!result.ok) return { token: null, error: result.error };
+    if (result.outcome !== "ok") return { token: null, error: result.error };
     return { token: result, error: "" };
   }
 }

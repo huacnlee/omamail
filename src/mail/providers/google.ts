@@ -134,10 +134,10 @@ export function builtin(shipped: unknown): Client {
   return { clientId, clientSecret: trimmed(rawSecret), projectId: "" };
 }
 
-type Parsed = { ok: true; error: ""; client: Client } | { ok: false; error: string; client: Client };
+type Parsed = { outcome: "ok"; error: ""; client: Client } | { outcome: "refused"; error: string; client: Client };
 
 function fromObject(raw: any): Parsed {
-  if (!raw || typeof raw !== "object") return { ok: false, error: "Not a credentials file", client: emptyClient() };
+  if (!raw || typeof raw !== "object") return { outcome: "refused", error: "Not a credentials file", client: emptyClient() };
   let kind = "";
   let body = raw;
   if (raw.installed && typeof raw.installed === "object") {
@@ -150,16 +150,16 @@ function fromObject(raw: any): Parsed {
   const clientId = trimmed(body.client_id || body.clientId);
   const clientSecret = trimmed(body.client_secret || body.clientSecret);
   const projectId = trimmed(body.project_id || body.projectId);
-  if (!clientId) return { ok: false, error: "That file has no client ID in it", client: emptyClient() };
+  if (!clientId) return { outcome: "refused", error: "That file has no client ID in it", client: emptyClient() };
   if (!isValidClientId(clientId))
-    return { ok: false, error: "That client ID is not a Google OAuth client ID", client: emptyClient() };
+    return { outcome: "refused", error: "That client ID is not a Google OAuth client ID", client: emptyClient() };
   if (kind === "web")
     return {
-      ok: false,
+      outcome: "refused",
       error: "That is a Web application client. Create a Desktop app client instead",
       client: emptyClient(),
     };
-  return { ok: true, error: "", client: { clientId, clientSecret, projectId } };
+  return { outcome: "ok", error: "", client: { clientId, clientSecret, projectId } };
 }
 
 function parseJson(text: unknown): any {
@@ -173,10 +173,10 @@ function parseJson(text: unknown): any {
 /** What was pasted: the console's JSON, or a client id and an optional secret. */
 export function parse(text: unknown): Parsed {
   const raw = String(text || "").trim();
-  if (!raw) return { ok: false, error: "Paste the client ID, or the JSON file from Google Cloud", client: emptyClient() };
+  if (!raw) return { outcome: "refused", error: "Paste the client ID, or the JSON file from Google Cloud", client: emptyClient() };
   if (raw.charAt(0) === "{") {
     const json = parseJson(raw);
-    if (!json) return { ok: false, error: "That is not valid JSON", client: emptyClient() };
+    if (!json) return { outcome: "refused", error: "That is not valid JSON", client: emptyClient() };
     return fromObject(json);
   }
   let clientId = "";
@@ -188,8 +188,8 @@ export function parse(text: unknown): Parsed {
     else if (value.indexOf("GOCSPX-") === 0 || (clientId && !clientSecret)) clientSecret = value;
   }
   if (!clientId)
-    return { ok: false, error: "No client ID found. It ends in .apps.googleusercontent.com", client: emptyClient() };
-  return { ok: true, error: "", client: { clientId, clientSecret, projectId: "" } };
+    return { outcome: "refused", error: "No client ID found. It ends in .apps.googleusercontent.com", client: emptyClient() };
+  return { outcome: "ok", error: "", client: { clientId, clientSecret, projectId: "" } };
 }
 
 interface StoreEntry extends Client {
@@ -206,7 +206,7 @@ function loadStore(text: unknown): StoreEntry[] {
     for (const entry of json.accounts) {
       if (!entry || typeof entry !== "object") continue;
       const result = fromObject(entry);
-      if (!result.ok) continue;
+      if (result.outcome !== "ok") continue;
       const id = trimmed(entry.id);
       if (out.some((known) => known.id.toLowerCase() === id.toLowerCase())) continue;
       out.push({ id, ...result.client });
@@ -214,7 +214,7 @@ function loadStore(text: unknown): StoreEntry[] {
     return out;
   }
   const single = fromObject(json);
-  if (single.ok) out.push({ id: "", ...single.client });
+  if (single.outcome === "ok") out.push({ id: "", ...single.client });
   return out;
 }
 

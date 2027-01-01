@@ -86,7 +86,7 @@ export function createComposer(controller: CalendarController) {
 
   function noteDuration() {
     const range = untracked(dateRange);
-    durationMs = !untracked(allDay) && range.ok ? range.endMs - range.startMs : 0;
+    durationMs = !untracked(allDay) && range.outcome === "ok" ? range.endMs - range.startMs : 0;
   }
 
   const chosenSource = computed<CalendarSource | null>(() => {
@@ -112,7 +112,7 @@ export function createComposer(controller: CalendarController) {
       const last = new Date(event.end?.ms ?? event.start.ms + 3600000);
       if (date() === localDate(first) && start() === localTime(first)
           && endDate() === localDate(last) && end() === localTime(last) && last > first) {
-        return { ok: true, error: "", startMs: first.getTime(), endMs: last.getTime() };
+        return { outcome: "ok", error: "", startMs: first.getTime(), endMs: last.getTime() };
       }
     }
     return Calendar.editorDateRange(date(), start(), endDate(), end(), allDay());
@@ -153,7 +153,7 @@ export function createComposer(controller: CalendarController) {
   const saveLabel = computed(() => editing()
     ? (busy() ? "Saving" : guestUpdate() ? "Send update" : "Save changes")
     : (busy() ? "Creating" : "Create event"));
-  const canSave = computed(() => !busy() && !loadingSeries() && dateRange().ok);
+  const canSave = computed(() => !busy() && !loadingSeries() && dateRange().outcome === "ok");
 
   function preferredIn(accountId: string): string {
     const groups = untracked(controller.writableSourceGroups);
@@ -455,7 +455,7 @@ export function createComposer(controller: CalendarController) {
   function submit(sendUpdates: string) {
     if (untracked(busy) || untracked(loadingSeries) || untracked(transferring) || untracked(transferNeedsRefresh)) return;
     const range = untracked(dateRange);
-    if (!range.ok) return;
+    if (range.outcome !== "ok") return;
     const event = untracked(editingEvent);
     const source = untracked(chosenSource);
     const fields = {

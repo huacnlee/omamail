@@ -79,7 +79,7 @@ export function GmailSetup(props: { context: SetupContext }) {
     saveName();
     const secret = clientSecretText().trim();
     const parsed = Google.parse(clientIdText().trim() + (secret === "" ? "" : "\n" + secret));
-    if (!parsed.ok) {
+    if (parsed.outcome !== "ok") {
       error.set(parsed.error);
       return;
     }

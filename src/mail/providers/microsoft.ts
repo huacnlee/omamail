@@ -144,7 +144,7 @@ export function errorMessage(payload: any, fallback: string): string {
 }
 
 export interface DeviceStart {
-  ok: true;
+  outcome: "ok";
   deviceCode: string;
   userCode: string;
   verificationUri: string;
@@ -152,7 +152,7 @@ export interface DeviceStart {
   interval: number;
 }
 
-export function parseDeviceResponse(status: number, text: unknown): DeviceStart | { ok: false; error: string } {
+export function parseDeviceResponse(status: number, text: unknown): DeviceStart | { outcome: "refused"; error: string } {
   const payload = parseJson(text);
   if (
     status < 200 ||
@@ -162,10 +162,10 @@ export function parseDeviceResponse(status: number, text: unknown): DeviceStart 
     !payload.user_code ||
     !verificationUri(payload.verification_uri)
   ) {
-    return { ok: false, error: errorMessage(payload, "Could not start Microsoft sign-in. Please try again") };
+    return { outcome: "refused", error: errorMessage(payload, "Could not start Microsoft sign-in. Please try again") };
   }
   return {
-    ok: true,
+    outcome: "ok",
     deviceCode: String(payload.device_code),
     userCode: String(payload.user_code),
     verificationUri: verificationUri(payload.verification_uri),
@@ -185,28 +185,26 @@ export function consentRequired(payload: any): boolean {
 }
 
 export type TokenResult =
-  | { ok: true; pending: false; accessToken: string; refreshToken: string; expiresIn: number; scope: string; idToken: string }
-  | { ok: false; pending: true; slowDown: boolean; error: "" }
-  | { ok: false; pending: false; invalidGrant: boolean; consentRequired: boolean; error: string };
+  | { outcome: "ok"; accessToken: string; refreshToken: string; expiresIn: number; scope: string; idToken: string }
+  | { outcome: "pending"; slowDown: boolean; error: "" }
+  | { outcome: "refused"; invalidGrant: boolean; consentRequired: boolean; error: string };
 
 export function parseTokenResponse(status: number, text: unknown, previousRefreshToken = ""): TokenResult {
   const payload = parseJson(text);
   const code = payload ? String(payload.error || "") : "";
   if (code === "authorization_pending" || code === "slow_down") {
-    return { ok: false, pending: true, slowDown: code === "slow_down", error: "" };
+    return { outcome: "pending", slowDown: code === "slow_down", error: "" };
   }
   if (status < 200 || status >= 300 || !payload || !payload.access_token) {
     return {
-      ok: false,
-      pending: false,
+      outcome: "refused",
       invalidGrant: code === "invalid_grant",
       consentRequired: consentRequired(payload),
       error: errorMessage(payload, "Could not complete Microsoft sign-in. Please try again"),
     };
   }
   return {
-    ok: true,
-    pending: false,
+    outcome: "ok",
     accessToken: String(payload.access_token),
     refreshToken: String(payload.refresh_token || previousRefreshToken || ""),
     expiresIn: Math.max(60, Number(payload.expires_in) || 3600),

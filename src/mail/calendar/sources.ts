@@ -140,28 +140,28 @@ export function validate(raw?: unknown): SourceVerdict {
   var source = makeSource(raw)
   if (source.kind === "google") {
     return source.accountId !== ""
-      ? { ok: true, source: source }
-      : { ok: false, error: "Choose a signed-in Google account" }
+      ? { outcome: "ok", source: source }
+      : { outcome: "refused", error: "Choose a signed-in Google account" }
   }
   if (source.kind === "icloud") {
-    if (source.accountId === "") return { ok: false, error: "Choose a signed-in iCloud account" }
-    if (source.name === "") return { ok: false, error: "That iCloud calendar has no name" }
-    if (!/^https:\/\//i.test(source.url)) return { ok: false, error: "That iCloud calendar has no address" }
-    return { ok: true, source: source }
+    if (source.accountId === "") return { outcome: "refused", error: "Choose a signed-in iCloud account" }
+    if (source.name === "") return { outcome: "refused", error: "That iCloud calendar has no name" }
+    if (!/^https:\/\//i.test(source.url)) return { outcome: "refused", error: "That iCloud calendar has no address" }
+    return { outcome: "ok", source: source }
   }
   if (source.kind === "imap") {
-    if (source.accountId === "") return { ok: false, error: "Choose the mailbox this calendar belongs to" }
-    if (source.name === "") return { ok: false, error: "That calendar has no name" }
-    if (!/^https:\/\//i.test(source.url)) return { ok: false, error: "That calendar has no address" }
-    return { ok: true, source: source }
+    if (source.accountId === "") return { outcome: "refused", error: "Choose the mailbox this calendar belongs to" }
+    if (source.name === "") return { outcome: "refused", error: "That calendar has no name" }
+    if (!/^https:\/\//i.test(source.url)) return { outcome: "refused", error: "That calendar has no address" }
+    return { outcome: "ok", source: source }
   }
   if (source.kind === "hey")
-    return { ok: false, error: "The HEY CLI does not expose calendar events" }
-  if (source.name === "") return { ok: false, error: "Add a calendar name" }
+    return { outcome: "refused", error: "The HEY CLI does not expose calendar events" }
+  if (source.name === "") return { outcome: "refused", error: "Add a calendar name" }
   if (!/^https:\/\//i.test(source.url))
-    return { ok: false, error: "Use an HTTPS CalDAV calendar address" }
-  if (source.username === "") return { ok: false, error: "Add the CalDAV username" }
-  return { ok: true, source: source }
+    return { outcome: "refused", error: "Use an HTTPS CalDAV calendar address" }
+  if (source.username === "") return { outcome: "refused", error: "Add the CalDAV username" }
+  return { outcome: "ok", source: source }
 }
 
 export function serialize(list?: SourceList | null): string {
