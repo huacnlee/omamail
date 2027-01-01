@@ -47,12 +47,12 @@ function normalizeKind(kind: unknown): NavKind {
 /** `{ kind }` plus what that kind carries, copied; `kind` is written last so a
  * field of that name cannot smuggle an unknown kind past the check. */
 export function entry(kind: unknown, fields?: unknown): NavEntry {
-  const made: Record<string, unknown> = {};
+  const made: NavEntry = { kind: DEFAULT_KIND };
   if (isObject(fields)) {
     for (const key of Object.keys(fields)) made[key] = fields[key];
   }
   made.kind = normalizeKind(kind);
-  return made as NavEntry;
+  return made;
 }
 
 /** A fresh array of fresh entries; anything else is the list on its own. */
@@ -70,8 +70,8 @@ export function depth(stack: unknown): number {
 
 export function top(stack: unknown): NavEntry {
   const source = Array.isArray(stack) ? stack : [];
-  const last = source.length > 0 ? source[source.length - 1] : null;
-  return isObject(last) ? (last as NavEntry) : entry(DEFAULT_KIND);
+  const last: unknown = source.length > 0 ? source[source.length - 1] : null;
+  return isObject(last) ? (last as unknown as NavEntry) : entry(DEFAULT_KIND);
 }
 
 /** Reader over reader, and an overlay over itself, replace rather than

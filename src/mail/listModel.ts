@@ -106,7 +106,7 @@ export function actionTargets(row: Summary | null | undefined, action: string): 
 
 // ------------------------------------------------------------ lookups
 
-export function indexById(list: readonly { id: string }[] | null | undefined, id: string): number {
+export function indexById<T extends { id: string }>(list: readonly T[] | null | undefined, id: string): number {
   const source = Array.isArray(list) ? list : [];
   for (let i = 0; i < source.length; i++) if (source[i] && source[i].id === id) return i;
   return -1;
@@ -587,7 +587,8 @@ export function snapshotChecked(snapshot: { checkedAt?: unknown } | null | undef
 export function newestDate(summaries: readonly Summary[]): number {
   let newest = 0;
   for (const summary of Array.isArray(summaries) ? summaries : []) {
-    const time = summary?.date instanceof Date ? summary.date.getTime() : NaN;
+    const date = summary?.date;
+    const time = date instanceof Date ? date.getTime() : NaN;
     if (isFinite(time) && time > newest) newest = time;
   }
   return newest;

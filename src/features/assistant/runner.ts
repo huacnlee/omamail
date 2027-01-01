@@ -390,7 +390,7 @@ export class AgentRunner {
     }
     const revision = this.selectionRevision();
     const options = startOptions(payload, selected.agent, selected.model, this.apiVersion());
-    if (options.error !== undefined) {
+    if (options.params === undefined) {
       this.lastError.set(options.error);
       return false;
     }

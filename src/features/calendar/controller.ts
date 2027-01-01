@@ -262,7 +262,7 @@ export function createCalendarController(options: { cacheName?: string; reminder
   const contextSources = computed<SourceList>(() => unified()
     ? availableSources()
     : Sources.forAccount(availableSources(), accountId(),
-      (Invitations.destination(calendarSettings.value(), accountId()) || {}).id));
+      Invitations.destination(calendarSettings.value(), accountId())?.id));
   const calendarScope = computed(() => unified() && accountId() !== "" ? "__unified__" : accountId());
   const sourceGroups = computed(() => Sources.groupByAccount(contextSources(), summaries()));
   const writableSourceGroups = computed(() => Sources.writableGroups(sourceGroups()));

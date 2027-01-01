@@ -72,7 +72,7 @@ function list<T>(value: readonly T[] | null | undefined): readonly T[] {
   return Array.isArray(value) ? value : [];
 }
 
-export function indexById(items: readonly ({ id?: unknown } | null | undefined)[] | null | undefined, id: string): number {
+export function indexById<T extends { id?: unknown }>(items: readonly (T | null | undefined)[] | null | undefined, id: string): number {
   const all = list(items);
   for (let i = 0; i < all.length; i++) if (all[i] && str(all[i]!.id) === id) return i;
   return -1;

@@ -49,13 +49,13 @@ export function usePreviewBackend(answer: PreviewAnswer): void {
 let pumping = false;
 
 /** Calls `method` and resolves with its `result`; rejects with BackendError. */
-export async function call<T = any>(method: string, params: object = {}): Promise<T> {
+export async function call<T = any>(method: string, params?: object): Promise<T> {
   if (stopping && method !== "system.quit") {
     throw new BackendError({ code: -32010, message: "Backend is shutting down" });
   }
   if (preview) {
     try {
-      return (await preview(method, params)) as T;
+      return (await preview(method, params ?? {})) as T;
     } catch (error) {
       throw failed(
         method,
@@ -66,7 +66,7 @@ export async function call<T = any>(method: string, params: object = {}): Promis
   startEvents();
   let reply: any;
   try {
-    reply = await Backend.request(method, params as any);
+    reply = await Backend.request(method, (params ?? {}) as any);
   } catch {
     throw failed(method, new BackendError({ code: -32010, message: "Backend unavailable" }));
   }

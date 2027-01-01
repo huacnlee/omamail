@@ -923,7 +923,7 @@ const receivedAs = computed(() => {
   const own = String(account?.email ?? "");
   const read = summaryOf();
   if (!read) return { email: own, name: "" };
-  const addressed = [...((read.to as unknown[]) ?? []), ...((read.cc as unknown[]) ?? [])];
+  const addressed: unknown[] = [...(read.to ?? []), ...(read.cc ?? [])];
   const alias: any = preferredSendAs(composeHost().aliasesFor(accountId), addressed);
   const email = alias ? String(alias.email || "") : "";
   return { email: email !== "" ? email : own, name: alias ? String(alias.displayName || "") : "" };
@@ -1350,7 +1350,7 @@ const canOpenOnWeb = computed(() => {
 
 let started = false;
 /** Set by `previewMessage`: the selection no longer drives the reader. */
-let pinned = false;
+let pinned: boolean = false;
 
 /** Follows the open message while the reader is mounted. Settings, compose and
  * Calendar replace the mail panes, so the reader unmounts and its effects end

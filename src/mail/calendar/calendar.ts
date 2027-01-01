@@ -7,7 +7,7 @@ import type {
   CalendarEvent, CalendarEventSource, CalendarGroup, CalendarMoment, CalendarPerson,
   CalendarSource, CalendarWallTime, CheckedEventFields, DayBounds, DayLane, DeleteChoice,
   DeleteRequest, EditorDateRange, EventFields, EventWriteResult, GestureRange,
-  GoogleErrorPayload, GoogleErrorReason, GoogleEventBody, GoogleEventItem, GoogleOptionsResult,
+  GoogleErrorPayload, GoogleErrorReason, GoogleEventBody, GoogleEventItem, GoogleEventTime, GoogleOptionsResult,
   GraphEmailAddress, GraphEventBody, GraphEventItem, GraphWirePerson, GraphWireTime,
   JsonObject, RecurrenceChoice, RecurrenceParts, RecurrenceRuleResult, SpanLayout,
   SpanSegment, TimedLayoutRow, UrlAuthority, ValidatedEventFields,
@@ -721,19 +721,15 @@ export function editableEventLines(sequence: number, stampMs: number, fields: Ch
 }
 
 export function googleEventBody(fields: CheckedEventFields, allDay: boolean): GoogleEventBody {
-  var body = {
-    summary: fields.title, description: fields.description, location: fields.location
-  } as GoogleEventBody
   // Google keeps the same distinction: an all-day event is start.date to the
   // exclusive end date, a timed one is dateTime.
-  if (allDay === true) {
-    body.start = { date: isoDate(new Date(fields.start)) }
-    body.end = { date: isoDate(new Date(fields.end)) }
-  } else {
-    body.start = { dateTime: new Date(fields.start).toISOString() }
-    body.end = { dateTime: new Date(fields.end).toISOString() }
+  var at = function(ms: number): GoogleEventTime {
+    return allDay === true ? { date: isoDate(new Date(ms)) } : { dateTime: new Date(ms).toISOString() }
   }
-  return body
+  return {
+    summary: fields.title, description: fields.description, location: fields.location,
+    start: at(fields.start), end: at(fields.end)
+  }
 }
 
 export function googleEventPatch(fields: CheckedEventFields, allDay: boolean, existingAllDay?: boolean): GoogleEventBody {
@@ -1438,8 +1434,8 @@ export function eventsOnDay(events: CalendarEvent[] | null | undefined, day: Day
   var values = Array.isArray(events) ? events : []
   var out: CalendarEvent[] = []
   for (var i = 0; i < values.length; i++) {
-    var event = values[i] || {}
-    if (!event.start) continue
+    var event = values[i]
+    if (!event || !event.start) continue
     var end = event.end ? event.end.ms : event.start.ms + 1
     if (event.start.ms < day.endMs && end > day.startMs) out.push(event)
   }
@@ -1486,8 +1482,8 @@ export function weekOpeningHour(events: CalendarEvent[] | null | undefined, days
   var rangeStart = Number(week[0].startMs)
   var rangeEnd = Number(week[week.length - 1].endMs)
   for (var i = 0; i < values.length; i++) {
-    var event = values[i] || {}
-    if (!event.start || displayInAllDayLane(event)) continue
+    var event = values[i]
+    if (!event || !event.start || displayInAllDayLane(event)) continue
     var startMs = Number(event.start.ms)
     var endMs = event.end ? Number(event.end.ms) : startMs + 1800000
     if (startMs >= rangeEnd || endMs <= rangeStart) continue

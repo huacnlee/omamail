@@ -206,7 +206,7 @@ export function draftRequest(provider: string, payload: Record<string, any>, rep
 }
 
 /** The parameters a provider's part read takes. */
-export function attachmentRequest(provider: string, messageId: string, attachmentId: string) {
+export function attachmentRequest(provider: string, messageId: string, attachmentId: string): { method: string; params: Record<string, string> } | null {
   const client = clientFor(provider);
   if (client === "hey") return null;
   if (client === "jmap") return { method: "jmap.attachment", params: { attachmentId: str(attachmentId) } };
@@ -273,7 +273,8 @@ export const defaultHost: ComposeHost = {
       };
     }));
     const result = await call<{ identities?: SendIdentity[] }>("account.identities", { mailboxes });
-    return Array.isArray(result?.identities) ? result.identities : [];
+    const identities = result?.identities;
+    return Array.isArray(identities) ? identities : [];
   },
   saveDraft(accountId, payload, replyMessageId) {
     const { method, params } = draftRequest(this.providerFor(accountId), payload, replyMessageId);

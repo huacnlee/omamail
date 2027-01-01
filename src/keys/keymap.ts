@@ -364,7 +364,7 @@ export function hintsFor(context: string, unavailable?: readonly string[], hasSe
   actions?: Record<string, string> | null): Hint[] {
   const out: Hint[] = [];
   const missing = Array.isArray(unavailable) ? unavailable : [];
-  const asked = actions && typeof actions === "object" ? actions : {};
+  const asked: Record<string, string> = actions && typeof actions === "object" ? actions : {};
   for (const row of bindingsFor(context)) {
     if (row.hintNeedsSelection && hasSelection !== true) continue;
     if (missing.includes(row.hintUnavailableId ?? row.id)) continue;

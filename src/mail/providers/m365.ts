@@ -117,7 +117,7 @@ export interface Begin {
 
 /** signInBegin's answer, checked: a bounded request id, a plausible code and a Microsoft page; null otherwise. */
 export function beginResult(result: unknown): Begin | null {
-  const value = isObject(result) ? result : {};
+  const value: Record<string, any> = isObject(result) ? result : {};
   const requestId = trimmed(value.requestId);
   const code = trimmed(value.userCode);
   const link = Microsoft.verificationUri(value.verificationUri);
@@ -149,7 +149,7 @@ export function browserBeginResult(result: unknown): Begin | null {
 export type PollState = "pending" | "signedIn" | "declined" | "expired" | "failed";
 
 export function pollResult(result: unknown): { state: PollState; code: string; who: string } {
-  const value = isObject(result) ? result : {};
+  const value: Record<string, any> = isObject(result) ? result : {};
   const state = value.state;
   if (state === "pending" || state === "signedIn") return { state, code: "", who: "" };
   if (state === "declined" || state === "expired") return { state, code: "m365_" + state, who: "" };
@@ -171,7 +171,7 @@ export function isLostAnswer(error: unknown): boolean {
 /** Whether a poll that is no longer wanted may still have saved a grant, which must then be signed out. */
 export function pollMayHaveSaved(result: unknown, failure: unknown): boolean {
   if (failure) return isLostAnswer(failure);
-  const value = isObject(result) ? result : {};
+  const value: Record<string, any> = isObject(result) ? result : {};
   return value.state === "signedIn" || (value.state === "pending" && value.warning === "m365_exchange_running");
 }
 
