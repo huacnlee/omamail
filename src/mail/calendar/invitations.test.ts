@@ -11,7 +11,7 @@ test("test_calendar_invitations.js", () => {
   const invite = {uid:"test",organizer:{email:"host@example.org"},sequence:2,
     start:{ms:Date.UTC(2026,9,27,10),resolved:true},end:{ms:Date.UTC(2026,9,27,11),resolved:true},
     source:{dtstart:"DTSTART:20261027T100000Z"},recurrenceRule:"FREQ=WEEKLY;COUNT=4",
-    excludedMs:[Date.UTC(2026,10,3,10)],summary:"Weekly <planning>",meetLink:"https://meet.example.org/join"} as CalendarEvent
+    excludedMs:[Date.UTC(2026,10,3,10)],summary:"Weekly <planning>",meetLink:"https://meet.example.org/join"} as unknown as CalendarEvent
   const p = invitations.params(source,"imap:me@example.org",invite,"accepted")!
   assert.equal(p.event!.start.timeZone,"UTC")
   assert.equal(p.event!.recurrence![1],"EXDATE:20261103T100000Z")
@@ -45,7 +45,7 @@ test("test_calendar_invitations.js", () => {
     source:{dtstart:"DTSTART;VALUE=DATE:20261027",dtend:"DTEND;VALUE=DATE:20261028"}}
   assert.equal(invitations.params(source,"mailbox",day,"tentative")!.event!.start.date,"2026-10-27")
   assert.equal(invitations.params(source,"mailbox",day,"tentative")!.event!.end.date,"2026-10-28")
-  const cancel = invitations.params(source,"mailbox",{uid:"test",organizer:invite.organizer} as CalendarEvent,"cancelled")!
+  const cancel = invitations.params(source,"mailbox",{uid:"test",organizer:invite.organizer} as unknown as CalendarEvent,"cancelled")!
   assert.equal(cancel.event,undefined)
   assert.equal(invitations.destination({},"mailbox"),null)
   assert.equal(invitations.destination({invitationCalendars:{mailbox:{...source,readOnly:true}}},"mailbox"),null)
