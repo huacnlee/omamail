@@ -113,6 +113,11 @@ export function MessageList() {
   const searching = () => app.query().trim() !== "";
   const skeleton = () => M.showInitialListSkeleton(listStore.loading(), list().length);
   const checkedCount = () => app.checked().length;
+  const More = () => (
+    <If when={listStore.loadingMore()} else={<Button label="Load more" size="small" onPress={() => listStore.loadMore()} />}>
+      <LoadingRow label="Loading" />
+    </If>
+  );
   const summary = () => M.resultSummary(list(), listStore.estimate(), listStore.hasMore());
 
   return (
@@ -186,7 +191,8 @@ export function MessageList() {
                   instant
                   icon={searching() ? "search" : "inbox"}
                   hue={searching() ? "slate" : "blue"}
-                  title={searching() ? "Nothing matches that search" : "Nothing here"}
+                  title={listStore.hasMore() ? "No messages on this page" : searching() ? "Nothing matches that search" : "Nothing here"}
+                  actions={listStore.hasMore() ? <More /> : undefined}
                 />
               </If>
             </If>
@@ -194,9 +200,7 @@ export function MessageList() {
           footer={() => (
             <If when={M.showListFooter(list().length) && listStore.hasMore()}>
               <View class={cx(sizedBox("h-12", "h", 48), "items-center justify-center")}>
-                <If when={listStore.loadingMore()} else={<Button label="Load more" size="small" onPress={() => listStore.loadMore()} />}>
-                  <LoadingRow label="Loading" />
-                </If>
+                <More />
               </View>
             </If>
           )}
