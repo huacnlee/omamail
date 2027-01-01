@@ -28,7 +28,7 @@ function backend(options: { refuseListing?: string } = {}) {
   let drained = true;
   const modules = {
     "omamail-native": {
-      "Backend.request": async (method: string, params: any) => {
+      "Backend.request": async (method: string, params: any): Promise<any> => {
         requests.push({ method, params: JSON.parse(JSON.stringify(params ?? {})) });
         switch (method) {
           case "accounts.read":

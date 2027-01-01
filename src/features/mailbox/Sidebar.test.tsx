@@ -300,7 +300,7 @@ test("a late IMAP folder answer adds Archive while keeping All mail selected", a
   let finish!: () => void;
   const folders = new Promise<void>((resolve) => (finish = resolve));
   const app = await open("../../../App.tsx", { width: 1280, height: 820, platform: "linux", modules: {
-    "omamail-native": { ...modules["omamail-native"], "Backend.request": async (method: string, params: any) => {
+    "omamail-native": { ...modules["omamail-native"], "Backend.request": async (method: string, params: any): Promise<any> => {
       if (method === "imap.folders") await folders;
       return request(method, params);
     } },

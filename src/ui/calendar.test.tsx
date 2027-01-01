@@ -1,6 +1,6 @@
 // The ui Calendar against nsh-omarchy's: the same look at base 14, everything
 // ×16/14 at 16, and back.
-import { expect, open, test } from "nsh/test";
+import { expect, open, test, type AccessibilityNode } from "nsh/test";
 
 const APP = "./fixtures/CalendarApp.tsx";
 const SIZE = { width: 700, height: 520, platform: "linux" as const };
@@ -41,7 +41,7 @@ test("picking a day reports it and marks it selected", async () => {
   await app.waitFor("Picked: 2026-11-15");
   const node = app.accessibility("id:ui-cal")!;
   const selected: string[] = [];
-  const walk = (n: typeof node) => {
+  const walk = (n: AccessibilityNode) => {
     if (n.selected) selected.push(String(n.label ?? ""));
     for (const c of n.children ?? []) walk(c);
   };

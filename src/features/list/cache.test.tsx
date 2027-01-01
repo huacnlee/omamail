@@ -47,7 +47,7 @@ function backend(options: Options = {}) {
   let emptied = false;
   const modules = {
     "omamail-native": {
-      "Backend.request": async (method: string, params: any) => {
+      "Backend.request": async (method: string, params: any): Promise<any> => {
         calls.push({ method, params: JSON.parse(JSON.stringify(params ?? {})) });
         if (method.startsWith("cache.query") && method !== "cache.queryRestore") {
           if (options.staleFirst && !staled && method === "cache.queryGet") {

@@ -30,7 +30,7 @@ function backend(options: Options = {}) {
   let gmailRows = true;
   const modules = {
     "omamail-native": {
-      "Backend.request": async (method: string, params: any) => {
+      "Backend.request": async (method: string, params: any): Promise<any> => {
         if (method.startsWith("cache.") || method.endsWith(".profile")) {
           calls.push(method + " " + String(params.accountId) + (params.email ? "=" + params.email : ""));
         }

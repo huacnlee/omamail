@@ -46,11 +46,13 @@ function backend(unread: boolean) {
           case "cache.queryPut":
             (cache[params.accountId] ??= {})[params.key] = params.page;
             return { result: {} };
-          case "cache.queryInvalidate":
-            for (const key of Object.keys(cache[params.accountId] ?? {})) {
-              if (cache[params.accountId][key].summaries.some((r: any) => params.ids.includes(r.id))) delete cache[params.accountId][key];
+          case "cache.queryInvalidate": {
+            const pages: Record<string, any> = cache[params.accountId] ?? {};
+            for (const key of Object.keys(pages)) {
+              if (pages[key].summaries.some((r: any) => params.ids.includes(r.id))) delete pages[key];
             }
             return { result: {} };
+          }
           default:
             return { result: null };
         }
