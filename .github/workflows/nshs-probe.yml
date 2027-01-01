@@ -1,0 +1,19 @@
+# Temporary: what nshs reports for the app. Lives on this branch only.
+name: nshs probe
+on:
+  push:
+    branches: ["agent/T-18366-probe"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: nightly
+      - working-directory: .
+        run: nsh build --nshs
