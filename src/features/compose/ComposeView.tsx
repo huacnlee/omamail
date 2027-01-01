@@ -494,7 +494,7 @@ function Attachments() {
 }
 
 function AttachmentRow(props: { file: Draft.Attachment; index: number }) {
-  const isImage = () => /^image\/(png|jpe?g|gif|webp)$/i.test(props.file.mimeType) && !!props.file.data;
+  const isImage = () => /^image\/(png|jpe?g|gif|webp)$/i.test(String(props.file.mimeType ?? "")) && !!props.file.data;
   return (
     <View
       testID={`compose-attachment-${props.index}`}

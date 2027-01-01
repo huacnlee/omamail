@@ -53,7 +53,11 @@ test("the arrows and the zoom keys work as soon as a picture opens, and after a 
 });
 
 // Paging makes the dialog bind Escape again, so these press it without paging first.
-for (const [when, keys] of [["as soon as it opens", []], ["after zooming", ["-", "0", "shift+plus"]]] as const) {
+const escapes: { when: string; keys: string[] }[] = [
+  { when: "as soon as it opens", keys: [] },
+  { when: "after zooming", keys: ["-", "0", "shift+plus"] },
+];
+for (const { when, keys } of escapes) {
   test(`Escape closes the picture ${when}, and the message stays`, async () => {
     const { app } = await openGuarded("../../shell/fixtures/WholeApp.tsx", { width: 1280, height: 800, platform: "linux" });
     await app.waitFor("text:Ada Lovelace");

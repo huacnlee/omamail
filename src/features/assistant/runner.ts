@@ -99,7 +99,7 @@ export class AgentRunner {
     return this.ready();
   }
 
-  private request(method: string, params: object): Promise<any> {
+  private request(method: string, params: Record<string, unknown>): Promise<any> {
     const epoch = this.generation;
     return this.call(method, params).then(
       (result) => {

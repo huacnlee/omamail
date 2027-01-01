@@ -381,13 +381,15 @@ test("after Tab and the arrows, Return opens the marked mailbox in the switcher"
 });
 
 const ALPHA = { id: "Label_0", name: "Alpha", rawName: "Alpha", unread: 0 };
-for (const [what, key, change, chosen, earlier] of [
+type MoveCase = [what: string, key: string, change: (labels: typeof LABELS) => unknown, chosen: string[], earlier: number];
+const moveCases: MoveCase[] = [
   ["a new folder above it", "down", (labels: typeof LABELS) => labels.push(ALPHA), ["Label_2 m1"], 0],
   ["a new folder above it, on the third opening", "down", (labels: typeof LABELS) => labels.push(ALPHA), ["Label_2 m1"], 2],
   ["it is gone", "down", (labels: typeof LABELS) => labels.splice(1, 1), [], 0],
   ["a new folder above the focused row", "tab", (labels: typeof LABELS) => labels.push(ALPHA), ["Label_1 m1"], 0],
   ["the focused row is gone", "tab", (labels: typeof LABELS) => labels.splice(3, 1), [], 0],
-] as const) {
+];
+for (const [what, key, change, chosen, earlier] of moveCases) {
   test(`Return in Move to never takes a folder that was not marked: ${what}`, async () => {
     const labels = LABELS.slice();
     const { app } = await start(JANE, {}, labels);
