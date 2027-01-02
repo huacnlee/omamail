@@ -23,7 +23,7 @@ test("a model that could be read as a flag or a command is refused", () => {
 });
 
 test("a follow-up keeps its parent's provider and model", () => {
-  const parent = { parent: "11111111111111111111111111111111", prompt: "Follow-up" };
+  const parent: Record<string, unknown> = { parent: "11111111111111111111111111111111", prompt: "Follow-up" };
   for (const input of [parent, JSON.stringify(parent)]) {
     expect(startOptions(input, "Codex", "new-model", 5)).toEqual({ params: { payload: input } });
   }

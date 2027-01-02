@@ -27,7 +27,7 @@ function disk(files: Record<string, string> = {}): Disk {
 async function launch(d: Disk) {
   const modules = {
     "omamail-native": {
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         if (method === "accounts.read") return { result: { revision: "r" + d.revision, registry: d.registry } };
         if (method === "accounts.save") {
           d.registry = JSON.parse(JSON.stringify(params.registry));
@@ -39,7 +39,8 @@ async function launch(d: Disk) {
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => d.files[name] ?? null,
+      // Read at once, so a value: every file reads as this text.
+      "Backend.readConfig": d.files["window.json"] ?? null,
       "Backend.writeConfig": (name: string, text: string) => {
         d.files[name] = text;
       },

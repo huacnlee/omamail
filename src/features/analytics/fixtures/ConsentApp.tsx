@@ -10,7 +10,8 @@ import { Analytics, AnalyticsSetting } from "..";
 usePreviewBackend(async (method, { body, text }) => {
   switch (method) {
     case "analytics.consent.read":
-      return Storage.getItem("fixture.consentFile");
+      const stored = await Storage.getItem("fixture.consentFile");
+      return stored === "true" ? true : stored === "false" ? false : null;
     case "analytics.consent.write":
       if (await Storage.getItem("fixture.failConsentWrite")) throw new Error("Consent write failed");
       return Storage.setItem("fixture.consentFile", text);

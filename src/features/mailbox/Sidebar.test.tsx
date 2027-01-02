@@ -16,7 +16,7 @@ const LABELS = [
 function backend(accounts: Acct[], calls: { method: string; params: any }[], files: Record<string, string> = {}, labels = LABELS) {
   return {
     "omamail-native": {
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         calls.push({ method, params });
         if (method === "accounts.read") return { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } };
         if (method === "gmail.list") return { result: { ids: [], nextPageToken: "", estimate: 0 } };
@@ -34,7 +34,8 @@ function backend(accounts: Acct[], calls: { method: string; params: any }[], fil
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => files[name] ?? null,
+      "Backend.readAnalyticsConsent": false,
+      "Backend.readConfig": null,
       "Backend.writeConfig": (name: string, text: string) => {
         files[name] = text;
       },
@@ -233,7 +234,7 @@ test("an IMAP server with neither Archive nor All Mail shows All mail and omits 
 test("switching from Archive to an account or combined view without it selects Inbox", async () => {
   const calls: { method: string; params: any }[] = [];
   const accounts = ["ann@icloud.test", "bea@example.org"].map((email) => ({ email, provider: "imap" }));
-  const app = await open("../../../App.tsx", { modules: backend(accounts, calls, { "analytics.json": "false" }), width: 1280, height: 820, platform: "linux" });
+  const app = await open("../../../App.tsx", { modules: backend(accounts, calls, {}), width: 1280, height: 820, platform: "linux" });
   const selected = (key: string) => app.accessibility("id:mailbox-" + key)?.selected === true;
   const listed = (accountId: string, query: string) =>
     calls.some((c) => c.method === "imap.list" && c.params.accountId === accountId && c.params.query === query);
@@ -265,7 +266,7 @@ test("switching from Archive to an account or combined view without it selects I
 test("switching from IMAP Archive to Gmail selects Inbox", async () => {
   const calls: { method: string; params: any }[] = [];
   const accounts = [{ email: "ann@icloud.test", provider: "imap" }, ...JANE];
-  const modules = backend(accounts, calls, { "analytics.json": "false" });
+  const modules = backend(accounts, calls, {});
   const app = await open("../../../App.tsx", { modules, width: 1280, height: 820, platform: "linux" });
   await app.waitFor("id:mailbox-archive");
   await app.press("id:mailbox-archive");
@@ -279,7 +280,7 @@ test("switching from IMAP Archive to Gmail selects Inbox", async () => {
 test("switching from Archive while Calendar is open keeps Calendar open and falls back to Inbox", async () => {
   const calls: { method: string; params: any }[] = [];
   const accounts = [{ email: "ann@icloud.test", provider: "imap" }, ...JANE];
-  const modules = backend(accounts, calls, { "analytics.json": "false" });
+  const modules = backend(accounts, calls, {});
   const app = await open("../../../App.tsx", { modules, width: 1280, height: 820, platform: "linux" });
   await app.waitFor("id:mailbox-archive");
   await app.press("id:mailbox-archive");
@@ -295,12 +296,12 @@ test("switching from Archive while Calendar is open keeps Calendar open and fall
 
 test("a late IMAP folder answer adds Archive while keeping All mail selected", async () => {
   const calls: { method: string; params: any }[] = [];
-  const modules = backend([{ email: "ann@icloud.test", provider: "imap" }], calls, { "analytics.json": "false" });
+  const modules = backend([{ email: "ann@icloud.test", provider: "imap" }], calls, {});
   const request = modules["omamail-native"]["Backend.request"];
   let finish!: () => void;
   const folders = new Promise<void>((resolve) => (finish = resolve));
   const app = await open("../../../App.tsx", { width: 1280, height: 820, platform: "linux", modules: {
-    "omamail-native": { ...modules["omamail-native"], "Backend.request": async (method: string, params: any) => {
+    "omamail-native": { ...modules["omamail-native"], "Backend.request": async (method: string, params: any): Promise<any> => {
       if (method === "imap.folders") await folders;
       return request(method, params);
     } },
@@ -381,13 +382,15 @@ test("after Tab and the arrows, Return opens the marked mailbox in the switcher"
 });
 
 const ALPHA = { id: "Label_0", name: "Alpha", rawName: "Alpha", unread: 0 };
-for (const [what, key, change, chosen, earlier] of [
+type MoveCase = [what: string, key: string, change: (labels: typeof LABELS) => unknown, chosen: string[], earlier: number];
+const moveCases: MoveCase[] = [
   ["a new folder above it", "down", (labels: typeof LABELS) => labels.push(ALPHA), ["Label_2 m1"], 0],
   ["a new folder above it, on the third opening", "down", (labels: typeof LABELS) => labels.push(ALPHA), ["Label_2 m1"], 2],
   ["it is gone", "down", (labels: typeof LABELS) => labels.splice(1, 1), [], 0],
   ["a new folder above the focused row", "tab", (labels: typeof LABELS) => labels.push(ALPHA), ["Label_1 m1"], 0],
   ["the focused row is gone", "tab", (labels: typeof LABELS) => labels.splice(3, 1), [], 0],
-] as const) {
+];
+for (const [what, key, change, chosen, earlier] of moveCases) {
   test(`Return in Move to never takes a folder that was not marked: ${what}`, async () => {
     const labels = LABELS.slice();
     const { app } = await start(JANE, {}, labels);

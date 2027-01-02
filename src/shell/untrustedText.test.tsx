@@ -32,7 +32,7 @@ function backend() {
   };
   const modules = {
     "omamail-native": {
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         calls.push({ method, params });
         switch (method) {
           case "accounts.read":
@@ -56,7 +56,8 @@ function backend() {
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => name === "analytics.json" ? "false" : null,
+      "Backend.readAnalyticsConsent": false,
+      "Backend.readConfig": null,
       "Backend.writeConfig": () => undefined,
     },
   };

@@ -845,7 +845,7 @@ function watchKey(account: AccountRef): string {
   return JSON.stringify([account.id, unreadQuery(account.provider), s.refreshIntervalSec, s.pageSize]);
 }
 
-async function register(account: AccountRef) {
+async function register(account: AccountRef): Promise<void> {
   // A mailbox whose saved password was refused is not checked: each check would send it again.
   if (previewRows || refusalOf(account) !== "") return;
   hearSnapshots();

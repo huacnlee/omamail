@@ -5,14 +5,10 @@
 import { expect, open, test } from "nsh/test";
 import { phoneDisplays } from "../ui/touch";
 
-const written: Record<string, string> = {};
-
-function backend(accounts: Array<{ email: string; provider: string; label?: string }>, files: Record<string, string> = {}) {
-  for (const key of Object.keys(written)) delete written[key];
-  Object.assign(written, files);
+function backend(accounts: Array<{ email: string; provider: string; label?: string }>) {
   return {
     "omamail-native": {
-      "Backend.request": (method: string) => {
+      "Backend.request": (method: string): any => {
         if (method === "accounts.read") return { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } };
         if (method === "gmail.labels") return { result: LABELS };
         return { result: null };
@@ -21,10 +17,9 @@ function backend(accounts: Array<{ email: string; provider: string; label?: stri
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "ios",
       "Backend.launchMailto": null,
-      "Backend.readConfig": (name: string) => (name === "analytics.json" ? "false" : written[name] ?? null),
-      "Backend.writeConfig": (name: string, text: string) => {
-        written[name] = text;
-      },
+      "Backend.readAnalyticsConsent": false,
+      "Backend.readConfig": null,
+      "Backend.writeConfig": () => undefined,
     },
   };
 }

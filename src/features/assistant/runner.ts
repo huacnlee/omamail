@@ -5,7 +5,7 @@
 import { batch, signal, untracked } from "nsh";
 import { provider, startOptions, type AgentJob, type ChatEntry, type EventLooks, type Proposal, type StartPayload } from "../../mail/agent";
 
-export type Caller = (method: string, params: object) => Promise<any>;
+export type Caller = (method: string, params: Record<string, unknown>) => Promise<any>;
 
 export interface Selection {
   agent: string;
@@ -99,7 +99,7 @@ export class AgentRunner {
     return this.ready();
   }
 
-  private request(method: string, params: object): Promise<any> {
+  private request(method: string, params: Record<string, unknown>): Promise<any> {
     const epoch = this.generation;
     return this.call(method, params).then(
       (result) => {
@@ -390,8 +390,8 @@ export class AgentRunner {
     }
     const revision = this.selectionRevision();
     const options = startOptions(payload, selected.agent, selected.model, this.apiVersion());
-    if (options.error !== undefined) {
-      this.lastError.set(options.error);
+    if (options.params === undefined) {
+      this.lastError.set(options.error ?? "");
       return false;
     }
     batch(() => {

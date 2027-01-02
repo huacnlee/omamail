@@ -25,12 +25,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The nsh release that packages the app, as ci.yml uses: the repository
-  # variable NSH_VERSION (`v0.8.0`, `nightly`, ...; defaults to `v0.12.0`), so switching needs no
-  # commit: `gh variable set NSH_VERSION -R huacnlee/omamail -b v0.12.0`.
+  # The nsh that packages the app, as ci.yml uses. Until nshs is released, that is
+  # the latest nightly, and the packages run on nshs (`--nshs`), not QuickJS.
   # Each asset is checked against the `.sha256` published beside it
   # (integrity of the download, not a digest pinned here).
-  NSH_VERSION: ${{ vars.NSH_VERSION || 'v0.12.0' }}
+  NSH_VERSION: nightly
 
 jobs:
   prepare:
@@ -143,7 +142,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$OMAMAIL_GOOGLE_CLIENT_ID" || { echo 'GOOGLE_CLIENT_ID is not set' >&2; exit 1; }
-          nsh package ${{ matrix.target }}
+          nsh package --nshs ${{ matrix.target }}
           test -f ".nsh/out/$PACKAGE" || { echo "nsh package wrote no $PACKAGE" >&2; exit 1; }
           # Two steps: the macOS and Windows runners' file systems ignore case.
           mv ".nsh/out/$PACKAGE" ".nsh/out/$ARCHIVE.renaming"
@@ -417,16 +416,16 @@ jobs:
           rm -rf .nsh/out
           if [ "$COMPONENT" = ios ]; then
             if [ "$IOS_SIGNED" = true ]; then
-              nsh package --target ios --sign "$IOS_IDENTITY" --profile "$SIGNING/profile.mobileprovision"
+              nsh package --nshs --target ios --sign "$IOS_IDENTITY" --profile "$SIGNING/profile.mobileprovision"
             else
-              nsh package --target ios
+              nsh package --nshs --target ios
             fi
           else
             if [ "$ANDROID_SIGNED" = true ]; then
-              nsh package --target android --abi arm64-v8a --keystore "$SIGNING/release.keystore" --key-alias "$ANDROID_KEY_ALIAS"
+              nsh package --nshs --target android --abi arm64-v8a --keystore "$SIGNING/release.keystore" --key-alias "$ANDROID_KEY_ALIAS"
             else
               unset NSH_KEYSTORE_PASSWORD
-              nsh package --target android --abi arm64-v8a
+              nsh package --nshs --target android --abi arm64-v8a
             fi
           fi
           ls -la .nsh/out

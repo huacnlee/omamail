@@ -6,8 +6,8 @@ import type { CalendarEvent } from "./types";
 
 test("test_calendar_cache.js", () => {
 
-  const first = { uid: "one", sourceId: "google:a@example.com", start: { ms: 100 }, end: { ms: 200 } } as CalendarEvent
-  const second = { uid: "two", sourceId: "caldav:work", start: { ms: 300 }, end: { ms: 400 } } as CalendarEvent
+  const first = { uid: "one", sourceId: "google:a@example.com", start: { ms: 100 }, end: { ms: 200 } } as unknown as CalendarEvent
+  const second = { uid: "two", sourceId: "caldav:work", start: { ms: 300 }, end: { ms: 400 } } as unknown as CalendarEvent
   let store = cache.putRange(cache.emptyStore(), "a@example.com", 0, 1000, [first, second], 10)
 
   {
@@ -61,7 +61,7 @@ test("bad times cannot interrupt restoration of other cached meetings", () => {
     { ...valid, end: { ms: invalid } },
     { ...valid, start: { ms: 100, resolved: false, tzid: invalid } },
     valid,
-  ] as CalendarEvent[]
+  ] as unknown as CalendarEvent[]
   const store = cache.putRange(cache.emptyStore(), "me", 0, 1000, rows)
   assert.deepStrictEqual(cache.load(JSON.stringify({ ...store, version: 3 })), cache.emptyStore())
   assert.deepStrictEqual(cache.eventsFor(cache.load(cache.serialize(store)), "me", 0, 1000, ["work"]), [valid])

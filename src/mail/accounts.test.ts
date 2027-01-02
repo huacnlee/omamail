@@ -13,13 +13,13 @@ const ok = (value: unknown, _message?: string) => expect(!!value).toBe(true);
 test("accounts matches the Qt rules", () => {
 
 
-function account(email, extra) {
+function account(email: string, extra?: Record<string, unknown>) {
   return Object.assign({ email: email, clientId: "cid", clientSecret: "secret", label: "" }, extra || {})
 }
 
 // A list is only ever handed around, never edited in place, so every check
 // below that a mutator left its input alone compares against this snapshot.
-function frozen(list) {
+function frozen(list: unknown) {
   return JSON.stringify(list)
 }
 
@@ -29,20 +29,20 @@ eq(accounts.emptyList(), { version: accounts.VERSION, accounts: [], activeId: ""
 is(accounts.calendarProvider({ provider: "outlook" }), "microsoft")
 is(accounts.calendarProvider({ provider: "imap", email: "person@icloud.com" }), "icloud")
 is(accounts.calendarProvider({ provider: "imap", email: "person@example.com",
-  imap: { imapHost: "imap.mail.me.com" } }), "icloud",
+  imap: { imapHost: "imap.mail.me.com" } as unknown as accounts.ImapSettings }), "icloud",
   "an iCloud custom-domain mailbox is identified by its saved server")
 is(accounts.calendarProvider({ provider: "imap", email: "person@example.com",
-  imap: { imapHost: "imap.example.com" } }), "imap",
+  imap: { imapHost: "imap.example.com" } as unknown as accounts.ImapSettings }), "imap",
   "an IMAP mailbox with a named server may host CalDAV on that host")
 is(accounts.calendarProvider({ provider: "imap", email: "person@example.com",
-  imap: { imapHost: "127.0.0.1" } }), "",
+  imap: { imapHost: "127.0.0.1" } as unknown as accounts.ImapSettings }), "",
   "Proton Bridge or loopback IMAP hosts are not offered CalDAV discovery")
 is(accounts.calendarProvider({ provider: "imap", email: "person@example.com",
-  imap: { imapHost: "localhost" } }), "")
+  imap: { imapHost: "localhost" } as unknown as accounts.ImapSettings }), "")
 is(accounts.davHost({ provider: "imap", email: "person@example.com",
-  imap: { imapHost: " Mail.Example.ORG " } }), "mail.example.org")
+  imap: { imapHost: " Mail.Example.ORG " } as unknown as accounts.ImapSettings }), "mail.example.org")
 is(accounts.davHost({ provider: "imap", email: "person@icloud.com",
-  imap: { imapHost: "imap.mail.me.com" } }), "")
+  imap: { imapHost: "imap.mail.me.com" } as unknown as accounts.ImapSettings }), "")
 is(accounts.VERSION, 1)
 is(accounts.count(accounts.emptyList()), 0)
 
@@ -51,10 +51,10 @@ is(accounts.count(accounts.emptyList()), 0)
 // may reuse one instead of creating another row.
 is(accounts.hasSavedAccounts({ accounts: [
   { id: "saved@example.com", email: "saved@example.com" }
-] }), true)
+] } as unknown as accounts.AccountList), true)
 is(accounts.hasSavedAccounts({ accounts: [
   { id: "", email: "" }
-] }), false)
+] } as unknown as accounts.AccountList), false)
 // A non-empty address is not the test. A row holding something that is not an
 // address derives no id, so every lookup here treats it as a draft; counting it
 // as a saved account is what let `Service.saveAccounts` write a list whose only
@@ -62,11 +62,11 @@ is(accounts.hasSavedAccounts({ accounts: [
 // not be selected, edited or removed.
 is(accounts.hasSavedAccounts({ accounts: [
   { id: "", email: "ada" }
-] }), false, "a username in the address field is setup state, not an account")
+] } as unknown as accounts.AccountList), false, "a username in the address field is setup state, not an account")
 is(accounts.hasSavedAccounts({ accounts: [
   { id: "", email: "ada" },
   { id: "ada@example.com", email: "ada@example.com" }
-] }), true, "one real mailbox alongside it is still a saved list")
+] } as unknown as accounts.AccountList), true, "one real mailbox alongside it is still a saved list")
 is(accounts.active(accounts.emptyList()), null)
 is(accounts.find(accounts.emptyList(), "a@example.com"), null)
 
@@ -106,8 +106,8 @@ let one = accounts.add(accounts.emptyList(), account("Ada@Example.com"))
 is(accounts.count(one), 1)
 is(one.accounts[0].id, "ada@example.com")
 is(one.activeId, "ada@example.com", "the first account is the one on screen")
-is(accounts.active(one).id, "ada@example.com")
-is(accounts.find(one, "ada@example.com").clientId, "cid")
+is(accounts.active(one)!.id, "ada@example.com")
+is(accounts.find(one, "ada@example.com")!.clientId, "cid")
 is(accounts.find(one, "ADA@example.com"), null, "ids are looked up as stored")
 
 const beforeAdd = frozen(one)
@@ -181,7 +181,7 @@ is(accounts.removalRequest(one, 0), null,
   "the only account cannot be removed")
 is(accounts.removalRequest(bothPending, 1), null,
   "a draft has no stable identity and is canceled rather than removed")
-is(accounts.confirmRemoval(three, { id: "gone@example.com", index: 0 }), -1,
+is(accounts.confirmRemoval(three, { id: "gone@example.com", index: 0 } as unknown as accounts.RemovalRequest), -1,
   "confirmation must not remove whichever account later occupies a stale row")
 is(accounts.confirmRemoval(three, removal), 0)
 
@@ -221,7 +221,7 @@ const beforeSet = frozen(three)
 let switched = accounts.setActive(three, "cid@example.com")
 is(frozen(three), beforeSet, "setActive leaves its input alone")
 is(switched.activeId, "cid@example.com")
-is(accounts.active(switched).id, "cid@example.com")
+is(accounts.active(switched)!.id, "cid@example.com")
 is(accounts.count(switched), 3)
 
 // A stale id means the caller is acting on a list that has moved on. Showing
@@ -456,7 +456,7 @@ is(activeGone.activeId, "two@example.com")
 // Out of range is inert rather than destructive.
 is(accounts.count(accounts.removeAt(pendingList, 99)), 3)
 is(accounts.count(accounts.removeAt(pendingList, -1)), 3)
-is(accounts.count(accounts.removeAt(pendingList, "nonsense")), 3)
+is(accounts.count(accounts.removeAt(pendingList, NaN)), 3)
 
 // Cancelling Add removes only the unnamed draft. Once an address has been
 // saved, Back is navigation and must not delete the account.
@@ -493,13 +493,13 @@ is(accounts.count(accounts.discardDraftAt(pendingList, 0)), 3)
   list = accounts.add(list, { email: "jane@gmail.com", provider: "imap" })
   is(accounts.count(list), 2,
     "one address over two providers is two accounts")
-  is(accounts.find(list, "jane@gmail.com").provider, "gmail")
-  is(accounts.find(list, "imap:jane@gmail.com").provider, "imap")
+  is(accounts.find(list, "jane@gmail.com")!.provider, "gmail")
+  is(accounts.find(list, "imap:jane@gmail.com")!.provider, "imap")
 
   // Re-adding the same one still replaces in place rather than appending.
   list = accounts.add(list, { email: "jane@gmail.com", provider: "imap", label: "Work" })
   is(accounts.count(list), 2)
-  is(accounts.find(list, "imap:jane@gmail.com").label, "Work")
+  is(accounts.find(list, "imap:jane@gmail.com")!.label, "Work")
 
   // Saving Proton's address onto the iCloud row, when Proton already exists,
   // used to rebuild the list with `add` and silently drop iCloud: the new id
@@ -521,8 +521,8 @@ is(accounts.count(accounts.discardDraftAt(pendingList, 0)), 3)
   is(accounts.collidingId(mailboxes, 0, proton), "imap:ada@proton.me")
   const refused = accounts.replaceAt(mailboxes, 0, proton)
   is(accounts.count(refused), 3, "a colliding save must not drop a row")
-  is(accounts.find(refused, "imap:ada@icloud.com").label, "iCloud")
-  is(accounts.find(refused, "imap:ada@proton.me").label, "Proton")
+  is(accounts.find(refused, "imap:ada@icloud.com")!.label, "iCloud")
+  is(accounts.find(refused, "imap:ada@proton.me")!.label, "Proton")
 
   // Filling a new draft with an address that is not already in the list is
   // not a collision — that is Add account.
@@ -533,7 +533,7 @@ is(accounts.count(accounts.discardDraftAt(pendingList, 0)), 3)
   is(accounts.collidingId(adding, 2, proton), "")
   const filled = accounts.replaceAt(adding, 2, proton)
   is(accounts.count(filled), 3)
-  is(accounts.find(filled, "imap:ada@icloud.com").label, "iCloud")
+  is(accounts.find(filled, "imap:ada@icloud.com")!.label, "iCloud")
   is(filled.accounts[2].id, "imap:ada@proton.me")
 
   // A write that omits an id that was already persisted is the disk form of
@@ -550,7 +550,7 @@ is(accounts.count(accounts.discardDraftAt(pendingList, 0)), 3)
   // Removing one leaves the other.
   list = accounts.remove(list, "imap:jane@gmail.com")
   is(accounts.count(list), 1)
-  is(accounts.find(list, "jane@gmail.com").provider, "gmail")
+  is(accounts.find(list, "jane@gmail.com")!.provider, "gmail")
 }
 
 // ------------------------------------------------------------ IMAP settings
@@ -570,15 +570,15 @@ is(accounts.count(accounts.discardDraftAt(pendingList, 0)), 3)
     }
   }))
   const reloaded = accounts.find(accounts.load(saved), "imap:jane@fastmail.com")
-  is(reloaded.provider, "imap")
-  is(reloaded.imap.imapHost, "imap.fastmail.com")
-  is(reloaded.imap.smtpPort, 465)
-  is(reloaded.imap.username, "jane@fastmail.com")
-  is(reloaded.imap.aliases.length, 2)
-  is(reloaded.imap.aliases[0].email, "alias@fastmail.com")
-  is(reloaded.imap.aliases[0].isDefault, true)
-  is(reloaded.imap.aliases[1].isDefault, false)
-  is(reloaded.imap.insecure, false)
+  is(reloaded!.provider, "imap")
+  is(reloaded!.imap.imapHost, "imap.fastmail.com")
+  is(reloaded!.imap.smtpPort, 465)
+  is(reloaded!.imap.username, "jane@fastmail.com")
+  is(reloaded!.imap.aliases.length, 2)
+  is(reloaded!.imap.aliases[0].email, "alias@fastmail.com")
+  is(reloaded!.imap.aliases[0].isDefault, true)
+  is(reloaded!.imap.aliases[1].isDefault, false)
+  is(reloaded!.imap.insecure, false)
 
   // Ports out of range fall back rather than reaching a URL.
   const clamped = accounts.makeAccount({
@@ -603,8 +603,8 @@ is(accounts.count(accounts.discardDraftAt(pendingList, 0)), 3)
   is(accounts.count(legacy), 1)
   is(legacy.activeId, "jane@gmail.com",
     "the active account is still the one the user was looking at")
-  is(accounts.active(legacy).provider, "gmail")
-  is(accounts.active(legacy).clientId, "abc")
+  is(accounts.active(legacy)!.provider, "gmail")
+  is(accounts.active(legacy)!.clientId, "abc")
 }
 
 // ------------------------------------------------------------ JMAP settings
@@ -625,13 +625,13 @@ is(accounts.count(accounts.discardDraftAt(pendingList, 0)), 3)
     }
   }))
   const reloaded = accounts.find(accounts.load(saved), "jmap:ada@example.org")
-  is(reloaded.provider, "jmap")
-  is(reloaded.id, "jmap:ada@example.org",
+  is(reloaded!.provider, "jmap")
+  is(reloaded!.id, "jmap:ada@example.org",
     "one address can be an IMAP mailbox and a JMAP one at the same time")
-  is(reloaded.jmap.sessionUrl, "https://mail.example.org/jmap/session")
-  is(reloaded.jmap.username, "ada")
-  is(reloaded.jmap.authScheme, "basic")
-  is(reloaded.jmap.accountId, "t")
+  is(reloaded!.jmap.sessionUrl, "https://mail.example.org/jmap/session")
+  is(reloaded!.jmap.username, "ada")
+  is(reloaded!.jmap.authScheme, "basic")
+  is(reloaded!.jmap.accountId, "t")
 
   // The secret is not here and never was: it goes to the keyring under
   // `Credentials.jmapKeyringAttributes`, and accounts.json is world-readable.
@@ -671,8 +671,8 @@ is(accounts.count(accounts.discardDraftAt(pendingList, 0)), 3)
   list = accounts.add(list, { email: "ada@example.org", provider: "imap" })
   list = accounts.add(list, { email: "ada@example.org", provider: "jmap" })
   is(accounts.count(list), 2)
-  is(accounts.find(list, "jmap:ada@example.org").provider, "jmap")
-  is(accounts.find(list, "imap:ada@example.org").provider, "imap")
+  is(accounts.find(list, "jmap:ada@example.org")!.provider, "jmap")
+  is(accounts.find(list, "imap:ada@example.org")!.provider, "imap")
 }
 
 // What sign-in learned, over what the page saved. The page can only write the
@@ -712,21 +712,21 @@ is(accounts.count(accounts.discardDraftAt(pendingList, 0)), 3)
   const before = frozen(list)
 
   const signed = accounts.setSignature(list, "jane@gmail.com", "Jane\nRoe")
-  is(accounts.find(signed, "jane@gmail.com").signature, "Jane\nRoe")
+  is(accounts.find(signed, "jane@gmail.com")!.signature, "Jane\nRoe")
   is(frozen(list), before, "the list handed in is not edited")
 
   // Setting one must not disturb the rest of the entry, which is the whole
   // account: a signature edit that dropped an OAuth client would sign the user
   // out to save a sign-off.
   const entry = accounts.find(signed, "jane@gmail.com")
-  is(entry.clientId, "cid")
-  is(entry.clientSecret, "secret")
-  is(entry.provider, "gmail")
+  is(entry!.clientId, "cid")
+  is(entry!.clientSecret, "secret")
+  is(entry!.provider, "gmail")
   is(signed.activeId, "jane@gmail.com")
 
   // Clearing is setting it to nothing, not a second operation.
   is(accounts.find(accounts.setSignature(signed, "jane@gmail.com", ""),
-    "jane@gmail.com").signature, "")
+    "jane@gmail.com")!.signature, "")
 
   // An id the list does not hold is a caller acting on a list that has moved
   // on — the same rule the other mutators follow, so it changes nothing.
@@ -739,13 +739,13 @@ is(accounts.count(accounts.discardDraftAt(pendingList, 0)), 3)
   const stored = accounts.serialize(signed)
   ok(stored.indexOf("\n") < 0, "no raw newline reaches the writer")
   const reloaded = accounts.load(stored)
-  is(accounts.find(reloaded, "jane@gmail.com").signature, "Jane\nRoe",
+  is(accounts.find(reloaded, "jane@gmail.com")!.signature, "Jane\nRoe",
     "what was typed comes back")
 
   // Two mailboxes are two identities. Signing one must leave the other unsigned.
   const both = accounts.add(signed, account("john@gmail.com"))
-  is(accounts.find(both, "john@gmail.com").signature, "")
-  is(accounts.find(both, "jane@gmail.com").signature, "Jane\nRoe")
+  is(accounts.find(both, "john@gmail.com")!.signature, "")
+  is(accounts.find(both, "jane@gmail.com")!.signature, "Jane\nRoe")
 }
 
 
@@ -849,7 +849,7 @@ is(draftNamed.activeId, "imap:bob@example.com")
 // With nothing active, the first named row takes the selection, which is the
 // rule a list being built already has.
 const nothingActive = accounts.replaceAt(
-  { version: accounts.VERSION, accounts: [{ id: "", email: "", provider: "gmail", pending: true }], activeId: "" },
+  { version: accounts.VERSION, accounts: [{ id: "", email: "", provider: "gmail", pending: true }], activeId: "" } as unknown as accounts.AccountList,
   0, { email: "eve@example.com" })
 is(nothingActive.activeId, "eve@example.com")
 

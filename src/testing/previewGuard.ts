@@ -8,6 +8,10 @@
 //   ...
 //   assertGuarded(guard);
 //
+// On nshs an unanswered member that returns at once (`Backend.readConfig`)
+// throws before the stand-in records the call: only the QuickJS run of the
+// tests reports such a leak.
+//
 // The guard fails closed. With `--target` the runtime takes no stand-ins
 // (ERR_NSH_TEST_UNSUPPORTED); `openGuarded` then opens unguarded and accepts
 // that only once the run proves it is on a real platform (`app.screenshot()`,
@@ -26,6 +30,7 @@ export const NATIVE_MEMBERS = [
   "Backend.resolveTimeZone",
   "Backend.request",
   "Backend.sendAnalyticsBatch",
+  "Backend.readAnalyticsConsent",
   "Backend.writeAnalyticsConsent",
   "Backend.nextEvent",
   "Backend.shutdown",
@@ -48,7 +53,7 @@ export interface NativeGuard {
   modules: Modules;
   /** Unexpected calls, as "Backend.request system.info" or "Backend.readConfig". */
   calls: string[];
-  /** Calls the test allowed through `answers`, in the same form. */
+  /** Calls the test allowed through a function in `answers`, in the same form. */
   answered: string[];
   /** Fails the test when anything reached the native module unasked. */
   assertNoCalls(): void;
@@ -56,8 +61,10 @@ export interface NativeGuard {
 
 export interface GuardOptions {
   /** Stand-ins the test allows, by member ("Backend.request"): their result
-   * is what the app gets (a function's result, as a promise). */
-  answers?: Partial<Record<(typeof NATIVE_MEMBERS)[number], StandIn>>;
+   * is what the app gets (a function's result, as a promise). A member that
+   * returns at once (`Backend.readConfig`) takes a value: nshs refuses a
+   * function there, as a promise is not what the member gives. */
+  answers?: Partial<Record<(typeof NATIVE_MEMBERS)[number], StandIn | boolean | string | null>>;
   /** What `Backend.os()` returns (default "macos"); a value, so the app's
    * synchronous call stays synchronous and is not counted. */
   os?: string;
@@ -81,7 +88,7 @@ function describe(member: string, args: unknown[]): string {
 export function guardNative(options: GuardOptions = {}): NativeGuard {
   const calls: string[] = [];
   const answered: string[] = [];
-  const native: Record<string, {} | null | StandIn> = {};
+  const native: Modules[string] = {};
   for (const member of NATIVE_MEMBERS) {
     // Synchronous reads take a value, so the app's call stays synchronous
     // and is not counted: they change nothing and reach no account.
@@ -114,7 +121,12 @@ export function guardNative(options: GuardOptions = {}): NativeGuard {
       native[member] = options.mailClientStatus ?? "unsupported";
       continue;
     }
-    const answer = options.answers?.[member];
+    const given = options.answers?.[member];
+    if (given !== undefined && typeof given !== "function") {
+      native[member] = given;
+      continue;
+    }
+    const answer: StandIn | undefined = typeof given === "function" ? given : undefined;
     native[member] = (...args: unknown[]) => {
       if (answer) {
         answered.push(describe(member, args));

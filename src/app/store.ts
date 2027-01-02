@@ -169,7 +169,7 @@ export const app = {
   setAccounts(list: AccountRef[]) {
     // The registry says nothing of the sessions: an account in the new list
     // keeps what its session reported unless the list says otherwise.
-    const known = new Map(untracked(() => accountsSignal()).map((a) => [a.id, a]));
+    const known = new Map<string, AccountRef>(untracked(() => accountsSignal()).map((a) => [a.id, a]));
     list = list.map((ref) => {
       const before = known.get(ref.id);
       if (!before) return ref;

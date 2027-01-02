@@ -13,13 +13,14 @@ for (const [outcome, notice] of [
     const reports: string[] = [];
     const guard = guardNative({
       answers: {
-        "Backend.request": (method: string) =>
+        "Backend.request": (method: string): any =>
           method === "accounts.read"
             ? { result: { revision: "r1", registry: { version: 1, accounts: [], activeId: "" } } }
             : { result: null },
         "Backend.nextEvent": () => null,
         "Backend.shutdown": () => undefined,
-        "Backend.readConfig": (name: string) => (name === "analytics.json" ? "false" : null),
+        "Backend.readAnalyticsConsent": false,
+        "Backend.readConfig": null,
         "Backend.writeConfig": () => undefined,
         "Diagnostics.openAgent": (report: string) => {
           reports.push(report);

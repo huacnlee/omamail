@@ -61,14 +61,13 @@ jobs:
 
   # The TSX app: type checks, the key and native-member drift checks, and
   # the headless `nsh test` suite. The CLI is the nsh release that
-  # release.yml packages with (repository variable NSH_VERSION, default
-  # nightly); the download is checked against the `.sha256` beside it.
+  # release.yml packages with (the latest nightly); the download is checked against the `.sha256` beside it.
   nsh-app:
     name: NSH app (check and tests)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      NSH_VERSION: ${{ vars.NSH_VERSION || 'v0.12.0' }}
+      NSH_VERSION: nightly
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -88,6 +87,13 @@ jobs:
       - run: nsh check
       - run: node scripts/check-keys.ts
       - run: node scripts/check-native-members.ts
+      # On nshs, as the packages run. Opening an app the first time compiles
+      # it, and that counts in the test's 30 seconds: on this runner it can
+      # take all of them. Two files at a time keep it shorter, and the retry
+      # of a test that ran out of time finds the app compiled.
+      - run: nsh test --nshs -j 2 --retry 1
+      # And on QuickJS: a revert goes back to it, and only there does the
+      # preview guard see a leak through a member that returns at once.
       - run: nsh test
 
   # iOS and Android apps run the backend in-process (no `omamail serve`

@@ -55,6 +55,7 @@ export function seed(asked: (method: string) => void = () => {}) {
   });
   runner.useCaller(async (method) => {
     if (method === "agent.jobsProjection") return projection;
+    if (method === "agent.jobShow") return { job, output: "", transcript, proposals };
     asked(method);
     throw new Error("preview_offline");
   });
@@ -63,13 +64,6 @@ export function seed(asked: (method: string) => void = () => {}) {
     batch(() => {
       runner.providerAvailable.set(true);
       runner.resolvedProvider.set("opencode");
-    });
-  };
-  runner.show = (id: string) => {
-    batch(() => {
-      runner.shownId.set(id);
-      runner.shownTranscript.set(transcript as any);
-      runner.shownProposals.set(proposals as any);
     });
   };
   batch(() => {

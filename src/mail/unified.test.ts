@@ -4,7 +4,13 @@ import * as u from "./unified";
 import type { Summary } from "./listModel";
 
 const SEP = "\u001f";
-const row = (fields: Record<string, unknown>) => fields as unknown as Summary;
+const row = (fields: Record<string, unknown>) =>
+  ({ ...fields, date: typeof fields.date === "number" ? new Date(fields.date) : null }) as unknown as Summary;
+
+test("a row's time is read from a date, a number or a text", () => {
+  for (const date of [new Date(3000), 3000, "1970-01-01T00:00:03Z"]) expect(u.messageTime({ date })).toBe(3000);
+  expect(u.messageTime({ internalDate: 3000 })).toBe(3000);
+});
 
 test("row ids compose account and id with a control character", () => {
   expect(u.unifiedId("me@example.org", "42")).toBe("me@example.org" + SEP + "42");

@@ -7,7 +7,7 @@ import * as unsub from "./unsubscribe";
 test('unsubscribe: the ported cases', () => {
 
 
-  function headers(pairs) {
+  function headers(pairs: Record<string, string>) {
     return Object.keys(pairs).map(function(name) {
       return { name: name, value: pairs[name] }
     })
@@ -37,10 +37,10 @@ test('unsubscribe: the ported cases', () => {
   deepEqual(unsub.parseMailto("mailto:bye@example.com?subject=Stop%20these&body=please"),
     { to: "bye@example.com", subject: "Stop these", body: "please" })
   // "+" is a space in a query string, which is where these live.
-  assert.strictEqual(unsub.parseMailto("mailto:bye@example.com?subject=Stop+these").subject,
+  assert.strictEqual(unsub.parseMailto("mailto:bye@example.com?subject=Stop+these")!.subject,
     "Stop these")
   // Several recipients: the first is the one that unambiguously belongs here.
-  assert.strictEqual(unsub.parseMailto("mailto:a@example.com,b@example.com").to, "a@example.com")
+  assert.strictEqual(unsub.parseMailto("mailto:a@example.com,b@example.com")!.to, "a@example.com")
   assert.strictEqual(unsub.parseMailto("mailto:not-an-address"), null)
   assert.strictEqual(unsub.parseMailto("https://example.com"), null)
 
@@ -48,14 +48,14 @@ test('unsubscribe: the ported cases', () => {
   // list gets to write its own Bcc, so it never survives.
   const injected = unsub.parseMailto(
     "mailto:bye@example.com?subject=Stop%0D%0ABcc:%20victim@example.com")
-  assert.strictEqual(injected.subject.indexOf("\n"), -1)
-  assert.strictEqual(injected.subject.indexOf("\r"), -1)
-  assert.strictEqual(injected.subject, "Stop Bcc: victim@example.com")
-  assert.strictEqual(unsub.parseMailto("mailto:bye@example.com?subject=%E4%B8%AD%E6%96%87").subject,
+  assert.strictEqual(injected!.subject.indexOf("\n"), -1)
+  assert.strictEqual(injected!.subject.indexOf("\r"), -1)
+  assert.strictEqual(injected!.subject, "Stop Bcc: victim@example.com")
+  assert.strictEqual(unsub.parseMailto("mailto:bye@example.com?subject=%E4%B8%AD%E6%96%87")!.subject,
     "中文", "a percent-encoded subject decodes as UTF-8")
   // A stray percent is not an escape, and losing the whole subject over one is
   // worse than keeping it as written.
-  assert.strictEqual(unsub.parseMailto("mailto:bye@example.com?subject=100%").subject, "100%")
+  assert.strictEqual(unsub.parseMailto("mailto:bye@example.com?subject=100%")!.subject, "100%")
 
   // --------------------------------------------------------------------- URLs
 
@@ -99,7 +99,7 @@ test('unsubscribe: the ported cases', () => {
   assert.strictEqual(oneClick.available, true)
   assert.strictEqual(oneClick.oneClick, true)
   assert.strictEqual(oneClick.postUrl, "https://list.example.com/u/1")
-  assert.strictEqual(oneClick.mail.to, "bye@example.com")
+  assert.strictEqual(oneClick.mail!.to, "bye@example.com")
   assert.strictEqual(unsub.plan(oneClick, true), "post")
   assert.strictEqual(unsub.plan(oneClick, false), "post",
     "a one-click POST needs nothing from the provider")
@@ -165,7 +165,7 @@ test('unsubscribe: the ported cases', () => {
   // through as the server wrote them.
   assert.strictEqual(unsub.fromHeaders(headers({
     "list-unsubscribe": "<mailto:bye@example.com>"
-  })).mail.to, "bye@example.com")
+  })).mail!.to, "bye@example.com")
 
   assert.strictEqual(unsub.fromHeaders(headers({ "From": "a@b.com" })).available, false)
   assert.strictEqual(unsub.fromHeaders([]).available, false)
@@ -174,7 +174,7 @@ test('unsubscribe: the ported cases', () => {
   // The whole message resource, which is what the reader holds.
   assert.strictEqual(unsub.fromMessage({
     payload: { headers: headers({ "List-Unsubscribe": "<mailto:bye@example.com>" }) }
-  }).mail.to, "bye@example.com")
+  }).mail!.to, "bye@example.com")
   assert.strictEqual(unsub.fromMessage(null).available, false)
 
   // ------------------------------------------------------------------- POST

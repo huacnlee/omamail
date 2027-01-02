@@ -49,13 +49,13 @@ export function usePreviewBackend(answer: PreviewAnswer): void {
 let pumping = false;
 
 /** Calls `method` and resolves with its `result`; rejects with BackendError. */
-export async function call<T = any>(method: string, params: object = {}): Promise<T> {
+export async function call<T = any>(method: string, params?: object): Promise<T> {
   if (stopping && method !== "system.quit") {
     throw new BackendError({ code: -32010, message: "Backend is shutting down" });
   }
   if (preview) {
     try {
-      return (await preview(method, params)) as T;
+      return (await preview(method, params ?? {})) as T;
     } catch (error) {
       throw failed(
         method,
@@ -66,7 +66,7 @@ export async function call<T = any>(method: string, params: object = {}): Promis
   startEvents();
   let reply: any;
   try {
-    reply = await Backend.request(method, params as any);
+    reply = await Backend.request(method, (params ?? {}) as any);
   } catch {
     throw failed(method, new BackendError({ code: -32010, message: "Backend unavailable" }));
   }
@@ -74,11 +74,10 @@ export async function call<T = any>(method: string, params: object = {}): Promis
   return (reply ? reply.result : null) as T;
 }
 
-const ANALYTICS_CONFIG = "analytics.json";
-
-export async function readAnalyticsConsent(): Promise<string | null> {
-  if (preview) return (await preview("analytics.consent.read", {})) as string | null;
-  return Backend.readConfig(ANALYTICS_CONFIG);
+/** The saved choice, or null before the user made one. */
+export async function readAnalyticsConsent(): Promise<boolean | null> {
+  if (preview) return (await preview("analytics.consent.read", {})) as boolean | null;
+  return Backend.readAnalyticsConsent();
 }
 
 export async function writeAnalyticsConsent(allowed: boolean): Promise<void> {

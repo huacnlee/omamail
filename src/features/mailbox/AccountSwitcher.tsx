@@ -81,11 +81,15 @@ export function AccountSwitcher(props: AccountSwitcherProps) {
       chooseMailbox(row.kind === "unified" ? "" : row.account!.id);
     });
   };
+  const trigger = () => {
+    const given = props.trigger;
+    return typeof given === "function" ? (given as (open: boolean) => JSX.Element)(switcherOpen()) : given;
+  };
   return (
     <Popover
       testID="account-switcher"
       title="Mailboxes"
-      trigger={typeof props.trigger === "function" ? props.trigger(switcherOpen()) : props.trigger}
+      trigger={trigger()}
       open={switcherOpen()}
       placement={props.placement ?? "top"}
       align={props.align ?? "start"}

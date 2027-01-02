@@ -12,9 +12,9 @@ import type {
 // result's fields without narrowing it first. These say so to the types and
 // change nothing at run time.
 const asEvent = (value: object) => value as CalendarEvent
-const written = (result: EventWriteResult) => result as Extract<EventWriteResult, { ok: true }>
-const accepted = (result: GoogleOptionsResult) => result as Extract<GoogleOptionsResult, { ok: true }>
-const errorOf = (result: EventWriteResult) => result.ok ? undefined : result.error
+const written = (result: EventWriteResult) => result as Extract<EventWriteResult, { outcome: "ok" }>
+const accepted = (result: GoogleOptionsResult) => result as Extract<GoogleOptionsResult, { outcome: "ok" }>
+const errorOf = (result: EventWriteResult) => result.outcome === "ok" ? undefined : result.error
 
 test("test_calendar_feed.js", () => {
 
@@ -24,7 +24,7 @@ test("test_calendar_feed.js", () => {
       {uid:"ongoing",start:{ms:150},end:{ms:250}},
       {uid:"future",start:{ms:300},end:{ms:400}},
       {uid:"all-day",start:{ms:0,allDay:true},end:{ms:1000,allDay:true}}
-    ] as CalendarEvent[]
+    ] as unknown as CalendarEvent[]
     assert.deepStrictEqual(Array.from(feed.agendaEvents(events,200),e=>e.uid),["all-day","ongoing","future"])
     assert.deepStrictEqual(Array.from(feed.agendaEvents(events,250),e=>e.uid),["all-day","future"])
     assert.strictEqual(feed.agendaEvents(events,1000).length,0)
@@ -60,11 +60,11 @@ test("test_calendar_feed.js", () => {
     assert.strictEqual(body.conferenceData,undefined)
     const edit = accepted(feed.googleOptions(body,{createMeet:true},source,{conferenceData:{conferenceId:"existing"}}))
     assert.strictEqual(edit.body.conferenceData,undefined,"a normal patch must preserve the existing conference")
-    assert.strictEqual(feed.googleOptions(body,{createMeet:true},source,null).ok,false)
+    assert.strictEqual(feed.googleOptions(body,{createMeet:true},source,null).outcome,"refused")
     const recurring = accepted(feed.googleOptions(body,{changeRecurrence:true,recurrence:{enabled:true,frequency:"WEEKLY",interval:2,count:4}},source,
       {recurrenceLines:["RRULE:FREQ=DAILY", "EXDATE:20261001T080000Z"]}))
     assert.deepStrictEqual(JSON.parse(JSON.stringify(recurring.body.recurrence)), ["RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=4", "EXDATE:20261001T080000Z"])
-    assert.strictEqual(feed.googleOptions(body,{changeRecurrence:true},source,{recurringEventId:"parent"}).ok,false)
+    assert.strictEqual(feed.googleOptions(body,{changeRecurrence:true},source,{recurringEventId:"parent"}).outcome,"refused")
     const guests = accepted(feed.googleOptions(body,{guestEmails:"person@example.org, new@example.org",reminderMode:"none"},source,
       {attendees:[{email:"person@example.org",responseStatus:"accepted",optional:true}]}))
     assert.strictEqual(guests.body.attendees![0].responseStatus,"accepted")
@@ -124,25 +124,25 @@ test("test_calendar_feed.js", () => {
     { start: { ms: new Date(2026, 7, 17, 10, 30).getTime(), allDay: false },
       end: { ms: new Date(2026, 7, 17, 11, 15).getTime() } },
     { start: { ms: week[2].startMs, allDay: true }, end: { ms: week[2].endMs } }
-  ] as CalendarEvent[], week, 7), 10, "a quiet morning opens at the first event, past the usual hour")
+  ] as unknown as CalendarEvent[], week, 7), 10, "a quiet morning opens at the first event, past the usual hour")
   assert.strictEqual(feed.weekOpeningHour([
     { start: { ms: new Date(2026, 7, 17, 5, 30).getTime(), allDay: false },
       end: { ms: new Date(2026, 7, 17, 6, 15).getTime() } },
     { start: { ms: new Date(2026, 7, 18, 20, 0).getTime(), allDay: false },
       end: { ms: new Date(2026, 7, 18, 22, 30).getTime() } }
-  ] as CalendarEvent[], week, 7), 5)
+  ] as unknown as CalendarEvent[], week, 7), 5)
   assert.strictEqual(feed.weekOpeningHour([{
     start: { ms: new Date(2026, 7, 17, 22, 0).getTime(), allDay: false },
     end: { ms: new Date(2026, 7, 18, 2, 0).getTime() }
-  }] as CalendarEvent[], week, 7), 0, "an overnight event remains visible on both days")
-  assert.strictEqual(feed.weekOpeningHour([{ start: { ms: week[2].startMs, allDay: true }, end: { ms: week[2].endMs } }] as CalendarEvent[],
+  }] as unknown as CalendarEvent[], week, 7), 0, "an overnight event remains visible on both days")
+  assert.strictEqual(feed.weekOpeningHour([{ start: { ms: week[2].startMs, allDay: true }, end: { ms: week[2].endMs } }] as unknown as CalendarEvent[],
     week, 7), 7, "an all-day event sits above the hours")
 
   const allDayEvents = [
     { uid: "a", start: { ms: week[0].startMs, allDay: true }, end: { ms: week[1].endMs } },
     { uid: "b", start: { ms: week[0].startMs, allDay: true }, end: { ms: week[0].endMs } },
     timed
-  ] as CalendarEvent[]
+  ] as unknown as CalendarEvent[]
   assert.strictEqual(feed.allDayEventsOnDay(allDayEvents, week[0]).length, 2)
   assert.strictEqual(feed.allDayEventsOnDay(allDayEvents, week[1]).length, 1)
   assert.strictEqual(feed.maxAllDayEvents(allDayEvents, week), 2)
@@ -413,7 +413,7 @@ test("test_calendar_feed.js", () => {
     endMs: Date.UTC(2026, 7, 24, 9, 0), location: "https://meet.example/room",
     description: "Weekly plan"
   }, 1234))
-  assert.strictEqual(created.ok, true)
+  assert.strictEqual(created.outcome, "ok")
   assert.strictEqual(created.uid, "omamail-1234")
   assert.ok(created.ics.indexOf("SUMMARY:Planning") > 0)
   assert.ok(created.ics.indexOf("DTSTART:20260824T080000Z") > 0)
@@ -429,7 +429,7 @@ test("test_calendar_feed.js", () => {
     endMs: Date.UTC(2026, 7, 24, 9, 0),
     recurrence: { enabled: true, frequency: "WEEKLY", interval: 2, count: 8 }
   }, 1234))
-  assert.strictEqual(recurring.ok, true)
+  assert.strictEqual(recurring.outcome, "ok")
   assert.ok(recurring.ics.indexOf("RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=8") > 0)
   assert.strictEqual(JSON.stringify(recurring.google.recurrence),
     JSON.stringify(["RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=8"]))
@@ -455,7 +455,7 @@ test("test_calendar_feed.js", () => {
     title: "Planning, moved", startMs: Date.UTC(2026, 7, 24, 10, 0),
     endMs: Date.UTC(2026, 7, 24, 11, 0), location: "", description: "Weekly plan"
   }, { uid: "omamail-1234", sequence: 0 }, 5678))
-  assert.strictEqual(updated.ok, true)
+  assert.strictEqual(updated.outcome, "ok")
   assert.strictEqual(updated.uid, "omamail-1234")
   assert.ok(updated.ics.indexOf("UID:omamail-1234") > 0)
   assert.ok(updated.ics.indexOf("SEQUENCE:1") > 0,
@@ -496,13 +496,13 @@ test("test_calendar_feed.js", () => {
   assert.strictEqual(convertedTimed.google.end.date,null)
   assert.strictEqual(convertedTimed.google.start.dateTime,"2026-09-09T10:00:00.000Z")
   assert.strictEqual(feed.googleEventPatch({title:"Undo",start:1,end:2},false).start.date,null)
-  assert.strictEqual(feed.editorDateRange("2026-09-09","11:15","2026-09-10","05:15",false).ok,true)
-  assert.strictEqual(feed.editorDateRange("2026-09-09","11:15","2026-09-09","05:15",false).ok,false)
-  assert.strictEqual(feed.editorDateRange("2026-09-09","11:15","2026-09-09","11:15",false).ok,false)
-  assert.strictEqual(feed.editorDateRange("2026-02-30","11:15","2026-03-02","11:15",false).ok,false)
-  assert.strictEqual(feed.editorDateRange("2026-09-09","24:15","2026-09-10","11:15",false).ok,false)
-  assert.strictEqual(feed.editorDateRange("2026-09-09","","2026-09-09","",true).ok,true)
-  assert.strictEqual(feed.editorDateRange("2026-09-10","","2026-09-09","",true).ok,false)
+  assert.strictEqual(feed.editorDateRange("2026-09-09","11:15","2026-09-10","05:15",false).outcome,"ok")
+  assert.strictEqual(feed.editorDateRange("2026-09-09","11:15","2026-09-09","05:15",false).outcome,"refused")
+  assert.strictEqual(feed.editorDateRange("2026-09-09","11:15","2026-09-09","11:15",false).outcome,"refused")
+  assert.strictEqual(feed.editorDateRange("2026-02-30","11:15","2026-03-02","11:15",false).outcome,"refused")
+  assert.strictEqual(feed.editorDateRange("2026-09-09","24:15","2026-09-10","11:15",false).outcome,"refused")
+  assert.strictEqual(feed.editorDateRange("2026-09-09","","2026-09-09","",true).outcome,"ok")
+  assert.strictEqual(feed.editorDateRange("2026-09-10","","2026-09-09","",true).outcome,"refused")
 
   // A CalDAV update replaces the whole resource, so fields this editor does not
   // draw must survive a change to the ones it does. In particular, editing the
@@ -577,7 +577,7 @@ test("test_calendar_feed.js", () => {
     endMs: new Date(2026, 7, 26).getTime()
   }, { uid: "conf-1", sequence: 1,
     start: { ms: new Date(2026, 7, 24).getTime(), allDay: true } }, 0))
-  assert.ok(allDayUpdate.ok)
+  assert.strictEqual(allDayUpdate.outcome, "ok")
   assert.ok(allDayUpdate.ics.indexOf("DTSTART;VALUE=DATE:20260824") > 0)
   assert.ok(allDayUpdate.ics.indexOf("DTEND;VALUE=DATE:20260826") > 0,
     "the exclusive end stays the day after the last one shown")
@@ -852,7 +852,7 @@ test("a rename cannot replace an ambiguous resource with the display times", () 
   const event = feed.eventsFromCaldav(reportFor(...lines, ...lines), "work")[0]
   const startMs = event.start.ms
   const result = feed.updateEvent({ title: "Renamed", startMs, endMs: startMs + 3600000 }, event, 1)
-  assert.strictEqual(result.ok, false)
+  assert.strictEqual(errorOf(result), "Could not identify a single event to update")
 })
 
 test("an unresolved series counts written times and places exceptions on their own clocks", () => {

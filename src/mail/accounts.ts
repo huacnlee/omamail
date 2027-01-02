@@ -314,7 +314,7 @@ export function namedIds(list: AccountList | null | undefined): string[] {
   return values.map((entry) => trimmed((entry || {}).id)).filter((id) => id !== "");
 }
 
-export function withoutId(ids: string[], id: string): string[] {
+export function withoutId(ids: string[] | null | undefined, id: string): string[] {
   return (Array.isArray(ids) ? ids : []).filter((value) => value !== id);
 }
 

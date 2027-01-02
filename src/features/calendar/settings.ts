@@ -57,7 +57,7 @@ const value = signal<CalendarSettingsValue>({ ...DEFAULTS });
 /** The stored read, once started: whether anything was stored. */
 let reading: Promise<boolean> | null = null;
 /** A setting changed in this run, which a late read or import must not undo. */
-let changed = false;
+let changed: boolean = false;
 
 function save() {
   Storage.setItem(KEY, JSON.stringify(value())).catch(() => {

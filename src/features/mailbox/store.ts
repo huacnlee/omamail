@@ -522,7 +522,8 @@ export function useMailboxSync() {
   // The backend's poll tick for an account: its watched labels are counted
   // again, as MailAccount.refresh() did on every tick.
   const off = on("mail.updated", (params: { accountId?: unknown }) => {
-    const id = typeof params?.accountId === "string" ? params.accountId : "";
+    const accountId = params?.accountId;
+    const id = typeof accountId === "string" ? accountId : "";
     if (id !== "" && accountById(id)) void refreshMonitored(id);
   });
   cleanup(off);

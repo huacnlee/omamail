@@ -96,7 +96,7 @@ export function ImapSetup(props: { context: SetupContext }) {
     const email = validatedAddress();
     if (!email) return;
     const check = Imap.validateSettings(currentSettings());
-    if (!check.ok) {
+    if (check.outcome !== "ok") {
       error.set(check.error);
       return;
     }
@@ -128,7 +128,7 @@ export function ImapSetup(props: { context: SetupContext }) {
     const email = validatedAddress();
     if (!email) return;
     const check = Imap.validateSettings(currentSettings());
-    if (!check.ok) {
+    if (check.outcome !== "ok") {
       error.set(check.error);
       return;
     }

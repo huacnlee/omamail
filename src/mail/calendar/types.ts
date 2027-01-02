@@ -174,12 +174,6 @@ export interface EventFields {
   [key: string]: unknown;
 }
 
-/** A rule's yes or no, with the words for a no. */
-export interface Verdict {
-  ok: boolean;
-  error: string;
-}
-
 /** The calendars of one account (or one owner), as the pickers group them. */
 export interface CalendarGroup {
   id: string;
@@ -190,8 +184,8 @@ export interface CalendarGroup {
 
 /** A source's validation: the normalized source, or the words for a no. */
 export type SourceVerdict =
-  | { ok: true; source: CalendarSource; error?: undefined }
-  | { ok: false; error: string; source?: undefined };
+  | { outcome: "ok"; source: CalendarSource; error?: undefined }
+  | { outcome: "refused"; error: string; source?: undefined };
 
 /** The colors a theme gives the palette's slots, by slot name. */
 export type PaletteColors = { [slot: string]: string };
@@ -281,16 +275,19 @@ export interface RecurrenceChoice {
 /** An RRULE's parts by name (FREQ, INTERVAL, BYDAY...), values as written. */
 export type RecurrenceParts = { [name: string]: string };
 
-/** A rule's no, with the words for it. */
+/**
+ * A rule's no, with the words for it. The results here are told apart by a text, not
+ * by `ok: boolean`, which nshs can misread (longbridge/nshs#17).
+ */
 export interface Refusal {
-  ok: false;
+  outcome: "refused";
   error: string;
 }
 
 /** The RRULE value for the editor's settings, "" for a single event. */
-export type RecurrenceRuleResult = Refusal | { ok: true; rule: string };
+export type RecurrenceRuleResult = Refusal | { outcome: "ok"; rule: string };
 
-/** Event fields once validateEventFields has checked them. */
+/** An event's fields, read and trimmed. */
 export interface CheckedEventFields {
   title: string;
   start: number;
@@ -299,10 +296,8 @@ export interface CheckedEventFields {
   location?: string;
 }
 
-export type ValidatedEventFields = Refusal | ({ ok: true } & CheckedEventFields);
-
 /** The editor's dates and times read as a range. */
-export type EditorDateRange = Refusal | { ok: true; error: ""; startMs: number; endMs: number };
+export type EditorDateRange = Refusal | { outcome: "ok"; error: ""; startMs: number; endMs: number };
 
 /** A start or end as Google's write API takes it; null clears it in a PATCH. */
 export interface GoogleEventTime {
@@ -328,7 +323,7 @@ export interface GoogleEventBody {
   };
 }
 
-export type GoogleOptionsResult = Refusal | { ok: true; body: GoogleEventBody };
+export type GoogleOptionsResult = Refusal | { outcome: "ok"; body: GoogleEventBody };
 
 /** A start or end as Microsoft Graph takes it. */
 export interface GraphEventTime {
@@ -348,7 +343,7 @@ export interface GraphEventBody {
 
 /** A new or edited event, written for every provider at once. */
 export type EventWriteResult = Refusal | {
-  ok: true;
+  outcome: "ok";
   uid: string;
   /** The iCalendar resource for CalDAV. */
   ics: string;

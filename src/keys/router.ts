@@ -179,12 +179,19 @@ export function isPlainKey(keystroke: string): boolean {
 /** How many mounted components run the router (`useKeyRouter`). */
 const routers = signal(0);
 
+interface LiveBindings {
+  keys: Map<string, Keys.SequenceEntry>;
+  layer: Record<string, () => void> | null;
+  typing: boolean;
+  fieldActive: boolean;
+}
+
 /** What the router binds right now (reactive): every live keystroke and the
  * row it runs, after the input method, the focused field, the open key
  * layer and the shortcut sheet have taken theirs. The application menu
  * (src/shell/menuBar.ts) reads the same map, so an item is enabled exactly
  * when its shortcut works. */
-export const liveBindings = computed(() => {
+export const liveBindings = computed((): LiveBindings => {
   const keys = new Map<string, Keys.SequenceEntry>();
   const layer = keyLayer();
   // No window has the router: nothing is bound (a hidden window, a test).

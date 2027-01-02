@@ -45,7 +45,7 @@ async function proposalDuringTransition(transition: () => void) {
   setComposeRpc({
     async call<T = any>(method: string): Promise<T> {
       calls.push(method);
-      return (method === "message.compose" ? { raw: "UkFX", draftId: "" } : {}) as T;
+      return (method === "message.compose" ? { raw: "UkFX", draftId: "" } : {}) as unknown as T;
     },
     on: () => () => {},
   });
@@ -100,7 +100,7 @@ async function proposalWithoutMatchingEditor(unrelatedEditor: boolean) {
           },
         } as T;
       }
-      if (method === "outbox.snapshot") return { accountId: account.id, revision: 1, entries: [] } as T;
+      if (method === "outbox.snapshot") return { accountId: account.id, revision: 1, entries: [] } as unknown as T;
       return {} as T;
     },
     on: () => () => {},

@@ -22,7 +22,7 @@ export function load(text?: unknown): CalendarCacheStore {
   if (!isObject(raw) || Number(raw.version) !== VERSION || !isObject(raw.ranges))
     return emptyStore()
   // Each range is still unchecked; its fields are read as `unknown`.
-  return { version: VERSION, ranges: raw.ranges as { [key: string]: CalendarCacheRange } }
+  return { version: VERSION, ranges: raw.ranges as unknown as { [key: string]: CalendarCacheRange } }
 }
 
 export function serialize(store?: CalendarCacheStore | null): string {
@@ -64,18 +64,29 @@ export function eventsFor(store: CalendarCacheStore | null | undefined, scope: s
   return out.sort(compareEvents)
 }
 
+function hasRanges(store: CalendarCacheStore | null | undefined): boolean {
+  return !!store && isObject(store.ranges)
+}
+
+/** The stored events of the sources that were not refreshed. */
+function keptEvents(events: readonly unknown[], refreshedSourceIds: string[]): CalendarEvent[] {
+  var kept: CalendarEvent[] = []
+  for (const event of events)
+    if (isObject(event) && refreshedSourceIds.indexOf(String(event.sourceId || "")) < 0)
+      kept.push(event as unknown as CalendarEvent)
+  return kept
+}
+
 export function putRange(store: CalendarCacheStore | null | undefined, scope: string | null | undefined,
     startMs: number, endMs: number, events?: CalendarEvent[] | null, nowMs?: number,
     refreshedSourceIds?: string[] | null): CalendarCacheStore {
-  var source: { [key: string]: CalendarCacheRange } = store && isObject(store.ranges) ? store.ranges : {}
+  var source: { [key: string]: CalendarCacheRange } = hasRanges(store) ? store!.ranges : {}
   var ranges: { [key: string]: CalendarCacheRange } = {}
   for (var key in source) ranges[key] = source[key]
   var kept: CalendarEvent[] = Array.isArray(events) ? events.slice() : []
   var old = source[rangeKey(scope, startMs, endMs)]
   if (Array.isArray(refreshedSourceIds) && old && Array.isArray(old.events)) {
-    kept = kept.concat(old.events.filter(function(event: CalendarEvent | null | undefined) {
-      return event && refreshedSourceIds.indexOf(String(event.sourceId || "")) < 0
-    }))
+    kept = kept.concat(keptEvents(old.events, refreshedSourceIds))
   }
   ranges[rangeKey(scope, startMs, endMs)] = {
     startMs: Number(startMs) || 0,

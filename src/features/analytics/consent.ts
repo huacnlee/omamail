@@ -8,8 +8,7 @@ export const analyticsConsent = {
   choice,
   saving,
   async load() {
-    const stored = await readAnalyticsConsent().catch(() => null);
-    choice.set(stored === "true" ? true : stored === "false" ? false : null);
+    choice.set(await readAnalyticsConsent().catch(() => null));
   },
   async save(allowed: boolean) {
     if (saving()) return;

@@ -15,11 +15,10 @@ type Label = { id: string; name: string; rawName: string; system?: boolean; unre
 const LONG = "客户合同与发票归档二零二六年度第一季度";
 
 function backend(accounts: Acct[], calls: { method: string; params: any }[], labels: Label[]) {
-  const files: Record<string, string> = {};
   let next = 100;
   return {
     "omamail-native": {
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         calls.push({ method, params });
         if (method === "accounts.read") return { result: { revision: "r1", registry: { version: 1, accounts, activeId: "" } } };
         if (method === "gmail.labels") return { result: labels.map((l) => ({ ...l })) };
@@ -45,10 +44,9 @@ function backend(accounts: Acct[], calls: { method: string; params: any }[], lab
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => files[name] ?? null,
-      "Backend.writeConfig": (name: string, text: string) => {
-        files[name] = text;
-      },
+      "Backend.readAnalyticsConsent": false,
+      "Backend.readConfig": null,
+      "Backend.writeConfig": () => undefined,
     },
   };
 }

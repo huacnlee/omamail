@@ -74,7 +74,7 @@ test("Back on a root hands back the same stack", () => {
   expect(nav.pop(calendar)).toBe(calendar);
   expect(nav.pop(picker)).toBe(picker);
   expect(nav.pop(reader1)).not.toBe(reader1);
-  expect(nav.pop([])).toEqual([{ kind: "list" }]);
+  expect(nav.pop([] as nav.NavEntry[])).toEqual([{ kind: "list" }]);
   expect(nav.pop(null as unknown as nav.NavStack)).toEqual([{ kind: "list" }]);
 });
 

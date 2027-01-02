@@ -32,7 +32,7 @@ import type { SendIdentity } from "../../mail/compose/senders";
 import { SendQueue, type OutboxEntry } from "../../mail/compose/sendQueue";
 
 // Every backend call goes through compose's seam, so a preview can run on synthetic data.
-const call = <T = any>(method: string, params: object = {}): Promise<T> => composeRpc().call<T>(method, params);
+const call = <T = any>(method: string, params?: object): Promise<T> => composeRpc().call<T>(method, params ?? {});
 const on = (method: string, listener: (params: any) => void): (() => void) => composeRpc().on(method, listener);
 
 // ------------------------------------------------------------------ types
@@ -568,7 +568,7 @@ async function beginReply(reply: NonNullable<ComposeRequest["replyTo"]>, account
 function readParts(accountId: string, messageId: string, listed: any[]) {
   const host = composeHost();
   return Promise.all(
-    listed.map(async (source) => {
+    listed.map(async (source): Promise<{ file: Attachment | null; error: string }> => {
       try {
         const data = await host.attachment(accountId, messageId, String(source?.attachmentId || ""));
         return { file: { filename: String(source?.filename || "attachment"), mimeType: String(source?.mimeType || "application/octet-stream"), size: Math.max(0, Math.floor(Number(source?.size) || 0)), data }, error: "" };
@@ -1072,7 +1072,7 @@ function readAttachment(job: AttachJob): Promise<Attachment> {
   return job.read;
 }
 
-async function pumpAttach() {
+async function pumpAttach(): Promise<void> {
   if (attachBusy || attachJobs.length === 0) {
     attachingSignal.set(attachBusy || attachJobs.length > 0);
     return;

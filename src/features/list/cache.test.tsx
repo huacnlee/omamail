@@ -47,7 +47,7 @@ function backend(options: Options = {}) {
   let emptied = false;
   const modules = {
     "omamail-native": {
-      "Backend.request": async (method: string, params: any) => {
+      "Backend.request": async (method: string, params: any): Promise<any> => {
         calls.push({ method, params: JSON.parse(JSON.stringify(params ?? {})) });
         if (method.startsWith("cache.query") && method !== "cache.queryRestore") {
           if (options.staleFirst && !staled && method === "cache.queryGet") {
@@ -107,7 +107,8 @@ function backend(options: Options = {}) {
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => name === "analytics.json" ? "false" : null,
+      "Backend.readAnalyticsConsent": false,
+      "Backend.readConfig": null,
       "Backend.writeConfig": () => undefined,
     },
   };
@@ -157,7 +158,7 @@ test("a view paints from the cache, then the live answer replaces it and is writ
   const before = calls.length;
   live.arm(() => app.shows("text:Cached from last visit") && !app.shows("text:Live one"));
   await app.press("Inbox");
-  expect(live.saw).toBe(true);
+  await app.waitUntil(() => live.saw);
   const get = calls.slice(before).find((c) => c.method === "cache.queryGet")!;
   expect(get.params.query).toBe("folder:INBOX");
   expect(get.params.limit).toBe(50);
@@ -190,7 +191,7 @@ test("a Chinese search shows cached matches before the server answers", async ()
   await app.type("label:Search mail", "评审");
   live.arm(() => app.shows("text:季度评审") && app.shows("text:请在周四之前提交材料"));
   await app.keyboard.press("Enter");
-  expect(live.saw).toBe(true);
+  await app.waitUntil(() => live.saw);
   const search = calls.filter((c) => c.method === "cache.queryGet").find((c) => c.params.search === "评审")!;
   expect(search.params.query).toBe("text:评审");
   // The server's answer is the result: the preview does not survive it.

@@ -13,7 +13,7 @@ import { RESOURCE } from "./fixtures/sample";
 const A = "imap:ada@example.com";
 const B = "imap:bob@example.com";
 const row = (id: string, members: string[]) => ({
-  id, threadId: "t1", subject: "Lunch", date: 1, internalDate: 1, labelIds: [],
+  id, threadId: "t1", subject: "Lunch", date: new Date(1), internalDate: 1, labelIds: [],
   thread: { id: "t1", count: members.length, unread: false, flagged: false, memberIds: members },
 }) as any;
 

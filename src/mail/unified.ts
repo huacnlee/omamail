@@ -41,10 +41,10 @@ export function notifiedId(unified: boolean, accountId: string, messageId: strin
 }
 
 /** A row's time, whatever shape the provider dated it in. */
-export function messageTime(item: { date?: unknown; internalDate?: unknown } | null | undefined): number {
+export function messageTime(item: Summary | { date?: unknown; internalDate?: unknown } | null | undefined): number {
   const value = item ? item.date : null;
   if (value instanceof Date) return value.getTime();
-  if (value && typeof (value as { getTime?: unknown }).getTime === "function") return (value as Date).getTime();
+  if (value && typeof value === "object" && typeof (value as { getTime?: unknown }).getTime === "function") return (value as Date).getTime();
   const numeric = Number(value);
   if (isFinite(numeric) && numeric > 0) return numeric;
   const parsed = Date.parse(String(value ?? ""));

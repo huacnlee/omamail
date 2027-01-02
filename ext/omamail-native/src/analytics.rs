@@ -27,6 +27,19 @@ static SENDS: Mutex<BatchState> = Mutex::new(BatchState {
     active: None,
 });
 
+/// The saved choice, or `None` before the user made one.
+pub fn read_consent() -> Result<Option<bool>, String> {
+    Ok(choice(app_config::read(FILE)?.as_deref()))
+}
+
+fn choice(text: Option<&str>) -> Option<bool> {
+    match text {
+        Some("true") => Some(true),
+        Some("false") => Some(false),
+        _ => None,
+    }
+}
+
 pub fn write_consent(allowed: bool) -> Result<(), String> {
     let mut state = SENDS.lock().map_err(|_| "analytics_unavailable")?;
     if !allowed {
@@ -63,7 +76,7 @@ pub async fn send_batch(body: String) -> Result<u16, String> {
             .as_ref()
             .ok_or_else(|| "analytics_unavailable".to_owned())?;
         let request = runtime.spawn(async move {
-            if !matches!(app_config::read(FILE), Ok(Some(text)) if text == "true") {
+            if !matches!(read_consent(), Ok(Some(true))) {
                 return Ok(400);
             }
             omamail::public_http::post_usage_batch(body).await
@@ -81,6 +94,15 @@ pub async fn send_batch(body: String) -> Result<u16, String> {
 mod tests {
     use super::*;
     use tokio::sync::oneshot;
+
+    #[test]
+    fn only_a_saved_true_or_false_is_a_choice() {
+        assert_eq!(choice(Some("true")), Some(true));
+        assert_eq!(choice(Some("false")), Some(false));
+        for text in [None, Some(""), Some("null"), Some("true\n"), Some("{}")] {
+            assert_eq!(choice(text), None);
+        }
+    }
 
     #[tokio::test]
     async fn opting_out_aborts_a_batch_waiting_to_connect() {

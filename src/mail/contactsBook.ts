@@ -50,7 +50,8 @@ export function createContactBook(
   getAccounts: AccountsProvider = () => app.accounts(),
 ) {
   const local = signal<Contact[]>([]);
-  const google = signal<Record<string, Contact[]>>({});
+  // An account with no answer yet has no rows; nshs skips an `Array.isArray` its types call settled.
+  const google = signal<Record<string, Contact[] | undefined>>({});
   const mailbox = signal<Record<string, MailboxBooksState>>({});
   const contacts = signal<Contact[]>([]);
   const loading = signal(false);
@@ -82,8 +83,9 @@ export function createContactBook(
     const g = untracked(google);
     const m = untracked(mailbox);
     for (const account of getAccounts()) {
-      if ((account.provider === "gmail" || account.provider === "") && Array.isArray(g[account.id])) {
-        merged.push(...g[account.id]);
+      const rows = g[account.id];
+      if ((account.provider === "gmail" || account.provider === "") && rows) {
+        merged.push(...rows);
       }
       const books = m[account.id];
       if (canHaveBooks(account) && books && books.state === "on" && Array.isArray(books.contacts)) {

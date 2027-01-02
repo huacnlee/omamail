@@ -264,7 +264,8 @@ export class SendQueue {
     const id = pending.id;
     this.request("outbox.snapshot", { sendId: id }).then(
       (result) => {
-        if (!result || !Array.isArray(result.entries) || !this.undoPending || this.undoPending.id !== id) return;
+        const still = this.undoPending;
+        if (!result || !Array.isArray(result.entries) || !still || still.id !== id) return;
         if (result.entries.length > 0) this.apply(result, true);
         const cancelled = result.entries.length > 0 && result.entries[0].state === "cancelled";
         this.host.note(cancelled ? "Send undone" : "That message could not be undone");

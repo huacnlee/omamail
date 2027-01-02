@@ -17,7 +17,7 @@ function backend(calls: Call[], recovery: { record: any } = { record: { version:
   const entries: any[] = [];
   return {
     "omamail-native": {
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         calls.push({ method, params });
         if (method === "accounts.read") return { result: { revision: "r1", registry: { version: 1, accounts: ACCOUNTS, activeId: "jane@example.com" } } };
         if (method === "gmail.sendAs") return { result: [{ email: "jane@example.com", displayName: "", isPrimary: true }] };
@@ -49,7 +49,7 @@ function backend(calls: Call[], recovery: { record: any } = { record: { version:
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": () => null,
+      "Backend.readConfig": null,
       "Backend.writeConfig": () => undefined,
     },
   };

@@ -33,12 +33,12 @@ test("test_calendar_sources.js", () => {
 
   const roundTrip = sources.load(sources.serialize(list))
   assert.deepStrictEqual(JSON.parse(sources.serialize(roundTrip)), JSON.parse(sources.serialize(list)))
-  assert.strictEqual(sources.validate({ kind: "caldav", url: "http://remote.example/x", username: "me" }).ok, false)
-  assert.strictEqual(sources.validate({ kind: "caldav", url: "https://remote.example/x", username: "" }).ok, false)
+  assert.strictEqual(sources.validate({ kind: "caldav", url: "http://remote.example/x", username: "me" }).outcome, "refused")
+  assert.strictEqual(sources.validate({ kind: "caldav", url: "https://remote.example/x", username: "" }).outcome, "refused")
   assert.strictEqual(sources.validate({
     kind: "caldav", name: "", url: "https://remote.example/x", username: "me"
   }).error, "Add a calendar name")
-  assert.strictEqual(sources.validate({ kind: "google", accountId: "me@gmail.com" }).ok, true)
+  assert.strictEqual(sources.validate({ kind: "google", accountId: "me@gmail.com" }).outcome, "ok")
   assert.deepStrictEqual(JSON.parse(JSON.stringify(sources.keyringAttributes("nextcloud-personal"))), [
     "service", "omamail", "kind", "calendar-password", "source", "nextcloud-personal"
   ])
@@ -393,11 +393,11 @@ test("test_calendar_sources.js", () => {
       kind: "imap", accountId: "imap:me@example.org", name: "Work",
       url: "https://mail.example.org/dav/me/work/"
     })
-    assert.strictEqual(valid.ok, true)
+    assert.strictEqual(valid.outcome, "ok")
     assert.strictEqual(sources.validate({
       kind: "imap", accountId: "imap:me@example.org", name: "Work",
       url: "http://mail.example.org/dav/me/work/"
-    }).ok, false, "plain HTTP is refused")
+    }).outcome, "refused", "plain HTTP is refused")
 
     const manual = sources.add(sources.emptyList(), {
       id: "caldav:old", kind: "caldav", name: "Work (manual)",

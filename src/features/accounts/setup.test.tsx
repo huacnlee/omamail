@@ -11,12 +11,24 @@ interface Request {
   params: any;
 }
 
-function backend(requests: Request[], options: { refuse?: boolean } = {}) {
+interface Options {
+  refuse?: boolean;
+  /** The saved analytics choice: refused, so its prompt stays away, unless a test asks for the prompt (null). */
+  consent?: boolean | null;
+  onConsent?: (allowed: boolean) => void;
+  /** Answers a method in place of the replies below; undefined leaves it to them. */
+  answer?: (method: string, params: any) => any;
+  onWriteConfig?: (name: string, text: string) => void;
+}
+
+function backend(requests: Request[], options: Options = {}) {
   let saved: any = { version: 1, accounts: [], activeId: "" };
   return {
     "omamail-native": {
-      "Backend.request": (method: string, params: any) => {
+      "Backend.request": (method: string, params: any): any => {
         requests.push({ method, params: JSON.parse(JSON.stringify(params ?? {})) });
+        const answer = options.answer?.(method, params);
+        if (answer !== undefined) return answer;
         switch (method) {
           case "accounts.read":
             return { result: { revision: "r" + requests.length, registry: saved } };
@@ -38,21 +50,23 @@ function backend(requests: Request[], options: { refuse?: boolean } = {}) {
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => name === "analytics.json" ? "false" : null,
-      "Backend.writeConfig": () => undefined,
-      "Backend.writeAnalyticsConsent": (_allowed: boolean): void => {},
+      "Backend.readAnalyticsConsent": options.consent === undefined ? false : options.consent,
+      "Backend.readConfig": null,
+      "Backend.writeConfig": (name: string, text: string): void => options.onWriteConfig?.(name, text),
+      "Backend.writeAnalyticsConsent": (allowed: boolean): void => options.onConsent?.(allowed),
     },
   };
 }
 
 test("a first run opens the chooser, and IMAP signs in through the keyring", async () => {
   const requests: Request[] = [];
-  const modules = backend(requests);
   const consent: boolean[] = [];
-  modules["omamail-native"]["Backend.readConfig"] = () => null;
-  modules["omamail-native"]["Backend.writeAnalyticsConsent"] = (allowed) => {
-    consent.push(allowed);
-  };
+  const modules = backend(requests, {
+    consent: null,
+    onConsent: (allowed) => {
+      consent.push(allowed);
+    },
+  });
   const app = await open("../../../App.tsx", { modules, width: 1280, height: 820 });
   await app.waitFor("id:analytics-consent-cancel");
   await app.press("id:analytics-consent-cancel");
@@ -111,26 +125,22 @@ test("settings lists the mailbox, and Edit... opens its form without the passwor
   expect(app.shows("text:" + SECRET)).toBe(false);
 });
 
-// The plugin-settings.json import is covered by settings/model.test.ts: a
-// stand-in module answers with a promise, so the synchronous readConfig the
-// store does cannot see a stand-in file here (see src/shell/Shell.test.tsx).
+// The plugin-settings.json import is covered by settings/model.test.ts.
 
 // A release backend ships a Google client, but a user whose sign-in it cannot
 // finish still brings their own, as the Qt client allowed.
 test("with a shipped Google client, Change... saves the user's own client", async () => {
   const requests: Request[] = [];
-  const modules = backend(requests);
-  const native: Record<string, (...args: any[]) => any> = modules["omamail-native"];
-  const request = native["Backend.request"];
-  native["Backend.request"] = (method: string, params: any) =>
-    method === "auth.builtinClient"
-      ? { result: { clientId: "999-shipped.apps.googleusercontent.com", clientSecret: "GOCSPX-shipped" } }
-      : request(method, params);
   const written: Record<string, string> = {};
-  native["Backend.writeConfig"] = (name: string, text: string) => {
-    written[name] = text;
-  };
-  native["Backend.readConfig"] = (name: string) => (name === "analytics.json" ? "false" : written[name] ?? null);
+  const modules = backend(requests, {
+    answer: (method) =>
+      method === "auth.builtinClient"
+        ? { result: { clientId: "999-shipped.apps.googleusercontent.com", clientSecret: "GOCSPX-shipped" } }
+        : undefined,
+    onWriteConfig: (name, text) => {
+      written[name] = text;
+    },
+  });
   const app = await open("../../../App.tsx", { modules, width: 1280, height: 820 });
   await app.waitFor("id:provider-gmail");
   await app.press("id:provider-gmail");
@@ -145,20 +155,16 @@ test("with a shipped Google client, Change... saves the user's own client", asyn
   const saved = JSON.parse(written["credentials.json"]).installed;
   expect(saved.client_id).toBe("123-own.apps.googleusercontent.com");
   expect(saved.client_secret).toBe("GOCSPX-own");
-  // Reading the file back is not checked: a stand-in module answers with a
-  // promise, so the synchronous readConfig cannot see it (see the note below).
+  // Reading the file back is not checked: readConfig answers at once, so its
+  // stand-in is a value and never holds what was written.
 });
 
 test("Microsoft 365 uses the browser by default and cancels it before switching to device codes", async () => {
   const requests: Request[] = [];
-  const modules = backend(requests);
-  const native: Record<string, (...args: any[]) => any> = modules["omamail-native"];
-  const request = native["Backend.request"];
   const requestId = "0123456789abcdef0123456789abcdef";
   const url = "https://login.microsoftonline.com/example.org/oauth2/v2.0/authorize?state=synthetic";
   let approved = false;
-  native["Backend.request"] = (method: string, params: any) => {
-    const reply = request(method, params);
+  const answer = (method: string): any => {
     switch (method) {
       case "m365.browserBegin":
         return { result: { requestId, url, expiresIn: 300 } };
@@ -171,9 +177,10 @@ test("Microsoft 365 uses the browser by default and cancels it before switching 
       case "m365.signInBegin":
         return { result: { requestId: "device", userCode: "ABCD-1234", verificationUri: "https://microsoft.com/devicelogin" } };
       default:
-        return reply;
+        return undefined;
     }
   };
+  const modules = backend(requests, { answer });
   const app = await open("../../../App.tsx", { modules, width: 1100, height: 800 });
   await app.waitFor("id:provider-m365");
   await app.press("id:provider-m365");

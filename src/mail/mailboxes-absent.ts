@@ -78,6 +78,6 @@ export function m365AbsentMailboxes(result: unknown): string[] | null {
  * has an Archive folder. Before an answer: Archive is absent.
  */
 export function imapAbsentMailboxes(folders: unknown): string[] {
-  const special = isObject(folders) && isObject(folders.special) ? folders.special : {};
+  const special: Record<string, unknown> = isObject(folders) && isObject(folders.special) ? folders.special : {};
   return trimmed(special["\\archive"]) !== "" ? [] : ["archive"];
 }

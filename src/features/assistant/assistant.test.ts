@@ -7,7 +7,7 @@ import { DEFAULT_BASE_SIZE, setOmarchyFont, uiScale } from "../../ui/font";
 import { registerAssistantHost } from "./host";
 import { AgentRunner } from "./runner";
 import { diagnose, runner, sendProposal } from "./service";
-import { Storage } from "nsh";
+import { effect, Storage } from "nsh";
 import { aiSettings, parseAiSettings } from "./settings";
 import { DiagnosticLog, diagnosticPrompt, diagnosticReport } from "./diagnostics";
 
@@ -174,7 +174,7 @@ test("when the system agent refuses or fails, Diagnose copies the report instead
       openAgent: () => Promise.reject(new Error(failure)),
       copy: (text) => {
         copied.push(text);
-        return Promise.resolve("written");
+        return Promise.resolve("written" as const);
       },
     });
     expect(notice).toBe("Diagnosis copied. Paste it into your AI agent.");
@@ -210,7 +210,6 @@ test("AI settings save themselves, with no dock mounted", async () => {
 });
 
 test("History paging shows Newer chats once the list has moved past the first page", async () => {
-  const { effect } = await import("nsh");
   const { r } = fakeRunner({});
   r.hasMoreJobs.set(true);
   const seen: boolean[] = [];

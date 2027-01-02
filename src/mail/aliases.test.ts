@@ -50,7 +50,7 @@ is(aliases.format([
 // The settings page re-formats this list every time it opens and writes back
 // what it shows, so anything `format` produces that `parse` reads differently
 // is a value the user loses without touching the field.
-function roundTrip(text) {
+function roundTrip(text: string) {
   return aliases.format(aliases.parse(text))
 }
 

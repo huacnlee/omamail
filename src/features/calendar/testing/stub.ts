@@ -37,10 +37,9 @@ export type Params = { operation?: string; source?: { kind?: string }; start?: u
 export type Call = { method: string; params: Params };
 
 export function backend(log: Call[], events: unknown[], caldav = "") {
-  const files: Record<string, string> = {};
   return {
     "omamail-native": {
-      "Backend.request": (method: string, params: Params) => {
+      "Backend.request": (method: string, params: Params): any => {
         log.push({ method, params });
         if (method === "calendar.request") {
           if (params.operation === "list" && params.source?.kind === "caldav") return { result: { status: 200, body: caldav } };
@@ -58,8 +57,8 @@ export function backend(log: Call[], events: unknown[], caldav = "") {
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => files[name] ?? null,
-      "Backend.writeConfig": (name: string, text: string) => { files[name] = text; },
+      "Backend.readConfig": null,
+      "Backend.writeConfig": () => undefined,
     },
   };
 }
