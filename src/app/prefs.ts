@@ -119,8 +119,8 @@ function same(a: WindowPrefs, b: WindowPrefs): boolean {
 
 // ------------------------------------------------------------ the file
 
-/** The file's text. The backend answers at once; a test's stand-in answers
- * with a promise, and both are taken. */
+/** The file's text. The backend answers at once; on QuickJS a test's function
+ * stand-in (the preview guard's) answers with a promise, and both are taken. */
 function readFile(): string | null | Promise<string | null> {
   try {
     const result = Backend.readConfig(FILE) as unknown;

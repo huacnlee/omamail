@@ -15,7 +15,6 @@ type Label = { id: string; name: string; rawName: string; system?: boolean; unre
 const LONG = "客户合同与发票归档二零二六年度第一季度";
 
 function backend(accounts: Acct[], calls: { method: string; params: any }[], labels: Label[]) {
-  const files: Record<string, string> = {};
   let next = 100;
   return {
     "omamail-native": {
@@ -47,9 +46,7 @@ function backend(accounts: Acct[], calls: { method: string; params: any }[], lab
       "Backend.os": () => "linux",
       "Backend.readAnalyticsConsent": false,
       "Backend.readConfig": null,
-      "Backend.writeConfig": (name: string, text: string) => {
-        files[name] = text;
-      },
+      "Backend.writeConfig": () => undefined,
     },
   };
 }

@@ -91,6 +91,9 @@ jobs:
       # file compiles the app, and with four at once that alone can take the
       # test's 30 seconds.
       - run: nsh test --nshs -j 2
+      # And on QuickJS: a revert goes back to it, and only there does the
+      # preview guard see a leak through a member that returns at once.
+      - run: nsh test
 
   # iOS and Android apps run the backend in-process (no `omamail serve`
   # child). Keep the library building there so desktop-only code paths stay

@@ -37,7 +37,6 @@ export type Params = { operation?: string; source?: { kind?: string }; start?: u
 export type Call = { method: string; params: Params };
 
 export function backend(log: Call[], events: unknown[], caldav = "") {
-  const files: Record<string, string> = {};
   return {
     "omamail-native": {
       "Backend.request": (method: string, params: Params): any => {
@@ -59,7 +58,7 @@ export function backend(log: Call[], events: unknown[], caldav = "") {
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
       "Backend.readConfig": null,
-      "Backend.writeConfig": (name: string, text: string) => { files[name] = text; },
+      "Backend.writeConfig": () => undefined,
     },
   };
 }

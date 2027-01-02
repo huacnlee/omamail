@@ -11,7 +11,7 @@ usePreviewBackend(async (method, { body, text }) => {
   switch (method) {
     case "analytics.consent.read":
       const stored = await Storage.getItem("fixture.consentFile");
-      return stored === null ? null : stored === "true";
+      return stored === "true" ? true : stored === "false" ? false : null;
     case "analytics.consent.write":
       if (await Storage.getItem("fixture.failConsentWrite")) throw new Error("Consent write failed");
       return Storage.setItem("fixture.consentFile", text);

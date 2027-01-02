@@ -8,6 +8,10 @@
 //   ...
 //   assertGuarded(guard);
 //
+// On nshs an unanswered member that returns at once (`Backend.readConfig`)
+// throws before the stand-in records the call: only the QuickJS run of the
+// tests reports such a leak.
+//
 // The guard fails closed. With `--target` the runtime takes no stand-ins
 // (ERR_NSH_TEST_UNSUPPORTED); `openGuarded` then opens unguarded and accepts
 // that only once the run proves it is on a real platform (`app.screenshot()`,
@@ -49,7 +53,7 @@ export interface NativeGuard {
   modules: Modules;
   /** Unexpected calls, as "Backend.request system.info" or "Backend.readConfig". */
   calls: string[];
-  /** Calls the test allowed through `answers`, in the same form. */
+  /** Calls the test allowed through a function in `answers`, in the same form. */
   answered: string[];
   /** Fails the test when anything reached the native module unasked. */
   assertNoCalls(): void;
