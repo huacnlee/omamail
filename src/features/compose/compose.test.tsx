@@ -49,7 +49,7 @@ function backend(calls: Call[], recovery: { record: any } = { record: { version:
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": () => null,
+      "Backend.readConfig": null,
       "Backend.writeConfig": () => undefined,
     },
   };

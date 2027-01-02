@@ -48,6 +48,11 @@ impl Backend {
         analytics::send_batch(body).await
     }
 
+    /// The saved analytics preference, or null before the user chose.
+    pub fn read_analytics_consent() -> Result<Option<bool>, String> {
+        analytics::read_consent()
+    }
+
     /// Saves the analytics preference and cancels the active send when revoked.
     pub fn write_analytics_consent(allowed: bool) -> Result<(), String> {
         analytics::write_consent(allowed)

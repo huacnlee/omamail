@@ -19,7 +19,8 @@ for (const [outcome, notice] of [
             : { result: null },
         "Backend.nextEvent": () => null,
         "Backend.shutdown": () => undefined,
-        "Backend.readConfig": (name: string) => (name === "analytics.json" ? "false" : null),
+        "Backend.readAnalyticsConsent": false,
+        "Backend.readConfig": null,
         "Backend.writeConfig": () => undefined,
         "Diagnostics.openAgent": (report: string) => {
           reports.push(report);

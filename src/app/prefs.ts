@@ -124,10 +124,12 @@ function same(a: WindowPrefs, b: WindowPrefs): boolean {
 function readFile(): string | null | Promise<string | null> {
   try {
     const result = Backend.readConfig(FILE) as unknown;
+    // The text first: on nshs, a cast of it to a promise throws.
+    if (typeof result === "string") return result;
     if (result && typeof (result as Promise<unknown>).then === "function") {
       return (result as Promise<unknown>).then((v) => (typeof v === "string" ? v : null), () => null);
     }
-    return typeof result === "string" ? result : null;
+    return null;
   } catch {
     return null;
   }

@@ -58,7 +58,7 @@ export function backend(log: Call[], events: unknown[], caldav = "") {
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => files[name] ?? null,
+      "Backend.readConfig": null,
       "Backend.writeConfig": (name: string, text: string) => { files[name] = text; },
     },
   };

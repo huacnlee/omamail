@@ -26,6 +26,7 @@ export const NATIVE_MEMBERS = [
   "Backend.resolveTimeZone",
   "Backend.request",
   "Backend.sendAnalyticsBatch",
+  "Backend.readAnalyticsConsent",
   "Backend.writeAnalyticsConsent",
   "Backend.nextEvent",
   "Backend.shutdown",
@@ -56,8 +57,10 @@ export interface NativeGuard {
 
 export interface GuardOptions {
   /** Stand-ins the test allows, by member ("Backend.request"): their result
-   * is what the app gets (a function's result, as a promise). */
-  answers?: Partial<Record<(typeof NATIVE_MEMBERS)[number], StandIn>>;
+   * is what the app gets (a function's result, as a promise). A member that
+   * returns at once (`Backend.readConfig`) takes a value: nshs refuses a
+   * function there, as a promise is not what the member gives. */
+  answers?: Partial<Record<(typeof NATIVE_MEMBERS)[number], StandIn | boolean | string | null>>;
   /** What `Backend.os()` returns (default "macos"); a value, so the app's
    * synchronous call stays synchronous and is not counted. */
   os?: string;
@@ -81,7 +84,7 @@ function describe(member: string, args: unknown[]): string {
 export function guardNative(options: GuardOptions = {}): NativeGuard {
   const calls: string[] = [];
   const answered: string[] = [];
-  const native: Record<string, {} | null | StandIn> = {};
+  const native: Modules[string] = {};
   for (const member of NATIVE_MEMBERS) {
     // Synchronous reads take a value, so the app's call stays synchronous
     // and is not counted: they change nothing and reach no account.
@@ -114,7 +117,12 @@ export function guardNative(options: GuardOptions = {}): NativeGuard {
       native[member] = options.mailClientStatus ?? "unsupported";
       continue;
     }
-    const answer = options.answers?.[member];
+    const given = options.answers?.[member];
+    if (given !== undefined && typeof given !== "function") {
+      native[member] = given;
+      continue;
+    }
+    const answer: StandIn | undefined = typeof given === "function" ? given : undefined;
     native[member] = (...args: unknown[]) => {
       if (answer) {
         answered.push(describe(member, args));

@@ -87,8 +87,10 @@ jobs:
       - run: nsh check
       - run: node scripts/check-keys.ts
       - run: node scripts/check-native-members.ts
-      # On nshs, as the packages run.
-      - run: nsh test --nshs
+      # On nshs, as the packages run. Two files at a time: the first test of a
+      # file compiles the app, and with four at once that alone can take the
+      # test's 30 seconds.
+      - run: nsh test --nshs -j 2
 
   # iOS and Android apps run the backend in-process (no `omamail serve`
   # child). Keep the library building there so desktop-only code paths stay

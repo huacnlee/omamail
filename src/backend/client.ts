@@ -74,11 +74,10 @@ export async function call<T = any>(method: string, params?: object): Promise<T>
   return (reply ? reply.result : null) as T;
 }
 
-const ANALYTICS_CONFIG = "analytics.json";
-
-export async function readAnalyticsConsent(): Promise<string | null> {
-  if (preview) return (await preview("analytics.consent.read", {})) as string | null;
-  return Backend.readConfig(ANALYTICS_CONFIG);
+/** The saved choice, or null before the user made one. */
+export async function readAnalyticsConsent(): Promise<boolean | null> {
+  if (preview) return (await preview("analytics.consent.read", {})) as boolean | null;
+  return Backend.readAnalyticsConsent();
 }
 
 export async function writeAnalyticsConsent(allowed: boolean): Promise<void> {

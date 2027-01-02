@@ -56,7 +56,8 @@ function backend() {
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => name === "analytics.json" ? "false" : null,
+      "Backend.readAnalyticsConsent": false,
+      "Backend.readConfig": null,
       "Backend.writeConfig": () => undefined,
     },
   };

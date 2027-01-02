@@ -61,7 +61,8 @@ function backend(log: { method: string; params: any }[], resource: Record<string
         log.push({ method: "Backend.openDownload", params: path });
       },
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => files[name] ?? null,
+      // Read at once, so a value: every file reads as this text.
+      "Backend.readConfig": windowJson ?? null,
       "Backend.writeConfig": (name: string, text: string) => {
         files[name] = text;
       },

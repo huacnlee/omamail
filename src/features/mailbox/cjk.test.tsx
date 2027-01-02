@@ -45,7 +45,8 @@ function backend(accounts: Acct[], calls: { method: string; params: any }[], lab
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => files[name] ?? null,
+      "Backend.readAnalyticsConsent": false,
+      "Backend.readConfig": null,
       "Backend.writeConfig": (name: string, text: string) => {
         files[name] = text;
       },

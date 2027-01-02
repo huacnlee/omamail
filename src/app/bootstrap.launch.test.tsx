@@ -39,7 +39,8 @@ async function launch(d: Disk) {
       "Backend.nextEvent": () => null,
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
-      "Backend.readConfig": (name: string) => d.files[name] ?? null,
+      // Read at once, so a value: every file reads as this text.
+      "Backend.readConfig": d.files["window.json"] ?? null,
       "Backend.writeConfig": (name: string, text: string) => {
         d.files[name] = text;
       },

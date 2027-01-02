@@ -7,9 +7,8 @@ import { phoneDisplays } from "../ui/touch";
 
 const written: Record<string, string> = {};
 
-function backend(accounts: Array<{ email: string; provider: string; label?: string }>, files: Record<string, string> = {}) {
+function backend(accounts: Array<{ email: string; provider: string; label?: string }>) {
   for (const key of Object.keys(written)) delete written[key];
-  Object.assign(written, files);
   return {
     "omamail-native": {
       "Backend.request": (method: string): any => {
@@ -21,7 +20,8 @@ function backend(accounts: Array<{ email: string; provider: string; label?: stri
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "ios",
       "Backend.launchMailto": null,
-      "Backend.readConfig": (name: string) => (name === "analytics.json" ? "false" : written[name] ?? null),
+      "Backend.readAnalyticsConsent": false,
+      "Backend.readConfig": null,
       "Backend.writeConfig": (name: string, text: string) => {
         written[name] = text;
       },

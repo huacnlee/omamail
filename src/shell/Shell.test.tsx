@@ -17,10 +17,9 @@ function backend(accounts: Array<{ email: string; provider: string; label?: stri
       "Backend.shutdown": () => undefined,
       "Backend.os": () => "linux",
       "Backend.launchMailto": launchMailto,
-      "Backend.readConfig": (name: string) => {
-        if (name === "analytics.json") return "false";
-        return written[name] ?? (name === "window.json" ? windowFile : null);
-      },
+      "Backend.readAnalyticsConsent": false,
+      // Read at once, so a value: every file reads as this text.
+      "Backend.readConfig": windowFile,
       "Backend.writeConfig": (name: string, text: string) => {
         written[name] = text;
       },
