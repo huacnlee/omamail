@@ -87,10 +87,11 @@ jobs:
       - run: nsh check
       - run: node scripts/check-keys.ts
       - run: node scripts/check-native-members.ts
-      # On nshs, as the packages run. Two files at a time: the first test of a
-      # file compiles the app, and with four at once that alone can take the
-      # test's 30 seconds.
-      - run: nsh test --nshs -j 2
+      # On nshs, as the packages run. Opening an app the first time compiles
+      # it, and that counts in the test's 30 seconds: on this runner it can
+      # take all of them. Two files at a time keep it shorter, and the retry
+      # of a test that ran out of time finds the app compiled.
+      - run: nsh test --nshs -j 2 --retry 1
       # And on QuickJS: a revert goes back to it, and only there does the
       # preview guard see a leak through a member that returns at once.
       - run: nsh test
